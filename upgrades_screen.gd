@@ -73,7 +73,7 @@ func buy() -> void:
 		office.show_notice(reason, true)
 		return
 	var owned := ship
-	var replaced := replaced_names(upgrade)
+	var replaced := PackedStringArray(ship.replaced_by(upgrade).map(func(fitted: Upgrade) -> String: return fitted.name))
 	office.ask(BUY_QUESTION % [upgrade.name, "%s"], Economy.eur(upgrade.price(owned.ship_type)), func() -> void:
 		economy.pay_for_upgrade(owned, upgrade)
 		hangar.fit(owned, upgrade)
@@ -177,15 +177,6 @@ func reason_for(upgrade: Upgrade) -> String:
 	return ""
 
 
-# The fitted upgrades buying this one would remove: what it replaces, not the tier below it.
-func replaced_names(upgrade: Upgrade) -> PackedStringArray:
-	var names := PackedStringArray()
-	for fitted in ship.upgrades:
-		if fitted.name in upgrade.replaces:
-			names.append(fitted.name)
-	return names
-
-
 # Drawing
 
 # The list on the left, the chosen offer on the right.
@@ -202,8 +193,7 @@ func draw_list(area: Rect2) -> void:
 	for entry: Variant in entries():
 		if not entry is Upgrade:
 			var heading: String = entry
-			var sub := offers().any(func(upgrade: Upgrade) -> bool: return upgrade.sub_heading == heading)
-			if sub:
+			if not heading in Upgrade.CATEGORY_NAMES.values():
 				office.draw_text(heading, Vector2(area.position.x + SUB_HEADING_INSET, y + ROW_HEIGHT - 8.0),
 					Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
 				y += ROW_HEIGHT
@@ -226,12 +216,20 @@ func draw_list(area: Rect2) -> void:
 		var width := rect.size.x - 2.0 * HangarScreen.ROW_PADDING
 		office.draw_text(upgrade.name, baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_LEFT,
 			Office.BLACK if selected_row else lit)
-		var short := not fitted and economy.shortfall(upgrade.price(ship.ship_type)) > 0
-		var price_color := Office.BLACK if selected_row else palette.dim_ink if fitted \
-			else (palette.dim_error if blocked else palette.error) if short else palette.dim_value if blocked else palette.value
-		office.draw_text(price_text(upgrade), baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT, price_color)
+		office.draw_text(price_text(upgrade), baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT,
+			Office.BLACK if selected_row else price_color(upgrade, fitted, blocked))
 		y += ROW_HEIGHT
 		at += 1
+
+
+# An unselected row's price: dim once fitted, red when the balance can't pay it, dimmed when blocked.
+func price_color(upgrade: Upgrade, fitted: bool, blocked: bool) -> Color:
+	var palette := office.palette
+	if fitted:
+		return palette.dim_ink
+	if economy.shortfall(upgrade.price(ship.ship_type)) > 0:
+		return palette.dim_error if blocked else palette.error
+	return palette.dim_value if blocked else palette.value
 
 
 func draw_detail(area: Rect2) -> void:

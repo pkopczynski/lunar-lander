@@ -20,7 +20,7 @@ extends CharacterBody2D
 # and `start_loading(load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
 # the incoming Load goes aboard; it joins the mass only when loading finishes).
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
-# `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint), and reads only that ship's
+# `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
 # it, wears the ship's Condition on hits and Hard landings, and changes nothing else on the ship. `start_docked()` puts it in the parking spot.
 #

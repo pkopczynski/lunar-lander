@@ -121,7 +121,7 @@ func category_name() -> String:
 
 
 func is_paint() -> bool:
-	return paint.a > 0.0
+	return category == Category.PAINT
 
 
 # The tier below it in its line, or null for a first tier.

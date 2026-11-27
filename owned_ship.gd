@@ -12,7 +12,7 @@ extends RefCounted
 #
 # Fitting: each upgrade fits at most once (`has_fitted()`, a lower tier of a fitted line counting as
 # fitted), and `fitted_after(upgrade)` is the list once that upgrade is fitted: the tier below it in
-# its line goes (one tier per line) and so does everything it REPLACES, with no refund. The Hangar
+# its line goes (one tier per line) and so does everything it REPLACES (`replaced_by()`), with no refund. The Hangar
 # sets that list (`Hangar.fit()`); `with_upgrade(upgrade)` is a throwaway copy fitted with it, for
 # showing what buying it would change.
 #
@@ -73,26 +73,25 @@ func maximum_weight() -> float:
 
 
 func tank() -> float:
-	var factor := 1.0
-	for upgrade in upgrades:
-		factor *= upgrade.tank_factor
-	return ship_type.tank * factor
+	return ship_type.tank * upgrade_factor(&"tank_factor")
 
 
 # Thrust acceleration in px/s² at the reference mass.
 func thrust() -> float:
-	var factor := 1.0
-	for upgrade in upgrades:
-		factor *= upgrade.thrust_factor
-	return ship_type.thrust * factor
+	return ship_type.thrust * upgrade_factor(&"thrust_factor")
 
 
 # Fuel burn in kg/s at the reference mass.
 func burn_rate() -> float:
-	var factor := 1.0
+	return ship_type.burn_rate * upgrade_factor(&"burn_factor")
+
+
+# The product of one of the fitted upgrades' factors (`Upgrade.tank_factor`…).
+func upgrade_factor(factor: StringName) -> float:
+	var product := 1.0
 	for upgrade in upgrades:
-		factor *= upgrade.burn_factor
-	return ship_type.burn_rate * factor
+		product *= upgrade.get(factor)
+	return product
 
 
 # Rad/s.
@@ -149,9 +148,14 @@ func has_fitted(upgrade: Upgrade) -> bool:
 # The fitted upgrades once this one is fitted: without the tier below it and anything it replaces.
 func fitted_after(upgrade: Upgrade) -> Array[Upgrade]:
 	var after: Array[Upgrade] = upgrades.filter(func(fitted: Upgrade) -> bool:
-		return fitted.line != upgrade.line and not fitted.name in upgrade.replaces)
+		return fitted.line != upgrade.line and not fitted in replaced_by(upgrade))
 	after.append(upgrade)
 	return after
+
+
+# The fitted upgrades this one would remove as it REPLACES them (not the tier below it).
+func replaced_by(upgrade: Upgrade) -> Array[Upgrade]:
+	return upgrades.filter(func(fitted: Upgrade) -> bool: return fitted.name in upgrade.replaces)
 
 
 # A throwaway copy of this ship fitted with the upgrade, to show what buying it would change.
