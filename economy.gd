@@ -19,7 +19,7 @@ extends Node
 # midnight, so past `PlanetClock.MINUTES_PER_DAY` on the next day), and settling each Contract into
 # `transactions` (€0 when landed away from its destination; minus 25% of its reward when cancelled)
 # (newest first; `paid_out` with the total), a seedable `rng`, and `Economy.eur()` for writing
-# euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`) and repairs
+# euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`), upgrades (`pay_for_upgrade()`) and repairs
 # (`pay_for_repair()`) each change the balance and add one Transaction naming the owned ship;
 # `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
@@ -215,6 +215,12 @@ func settle_crash() -> void:
 # Charges a ship bought in the Shipyard: its price, one Transaction.
 func pay_for_ship(ship: OwnedShip) -> void:
 	record(Transaction.ship_purchase(ship))
+
+
+# Charges an upgrade bought for this owned ship, before the Hangar fits it: its price for the ship's
+# type, one Transaction.
+func pay_for_upgrade(ship: OwnedShip, upgrade: Upgrade) -> void:
+	record(Transaction.upgrade(ship, upgrade))
 
 
 # Charges a repair of this owned ship at a place (a pad's Workshop, or the station: null), before the

@@ -32,8 +32,8 @@ func test_return_on_a_ship_opens_its_ship_page() -> void:
 	for expected: String in ["SPARROW 1", "IN SERVICE", "NO UPGRADES", "CONDITION 100%", "FUEL 3 200 / 6 000 L",
 			"DRY MASS 10 000 KG", "CARGO 7 200 KG", "VALUE €250 000"]:
 		check(expected in lines, "the Ship page should show %s, shows %s" % [expected, lines])
-	check(hangar_screen().actions() == PackedStringArray(["PUT IN SERVICE", "FUEL", "REPAIR €0", "SELL €125 000"]),
-		"the actions should be PUT IN SERVICE, FUEL, REPAIR €0 and SELL €125 000, are %s" % hangar_screen().actions())
+	check(hangar_screen().actions() == PackedStringArray(["PUT IN SERVICE", "UPGRADES", "FUEL", "REPAIR €0", "SELL €125 000"]),
+		"the actions should be PUT IN SERVICE, UPGRADES, FUEL, REPAIR €0 and SELL €125 000, are %s" % hangar_screen().actions())
 	await press(&"ui_cancel")
 	check(office().screen == Office.Screen.HANGAR, "Escape should go back to the berths table")
 
@@ -41,8 +41,8 @@ func test_return_on_a_ship_opens_its_ship_page() -> void:
 func test_the_ship_in_service_cant_be_sold() -> void:
 	await open_hangar()
 	await press(&"ui_accept")
-	check(hangar_screen().reasons() == PackedStringArray(["ALREADY IN SERVICE", "", "NO DAMAGE", "THE SHIP IN SERVICE CAN'T BE SOLD"]),
-		"every action but FUEL should be blocked for an undamaged ship in service, reasons %s" % hangar_screen().reasons())
+	check(hangar_screen().reasons() == PackedStringArray(["ALREADY IN SERVICE", "", "", "NO DAMAGE", "THE SHIP IN SERVICE CAN'T BE SOLD"]),
+		"every action but UPGRADES and FUEL should be blocked for an undamaged ship in service, reasons %s" % hangar_screen().reasons())
 	await select_action(HangarScreen.Action.SELL)
 	check(office().popup == Office.PopupKind.NONE, "Return on a blocked SELL should not ask")
 	check(office().notice() == "THE SHIP IN SERVICE CAN'T BE SOLD", "Return should show the reason, got %s" % office().notice())

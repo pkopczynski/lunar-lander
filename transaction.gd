@@ -3,13 +3,13 @@ extends RefCounted
 # A Transaction: one line in the Bank account, for anything that changed the balance, in euros.
 # A settled Contract (delivered, `cancelled` for its fee or `failed` in a crash for its failure fee;
 # made by `TransportOffer.settlement()`, `cancellation()` and `failure()`), a ship purchase or sale
-# (`ship_purchase()`, `ship_sale()`), a recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`)
+# (`ship_purchase()`, `ship_sale()`), an upgrade (`upgrade()`, `UPGRADE — SPARROW 1`), a recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`)
 # or fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`), or a Tester adjustment
-# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the five before it naming the
+# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the six before it naming the
 # owned ship in its details (the row of a repair or fuel names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
 # with its place markup in the details when it isn't 1. `label()`, `kind_label()` and `detail_pairs()` are how its row and open details read.
 
-enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, RECOVERY, REPAIR, FUEL, TESTER_ADJUSTMENT }
+enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, RECOVERY, REPAIR, FUEL, TESTER_ADJUSTMENT }
 
 const KIND_SHIP := "SHIP"
 const CANCELLED_LABEL := "CANCELLED"
@@ -17,6 +17,7 @@ const FAILED_LABEL := "FAILED"
 const PURCHASE_LABEL := "SHIP PURCHASE — %s"
 const SALE_LABEL := "SHIP SALE — %s"
 const RECOVERY_LABEL := "RECOVERY — %s"
+const UPGRADE_LABEL := "UPGRADE — %s"
 const REPAIR_LABEL := "REPAIR  %s"
 const FUEL_LABEL := "FUEL  %s  %s"
 const TESTER_LABEL := "TESTER"
@@ -49,8 +50,11 @@ var ship: String
 var cancelled := false
 # A Failed contract, lost in a crash: the penalty is the failure fee, and nothing was delivered.
 var failed := false
+# Upgrades only: its name, its base price (held in `value`) and the Ship type's upgrade multiplier.
+var upgrade_name: String
+var upgrade_multiplier := 1.0
 # Ship sales: the ship's value and the repair cost taken off its share. Recovery: the Ship type's
-# price. Repairs: the ship's value.
+# price. Repairs: the ship's value. Upgrades: the upgrade's base price.
 var value: int
 var repair_cost: int
 # Repairs only: the share of Condition restored and the Ship type's repair rate.
@@ -84,6 +88,18 @@ static func ship_sale(owned: OwnedShip) -> Transaction:
 	transaction.value = owned.value()
 	transaction.repair_cost = owned.repair_cost()
 	transaction.payout = owned.sale_price()
+	return transaction
+
+
+# An upgrade bought for the owned ship: its price for the ship's type.
+static func upgrade(owned: OwnedShip, bought: Upgrade) -> Transaction:
+	var transaction := Transaction.new()
+	transaction.kind = Kind.UPGRADE
+	transaction.ship = owned.name
+	transaction.upgrade_name = bought.name
+	transaction.value = bought.base_price
+	transaction.upgrade_multiplier = owned.ship_type.upgrade_multiplier
+	transaction.payout = -bought.price(owned.ship_type)
 	return transaction
 
 
@@ -173,6 +189,8 @@ func label() -> String:
 			return PURCHASE_LABEL % ship
 		Kind.SHIP_SALE:
 			return SALE_LABEL % ship
+		Kind.UPGRADE:
+			return UPGRADE_LABEL % ship
 		Kind.RECOVERY:
 			return RECOVERY_LABEL % ship
 		Kind.REPAIR:
@@ -197,7 +215,8 @@ func kind_label() -> String:
 # flight's, which the penalty was counted against. A wrong destination replaces the penalty
 # and names the destination after where it was delivered. A cancelled Contract shows its fee
 # and CANCELLED (a label without a value) in place of the delivery. A ship purchase shows its
-# price; a sale its value, the share paid for it and the repair cost taken off; a recovery fee the
+# price; a sale its value, the share paid for it and the repair cost taken off; an upgrade its name,
+# base price and the Ship type's factor when it isn't 1; a recovery fee the
 # Ship type's price and the fee's share; a repair the share restored, the repair rate, the value and
 # the place; fuel its litres and kg, the price per litre, the Ship type's factor when it isn't 1, and
 # the place. Both show the place markup after the place when it isn't 1. A Tester adjustment says
@@ -212,6 +231,12 @@ func detail_pairs() -> Array[Array]:
 			return [["SHIP", ship], ["VALUE", Economy.eur(value)],
 				["SALE SHARE", "%d%%" % roundi(OwnedShip.SALE_SHARE * 100.0)],
 				["REPAIR COST", Economy.eur(-repair_cost)], ["PAYOUT", Economy.eur(payout)]]
+		Kind.UPGRADE:
+			var pairs: Array[Array] = [["SHIP", ship], ["UPGRADE", upgrade_name], ["BASE PRICE", Economy.eur(value)]]
+			if upgrade_multiplier != 1.0:
+				pairs.append(["SHIP TYPE FACTOR", factor_text(upgrade_multiplier)])
+			pairs.append(["PAYOUT", Economy.eur(payout)])
+			return pairs
 		Kind.RECOVERY:
 			return [["SHIP", ship], ["SHIP TYPE PRICE", Economy.eur(value)],
 				["RECOVERY FEE", "%d%%" % roundi(OwnedShip.RECOVERY_FEE_SHARE * 100.0)], ["PAYOUT", Economy.eur(payout)]]

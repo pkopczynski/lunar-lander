@@ -1,15 +1,23 @@
 class_name OwnedShip
 extends RefCounted
 # An Owned ship: one ship the player owns. Its Ship type, its automatic name (the type plus a
-# per-type number, "SPARROW 1"), its fuel in tank (in kg) and its Condition (1.0 is 100%; no effect
-# on flight).
+# per-type number, "SPARROW 1"), its fuel in tank (in kg), its Condition (1.0 is 100%; no effect
+# on flight) and its fitted upgrades (`upgrades`, in the order fitted; a Wreck keeps them all).
 #
 # Its effective numbers (`dry_mass()`, `maximum_weight()`, `tank()`, `thrust()`, `burn_rate()`,
-# `turn_rate()`, `full_tank_cargo()`) are what the Lander flies. For now they are its Ship type's;
-# upgrades will add to them here, so read a ship's numbers through these, never from its type.
-# Seats and the maximum capacity are the type's alone.
+# `turn_rate()`, `full_tank_cargo()`) are what the Lander flies: its Ship type's with every fitted
+# upgrade's factors and dry-mass change, so read a ship's numbers through these, never from its type.
+# Dry mass never drops below `DRY_MASS_FLOOR` of its type's. Seats and the maximum capacity are the
+# type's alone. `hull_color()` is its paint's colour, or the bare hull's.
 #
-# Its value (`value()`: its Ship type's price, upgrades will add theirs), the repair cost of its
+# Fitting: each upgrade fits at most once (`has_fitted()`, a lower tier of a fitted line counting as
+# fitted), and `fitted_after(upgrade)` is the list once that upgrade is fitted: the tier below it in
+# its line goes (one tier per line) and so does everything it REPLACES, with no refund. The Hangar
+# sets that list (`Hangar.fit()`); `with_upgrade(upgrade)` is a throwaway copy fitted with it, for
+# showing what buying it would change.
+#
+# Its value (`value()`: its Ship type's price plus what every fitted upgrade cost, all tiers of its
+# line; a replaced upgrade no longer counts), the repair cost of its
 # missing Condition at a place (`repair_cost(place)`: missing share × its type's repair rate × value
 # × the place markup; at the station when the place is null),
 # whether it's a Wreck (`is_wreck()`, Condition 0%), the fee for its Recovery after a crash
@@ -35,11 +43,16 @@ const RECOVERY_FEE_SHARE := 0.05
 const KG_PER_LITRE := 0.8
 # A litre of fuel at the station for a ship type whose fuel multiplier is 1, in cents.
 const FUEL_PRICE_CENTS := 60
+# Upgrades never take dry mass below this share of the Ship type's.
+const DRY_MASS_FLOOR := 0.7
+# The hull's colour without paint.
+const BARE_HULL := Color(0.9, 0.9, 0.95)
 
 var ship_type: ShipType
 var name: String
 var fuel: float
 var condition := 1.0
+var upgrades: Array[Upgrade] = []
 
 
 func _init(type: ShipType, number: int) -> void:
@@ -49,7 +62,10 @@ func _init(type: ShipType, number: int) -> void:
 
 
 func dry_mass() -> float:
-	return ship_type.default_dry_mass
+	var mass := ship_type.default_dry_mass
+	for upgrade in upgrades:
+		mass += upgrade.dry_mass_change(ship_type)
+	return maxf(mass, ship_type.default_dry_mass * DRY_MASS_FLOOR)
 
 
 func maximum_weight() -> float:
@@ -57,17 +73,26 @@ func maximum_weight() -> float:
 
 
 func tank() -> float:
-	return ship_type.tank
+	var factor := 1.0
+	for upgrade in upgrades:
+		factor *= upgrade.tank_factor
+	return ship_type.tank * factor
 
 
 # Thrust acceleration in px/s² at the reference mass.
 func thrust() -> float:
-	return ship_type.thrust
+	var factor := 1.0
+	for upgrade in upgrades:
+		factor *= upgrade.thrust_factor
+	return ship_type.thrust * factor
 
 
 # Fuel burn in kg/s at the reference mass.
 func burn_rate() -> float:
-	return ship_type.burn_rate
+	var factor := 1.0
+	for upgrade in upgrades:
+		factor *= upgrade.burn_factor
+	return ship_type.burn_rate * factor
 
 
 # Rad/s.
@@ -97,9 +122,43 @@ func fuel_cost(kg: float, place: Location = null) -> int:
 	return roundi(kg / KG_PER_LITRE * fuel_price(place) / 100.0)
 
 
-# Euros: its Ship type's price.
+# Euros: its Ship type's price and what its fitted upgrades cost.
 func value() -> int:
-	return ship_type.price
+	var total := ship_type.price
+	for upgrade in upgrades:
+		total += upgrade.line_price(ship_type)
+	return total
+
+
+# Its paint's colour, or the bare hull's.
+func hull_color() -> Color:
+	for upgrade in upgrades:
+		if upgrade.is_paint():
+			return upgrade.paint
+	return BARE_HULL
+
+
+# Fitted already: the upgrade itself, or a higher tier of its line.
+func has_fitted(upgrade: Upgrade) -> bool:
+	for fitted in upgrades:
+		if fitted.line == upgrade.line and fitted.tier >= upgrade.tier:
+			return true
+	return false
+
+
+# The fitted upgrades once this one is fitted: without the tier below it and anything it replaces.
+func fitted_after(upgrade: Upgrade) -> Array[Upgrade]:
+	var after: Array[Upgrade] = upgrades.filter(func(fitted: Upgrade) -> bool:
+		return fitted.line != upgrade.line and not fitted.name in upgrade.replaces)
+	after.append(upgrade)
+	return after
+
+
+# A throwaway copy of this ship fitted with the upgrade, to show what buying it would change.
+func with_upgrade(upgrade: Upgrade) -> OwnedShip:
+	var copy := OwnedShip.new(ship_type, 0)
+	copy.upgrades = fitted_after(upgrade)
+	return copy
 
 
 # A crashed ship: Condition 0%. It can't be put in service or fly until repaired.

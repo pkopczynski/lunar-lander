@@ -155,7 +155,7 @@ The terminal screen where ship offers are bought. A bought ship goes into a free
 _Avoid_: Shop, ship selection
 
 **Ship page**:
-The hangar's screen for one owned ship, with its status, its fitted upgrades and its actions (put in service, fuel, repair, sell).
+The hangar's screen for one owned ship, with its status, its fitted upgrades and its actions (put in service, upgrades, fuel, repair, sell).
 _Avoid_: Ship details, garage
 
 **Ship selection**:
@@ -228,7 +228,7 @@ What a contract pays into the bank account once unloaded: its reward less a pena
 _Avoid_: Reward (that's before the penalty), income, score
 
 **Transaction**:
-One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its value, the selling share and the repair cost), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
+One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its value, the selling share and the repair cost), an upgrade (`UPGRADE — SPARROW 1`, opening to show the upgrade, its base price and the ship type's factor when it isn't 1), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
 _Avoid_: Receipt, entry, log
 
 **Load**:
@@ -242,12 +242,32 @@ _Avoid_: Load (for goods alone), freight
 ## Ship
 
 **Ship type**:
-A kind of ship with its own shape, dry mass, maximum weight, tank, passenger seats, maximum capacity, thrust and turn rate. The game has three: the Sparrow, the Mule and the Halo.
+A kind of ship with its own shape, dry mass, maximum weight, tank, passenger seats, maximum capacity, thrust and turn rate, its price in the shipyard and its multipliers on other prices: fuel (Sparrow ×1, Mule ×0.6, Halo ×1.3), repair (its repair rate) and upgrades (Sparrow ×1, Mule ×1.3, Halo ×2.5). The game has three: the Sparrow, the Mule and the Halo.
 _Avoid_: Model, class, variant
 
 **Owned ship**:
-A ship the player owns: its ship type, its name (the type and a number counting up per type, never reused, even after a sale: SPARROW 1, MULE 2), its fuel in tank and its condition. It flies with its ship type's numbers. Its value is its ship type's price.
+A ship the player owns: its ship type, its name (the type and a number counting up per type, never reused, even after a sale: SPARROW 1, MULE 2), its fuel in tank, its condition and its fitted upgrades. It flies with its ship type's numbers plus all its fitted upgrades. Its value is its ship type's price plus what its fitted upgrades cost.
 _Avoid_: Fleet ship
+
+**Upgrade**:
+A change bought for one owned ship that changes how it flies or looks: a bigger tank, a stronger or thriftier engine, paint. Each has a category (flight aids, capacity, feature unlocks, paint), a price per ship type (its base price × the ship type's upgrade multiplier) and a dry-mass change, and may replace other upgrades or unlock a feature.
+_Avoid_: Mod, part, module, slot
+
+**Upgrade offer**:
+One upgrade on a ship's upgrades screen, with its price for that ship's type, or FITTED once it's fitted, and what buying it would change.
+_Avoid_: Upgrade listing
+
+**Fitted upgrade**:
+An upgrade bought for an owned ship: on it for good, never moved, removed or sold on its own, kept by a wreck, and counted in its value. Buying an upgrade that replaces it removes it with no refund.
+_Avoid_: Installed upgrade, equipped upgrade
+
+**Upgrade line**:
+Upgrades that are tiers of one another. A ship has at most one tier of a line, bought in order; an upgrade with no other tiers is a one-tier line.
+_Avoid_: Upgrade tree, upgrade path
+
+**Tier**:
+An upgrade's step in its line. Each tier is priced as the step up from the one below, and buying it takes the place of the tier below.
+_Avoid_: Level, rank
 
 **Hangar**:
 Where the player's owned ships are kept at the station, seen only on the terminal as a table of berths. Only the ship in service shows in the parking spot.
@@ -300,7 +320,7 @@ The ring-shaped ship. It's open at the front and has its engine at the back, and
 _Avoid_: Doughnut, ring
 
 **Dry mass**:
-The ship's mass without fuel.
+The ship's mass without fuel: its ship type's, plus or minus what its fitted upgrades add or take off, never below 70% of the ship type's.
 _Avoid_: Empty weight, base mass
 
 **Maximum weight**:

@@ -6,10 +6,12 @@ extends RefCounted
 # Condition, fuel in litres, parachute, number of upgrades), then a dim row per empty berth. Up/Down
 # move, Return on a ship opens its Ship page, Return on an empty berth opens the Shipyard.
 #
-# The Ship page shows the ship's name, IN SERVICE tag, wireframe and fitted upgrades on the left,
+# The Ship page shows the ship's name, IN SERVICE tag, wireframe and fitted upgrades (NO UPGRADES
+# when none) on the left,
 # CONDITION, FUEL, DRY MASS, CARGO and VALUE in the middle, and its actions in a column on the
 # right: PUT IN SERVICE (the Ship swap: free and instant, each ship keeps its own fuel; blocked with
-# Contracts and for a Wreck), FUEL (opens its `FuelScreen`; blocked for a Wreck), REPAIR €x (instant and always full, at the ship's `repair_cost(place)`, the station's in the Office;
+# Contracts and for a Wreck), UPGRADES (opens its `UpgradesScreen`, whose offers carry their own
+# blocks), FUEL (opens its `FuelScreen`; blocked for a Wreck), REPAIR €x (instant and always full, at the ship's `repair_cost(place)`, the station's in the Office;
 # allowed with Contracts and on credit, its confirm warning in red when it ends below €0; blocked with
 # NO DAMAGE at 100%) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup;
@@ -20,7 +22,7 @@ extends RefCounted
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, FUEL, REPAIR, SELL }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, SELL }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
@@ -32,7 +34,7 @@ const NO_PARACHUTE := "–"
 const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
 const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR]
-const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
+const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
 	Action.SELL: "SELL "}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
@@ -123,6 +125,8 @@ func take_action() -> void:
 	match action:
 		Action.PUT_IN_SERVICE:
 			office.ask(SERVICE_QUESTION % owned.name, "", func() -> void: hangar.put_in_service(owned))
+		Action.UPGRADES:
+			office.open_upgrades_screen(owned)
 		Action.FUEL:
 			office.open_fuel_screen(owned)
 		Action.REPAIR:
@@ -163,7 +167,8 @@ func row_cells(owned: OwnedShip) -> PackedStringArray:
 	var title := owned.name
 	if owned == hangar.in_service:
 		title += " " + Office.IN_SERVICE_TEXT
-	return PackedStringArray([title, condition_text(owned), Office.litres(owned.fuel), NO_PARACHUTE, "0"])
+	return PackedStringArray([title, condition_text(owned), Office.litres(owned.fuel), NO_PARACHUTE,
+		str(owned.upgrades.size())])
 
 
 # The Ship page's text, top to bottom and left to right, as label and value lines.
@@ -171,7 +176,7 @@ func page_lines() -> PackedStringArray:
 	var texts := PackedStringArray([ship.name])
 	if ship == hangar.in_service:
 		texts.append(Office.IN_SERVICE_TEXT)
-	texts.append(NO_UPGRADES)
+	texts.append_array(fitted_lines())
 	for pair: Array in status():
 		texts.append("%s %s" % pair)
 	return texts
@@ -184,7 +189,15 @@ func status() -> Array[Array]:
 		["VALUE", Economy.eur(ship.value())]]
 
 
-# The actions the page shows: all four in the Office, FUEL and REPAIR in a Workshop.
+# The fitted upgrades' names, in the order fitted, or NO UPGRADES.
+func fitted_lines() -> PackedStringArray:
+	var names := PackedStringArray()
+	for upgrade in ship.upgrades:
+		names.append(upgrade.name)
+	return names if not names.is_empty() else PackedStringArray([NO_UPGRADES])
+
+
+# The actions the page shows: all five in the Office, FUEL and REPAIR in a Workshop.
 func shown_actions() -> Array[Action]:
 	if office.in_workshop():
 		return WORKSHOP_ACTIONS
@@ -311,8 +324,11 @@ func draw_page(area: Rect2) -> void:
 		office.draw_in_service_tag(Vector2(area.position.x, y + Office.LINE_GAP))
 	var picture := Rect2(area.position.x, y + 2.0 * Office.LINE_GAP + Office.TEXT_SIZE, third, area.size.y * 0.55)
 	office.draw_wireframe(ship.ship_type.hull, picture)
-	office.draw_text(NO_UPGRADES, Vector2(area.position.x, picture.end.y + Office.LINE_GAP + Office.TEXT_SIZE),
-		Office.TEXT_SIZE, third, HORIZONTAL_ALIGNMENT_LEFT, office.palette.dim_ink)
+	var line_y := picture.end.y + Office.LINE_GAP + Office.TEXT_SIZE
+	for line in fitted_lines():
+		office.draw_text(line, Vector2(area.position.x, line_y), Office.TEXT_SIZE, third, HORIZONTAL_ALIGNMENT_LEFT,
+			office.palette.dim_ink if ship.upgrades.is_empty() else office.palette.value)
+		line_y += Office.TEXT_SIZE + Office.LINE_GAP / 2.0
 
 	var x := area.position.x + third
 	y = area.position.y + Office.TEXT_SIZE
