@@ -228,7 +228,7 @@ What a contract pays into the bank account once unloaded: its reward less a pena
 _Avoid_: Reward (that's before the penalty), income, score
 
 **Transaction**:
-One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its value, the selling share and the repair cost), an upgrade (`UPGRADE — SPARROW 1`, opening to show the upgrade, its base price and the ship type's factor when it isn't 1), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
+One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its ship type's price, the selling share, its upgrades' removal refunds and the repair cost), an upgrade (`UPGRADE — SPARROW 1`, opening to show the upgrade, its base price and the ship type's factor when it isn't 1), a removal refund (`UPGRADE REMOVED — SPARROW 1`, opening to show only the owned ship, the upgrade and the payout), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
 _Avoid_: Receipt, entry, log
 
 **Load**:
@@ -254,11 +254,11 @@ A change bought for one owned ship that changes how it flies or looks: a bigger 
 _Avoid_: Mod, part, module, slot
 
 **Upgrade offer**:
-One upgrade on a ship's upgrades screen, with its price for that ship's type, or FITTED once it's fitted, and what buying it would change.
+One upgrade on a ship's upgrades screen, with its price for that ship's type, or FITTED once it's fitted (and its removal refund), and what buying it would change.
 _Avoid_: Upgrade listing
 
 **Fitted upgrade**:
-An upgrade bought for an owned ship: on it for good, never moved, removed or sold on its own, kept by a wreck, and counted in its value. Buying an upgrade that replaces it removes it with no refund.
+An upgrade bought for an owned ship: on it until removed or replaced, never moved to another ship, kept by a wreck, and counted at its full price in its value. Buying an upgrade that replaces it pays its removal refund.
 _Avoid_: Installed upgrade, equipped upgrade
 
 **Upgrade line**:
@@ -295,6 +295,14 @@ The impact speed above which touching a solid is a crash: 120 px/s.
 A touchdown on the pad past a safe landing limit but inside every crash limit (falling 50 → 80 px/s, sideways 25 → 40 px/s, tilt 15° → 25°). The ship lands and delivers, but loses up to 25% of its condition, by the worst of the three bands.
 _Avoid_: Rough landing, bad landing
 
+**Removal refund**:
+What removing a fitted upgrade pays: its price × a share that starts at 75%, falls 1 percentage point per minute flown down to 25%, and 10 more points per wrecking crash, down to 0%. The player sees only the money, never the wear.
+_Avoid_: Resale value, trade-in
+
+**Removing an upgrade**:
+Taking a fitted upgrade off an owned ship on its upgrades screen, for its removal refund. Removing a tier steps its line back to the tier below.
+_Avoid_: Selling an upgrade, uninstalling, unfitting
+
 **Repair**:
 Restoring an owned ship's condition, from its ship page in the hangar or, for the landed ship, in a pad's workshop: instant and always back to 100%, for the missing condition × its ship type's repair rate × its value × the place markup (1 at the station). Allowed with contracts and in debt.
 _Avoid_: Fix, service
@@ -304,7 +312,7 @@ The share of an owned ship's value that a whole 100% of condition costs to repai
 _Avoid_: Repair cost (that's the euros for one repair)
 
 **Selling a ship**:
-Giving up an owned ship that isn't in service for half its value less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
+Giving up an owned ship that isn't in service for half its ship type's price plus its fitted upgrades' removal refunds, less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
 _Avoid_: Scrapping, trading in
 
 **Sparrow**:

@@ -19,7 +19,8 @@ extends Node
 # midnight, so past `PlanetClock.MINUTES_PER_DAY` on the next day), and settling each Contract into
 # `transactions` (€0 when landed away from its destination; minus 25% of its reward when cancelled)
 # (newest first; `paid_out` with the total), a seedable `rng`, and `Economy.eur()` for writing
-# euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`), upgrades (`pay_for_upgrade()`) and repairs
+# euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`), upgrades (`pay_for_upgrade()`),
+# removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`) and repairs
 # (`pay_for_repair()`) each change the balance and add one Transaction naming the owned ship;
 # `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
@@ -221,6 +222,16 @@ func pay_for_ship(ship: OwnedShip) -> void:
 # type, one Transaction.
 func pay_for_upgrade(ship: OwnedShip, upgrade: Upgrade) -> void:
 	record(Transaction.upgrade(ship, upgrade))
+
+
+# Pays the removal refund of a fitted upgrade's tier, before the Hangar removes it. One Transaction.
+func get_refund_for_upgrade(ship: OwnedShip, upgrade: Upgrade) -> void:
+	record(Transaction.upgrade_removal(ship, upgrade, ship.removal_refund(upgrade)))
+
+
+# Pays the removal refund of a fitted upgrade a new one replaces: every tier of its line. One Transaction.
+func get_refund_for_replaced(ship: OwnedShip, upgrade: Upgrade) -> void:
+	record(Transaction.upgrade_removal(ship, upgrade, ship.line_refund(upgrade)))
 
 
 # Charges a repair of this owned ship at a place (a pad's Workshop, or the station: null), before the

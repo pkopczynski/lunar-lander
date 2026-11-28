@@ -1,6 +1,7 @@
 extends "res://tests/scene_test.gd"
 # Upgrades: the UPGRADES screen of a Ship page, buying an Upgrade offer, what a fitted upgrade
-# changes on the ship and in flight, REPLACES, the blocked offers, and value with upgrades.
+# changes on the ship and in flight, REPLACES, the blocked offers, and value with upgrades. Removing
+# them is in test_upgrade_removal.gd.
 
 
 func test_the_upgrades_screen_lists_offers_by_category_priced_for_the_ship_type() -> void:
@@ -41,10 +42,11 @@ func test_buying_an_upgrade_charges_it_fits_it_and_the_ship_flies_with_it() -> v
 	await press(&"ui_accept")
 	check(economy().balance == 100000, "the upgrade should cost €100 000, balance %s" % economy().balance)
 	check(office().notice() == "STRONGER ENGINE FITTED TO SPARROW 1", "a notice should confirm, got '%s'" % office().notice())
-	check(upgrades_screen().rows()[1] == "STRONGER ENGINE  FITTED", "the offer should read FITTED, rows %s" % upgrades_screen().rows())
+	check(upgrades_screen().rows()[1] == "STRONGER ENGINE  FITTED  X", "the offer should read FITTED  X, rows %s" % upgrades_screen().rows())
 	await press(&"ui_accept")
-	check(office().popup == Office.PopupKind.NONE and office().notice() == UpgradesScreen.ALREADY_FITTED,
-		"a fitted upgrade can't be bought again, notice '%s'" % office().notice())
+	check(office().popup_text() == "REMOVE STRONGER ENGINE FOR €75 000?",
+		"Return on a fitted upgrade offers to remove it rather than buy it again, asks %s" % office().popup_text())
+	await press(&"ui_cancel")
 	await press(&"ui_cancel")
 	var page := hangar_screen().page_lines()
 	check(page.has("STRONGER ENGINE") and not page.has(HangarScreen.NO_UPGRADES), "the Ship page lists it, got %s" % page)
@@ -79,8 +81,9 @@ func thrust_burst() -> Vector2:
 	return Vector2(ship.velocity.length(), fuel - ship.fuel)
 
 
-# A Mule's upgrades cost ×1.3: FUEL-EFFICIENT ENGINE €97 500, MODERN FUEL SYSTEM €195 000.
-func test_modern_fuel_system_replaces_the_fuel_efficient_engine_with_no_refund() -> void:
+# A Mule's upgrades cost ×1.3: FUEL-EFFICIENT ENGINE €97 500 (unflown, it refunds 75%: €73 125),
+# MODERN FUEL SYSTEM €195 000.
+func test_modern_fuel_system_replaces_the_fuel_efficient_engine_for_its_removal_refund() -> void:
 	var mule := hangar().buy(ShipType.MULE)
 	economy().balance = 300000
 	await open_upgrades(mule)
@@ -93,17 +96,18 @@ func test_modern_fuel_system_replaces_the_fuel_efficient_engine_with_no_refund()
 		"the offer should say what it replaces, got %s" % upgrades_screen().detail_lines())
 	await press(&"ui_accept")
 	check(office().popup_text() == "BUY MODERN FUEL SYSTEM FOR €195 000?", "asks %s" % office().popup_text())
-	check(office().popup_warning() == "IT REPLACES FUEL-EFFICIENT ENGINE", "warns '%s'" % office().popup_warning())
+	check(office().popup_warning() == "IT REPLACES FUEL-EFFICIENT ENGINE: REFUND €73 125", "warns '%s'" % office().popup_warning())
 	await press(&"ui_accept")
-	check(economy().balance == 7500, "no refund for the replaced engine, balance %s" % economy().balance)
-	check(upgrades_screen().rows().has("FUEL-EFFICIENT ENGINE  €97 500") and upgrades_screen().rows().has("MODERN FUEL SYSTEM  FITTED"),
+	check(economy().balance == 80625, "the replaced engine's removal refund is paid, balance %s" % economy().balance)
+	check(upgrades_screen().rows().has("FUEL-EFFICIENT ENGINE  €97 500") and upgrades_screen().rows().has("MODERN FUEL SYSTEM  FITTED  X"),
 		"the replaced engine is on offer again, rows %s" % upgrades_screen().rows())
 	check(mule.value() == 595000, "value counts only the fitted system, value %s" % mule.value())
 	await press(&"ui_cancel")
 	check(hangar_screen().fitted_lines() == PackedStringArray(["MODERN FUEL SYSTEM"]),
 		"only the new system is fitted, got %s" % hangar_screen().fitted_lines())
-	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €297 500",
-		"the sale price counts the fitted upgrade, actions %s" % hangar_screen().actions())
+	# Half the Mule's €400 000 and the system's unflown refund, 75% of €195 000.
+	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €346 250",
+		"the sale price counts the fitted upgrade's removal refund, actions %s" % hangar_screen().actions())
 
 
 # LARGER TANK on a Sparrow: 6 000 L → 9 000 L, +300 kg dry mass.
@@ -176,11 +180,11 @@ func test_paint_colours_the_hull_and_replaces_any_other_paint() -> void:
 	await select_upgrade("BLUE PAINT")
 	check(upgrades_screen().detail_lines().has("DRY MASS +0 KG"), "paint weighs nothing, got %s" % upgrades_screen().detail_lines())
 	await press(&"ui_accept")
-	check(office().popup_warning() == "IT REPLACES RED PAINT", "warns '%s'" % office().popup_warning())
+	check(office().popup_warning() == "IT REPLACES RED PAINT: REFUND €7 500", "warns '%s'" % office().popup_warning())
 	await press(&"ui_accept")
 	check(body.color.b > body.color.r, "blue paint replaces red, colour %s" % body.color)
-	check(hangar().in_service.upgrades.size() == 1 and economy().balance == 10000,
-		"one paint at a time, each €10 000, balance %s" % economy().balance)
+	check(hangar().in_service.upgrades.size() == 1 and economy().balance == 17500,
+		"one paint at a time, each €10 000, the red one refunded €7 500, balance %s" % economy().balance)
 
 
 # A crashed Mule with STRONGER ENGINE (€130 000) is worth €530 000: its repair is 100% × 15% of that.
@@ -234,7 +238,7 @@ func test_tiers_of_a_line_are_bought_in_order_each_priced_per_step() -> void:
 	check(office().popup_text() == "BUY TEST TIER II FOR €2 000?" and office().popup_warning() == "",
 		"tier II costs its step and replaces nothing it names, asks %s" % office().popup_text())
 	await press(&"ui_accept")
-	check(upgrades_screen().rows().has("TEST TIER I  FITTED") and upgrades_screen().rows().has("TEST TIER II  FITTED"),
+	check(upgrades_screen().rows().has("TEST TIER I  FITTED") and upgrades_screen().rows().has("TEST TIER II  FITTED  X"),
 		"a lower tier counts as fitted, rows %s" % upgrades_screen().rows())
 	check(sparrow.upgrades.size() == 1 and sparrow.value() == ShipType.SPARROW.price + 3000,
 		"one tier per line, its value counting every tier, value %s" % sparrow.value())
