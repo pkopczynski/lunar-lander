@@ -249,6 +249,39 @@ func open_fuel_screen(ship: OwnedShip) -> void:
 	check(office().screen == Office.Screen.FUEL, "FUEL should open the fuel screen, screen %s" % office().screen)
 
 
+# From the main screen: the Hangar, the ship's Ship page, UPGRADES.
+func open_upgrades(ship: OwnedShip) -> void:
+	await open_hangar()
+	await open_ship_page(ship)
+	await select_action(HangarScreen.Action.UPGRADES)
+	check(office().screen == Office.Screen.UPGRADES, "UPGRADES should open the upgrades screen, screen %s" % office().screen)
+
+
+func upgrades_screen() -> UpgradesScreen:
+	return office().upgrades_screen
+
+
+# On the upgrades screen: moves to the Upgrade offer with this name.
+func select_upgrade(name: String) -> void:
+	var at := -1
+	for i in upgrades_screen().offers().size():
+		if upgrades_screen().offers()[i].name == name:
+			at = i
+	check(at >= 0, "the upgrades screen should offer %s" % name)
+	while upgrades_screen().index > at:
+		await press(&"ui_up")
+	while upgrades_screen().index < at:
+		await press(&"ui_down")
+
+
+# On the upgrades screen: moves to the offer, presses Return, then Yes on its confirm.
+func buy_upgrade(name: String) -> void:
+	await select_upgrade(name)
+	await press(&"ui_accept")
+	check(office().popup == Office.PopupKind.CONFIRM, "buying %s should ask first, popup %s" % [name, office().popup])
+	await press(&"ui_accept")
+
+
 func fuel_screen() -> FuelScreen:
 	return office().fuel_screen
 

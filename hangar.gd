@@ -9,7 +9,9 @@ extends Node
 # (Condition 0%); `recover()` brings it back Docked at the station, still in service (Recovery,
 # after a crash or when Stranded); `repair(ship)` restores any owned ship to 100%. `buy(type)` adds a new owned ship of that
 # type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service out
-# of the Hangar; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
+# of the Hangar; `fit(ship, upgrade)` fits an Upgrade for good (`OwnedShip.fitted_after()`: what it
+# replaces goes, with no refund) and repaints the Lander when it's the ship in service;
+# `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
 # Money is the Economy's: the Office charges a purchase and pays a sale there.
@@ -122,6 +124,13 @@ func fuel_cap(ship: OwnedShip) -> float:
 func buy(type: ShipType) -> OwnedShip:
 	assert(not full(), "buying needs a free berth")
 	return add_ship(type)
+
+
+# Fits an upgrade already paid for to an owned ship, for good. The ship in service shows its paint at once.
+func fit(ship: OwnedShip, upgrade: Upgrade) -> void:
+	ship.upgrades = ship.fitted_after(upgrade)
+	if ship == in_service:
+		lander.repaint()
 
 
 # Takes a ship out of the Hangar for good; never the ship in service.

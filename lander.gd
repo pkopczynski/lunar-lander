@@ -20,7 +20,7 @@ extends CharacterBody2D
 # and `start_loading(load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
 # the incoming Load goes aboard; it joins the mass only when loading finishes).
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
-# `fly(ship)` (hull, collision shape and flame from its Ship type), and reads only that ship's
+# `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
 # it, wears the ship's Condition on hits and Hard landings, and changes nothing else on the ship. `start_docked()` puts it in the parking spot.
 #
@@ -282,6 +282,12 @@ func fly(owned: OwnedShip) -> void:
 	hull.polygon = ship.ship_type.hull
 	flame.polygon = ship.ship_type.flame
 	weigh_hull()
+	repaint()
+
+
+# The hull in the ship's paint (or bare). The Hangar calls it when it fits paint to the ship in service.
+func repaint() -> void:
+	body.color = ship.hull_color()
 
 
 # The hull's centre of mass and moment of inertia per unit mass, as a plate of even density.

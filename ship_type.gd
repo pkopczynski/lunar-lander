@@ -6,8 +6,8 @@ extends RefCounted
 # Each ship type's name, flavour line, hull and flame shapes, default dry mass, Maximum weight,
 # Tank, passenger seats, cargo capacity (the maximum capacity), thrust, fuel burn, turn rate, the
 # derived full-Tank cargo (`full_tank_cargo(passengers)`), the Ship offer's THRUST and HANDLING
-# ratings (out of 5 blocks), its price in the Shipyard (a full Tank included), its repair rate and
-# its fuel multiplier.
+# ratings (out of 5 blocks), its price in the Shipyard (a full Tank included), its repair rate, its
+# fuel multiplier and its upgrade multiplier (`Upgrade.price(type)`).
 # The Sparrow, the Mule and the Halo (`ShipType.SPARROW`, `ShipType.MULE`, `ShipType.HALO`, listed
 # in `ShipType.ALL` in Ship offer order).
 
@@ -39,6 +39,8 @@ var price: int
 var repair_rate: float
 # Its fuel's price per litre over the base fuel price (OwnedShip.FUEL_PRICE_CENTS).
 var fuel_multiplier: float
+# Its upgrades' prices over their base prices (the Sparrow's).
+var upgrade_multiplier: float
 
 # Named like constants: GDScript can't build objects in a const, so never reassign these.
 static var SPARROW := sparrow()
@@ -77,6 +79,7 @@ static func sparrow() -> ShipType:
 	type.price = 250000
 	type.repair_rate = 0.25
 	type.fuel_multiplier = 1.0
+	type.upgrade_multiplier = 1.0
 	return type
 
 
@@ -101,6 +104,7 @@ static func mule() -> ShipType:
 	type.price = 400000
 	type.repair_rate = 0.15
 	type.fuel_multiplier = 0.6
+	type.upgrade_multiplier = 1.3
 	return type
 
 
@@ -128,6 +132,7 @@ static func halo() -> ShipType:
 	type.price = 650000
 	type.repair_rate = 0.30
 	type.fuel_multiplier = 1.3
+	type.upgrade_multiplier = 2.5
 	return type
 
 
