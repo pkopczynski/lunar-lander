@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/pkopczynski/lunar-lander/compare/v0.13.0...v0.14.0) (2026-11-28)
+
+
+### Features
+
+* upgrade your ships from their Ship page: a larger tank, stronger or fuel-efficient engines, and paint ([#166](https://github.com/pkopczynski/lunar-lander/issues/166)) ([aed9d3f](https://github.com/pkopczynski/lunar-lander/commit/aed9d3fc5debcb5011961293293ec2546ceb0ade))
+
 ## [0.13.0](https://github.com/pkopczynski/lunar-lander/compare/v0.12.0...v0.13.0) (2026-11-23)
 
 
