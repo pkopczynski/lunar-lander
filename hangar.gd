@@ -9,8 +9,11 @@ extends Node
 # (Condition 0%); `recover()` brings it back Docked at the station, still in service (Recovery,
 # after a crash or when Stranded); `repair(ship)` restores any owned ship to 100%. `buy(type)` adds a new owned ship of that
 # type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service out
-# of the Hangar; `fit(ship, upgrade)` fits an Upgrade for good (`OwnedShip.fitted_after()`: what it
-# replaces goes, with no refund) and repaints the Lander when it's the ship in service;
+# of the Hangar; `fit(ship, upgrade)` fits an Upgrade (`OwnedShip.fitted_after()`: what it replaces
+# goes, its refund paid already) and `remove(ship, upgrade)` takes one off (its line steps back a
+# tier), each repainting the Lander when it's the ship in service; `fuel_above_cap_without()` is the
+# fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
+# wears its fitted upgrades (`OwnedShip.wear_for()`), and a crash wears them by a wreck;
 # `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
@@ -50,9 +53,10 @@ func _ready() -> void:
 	lander.crashed.connect(wreck)
 
 
-# A crash: the ship in service becomes a Wreck.
+# A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it.
 func wreck() -> void:
 	in_service.condition = 0.0
+	in_service.wear_by_wreck()
 
 
 # Recovery: the ship in service, a Wreck after a crash or as it was when Stranded, goes back
@@ -66,8 +70,11 @@ func repair(ship: OwnedShip) -> void:
 	ship.condition = 1.0
 
 
-# Pumping runs whether the Office shows or not (process mode Always).
+# Pumping runs whether the Office shows or not (process mode Always). Only Flying wears the ship
+# in service's upgrades: never Docked, Landed, Crashed, Stranded or held.
 func _physics_process(delta: float) -> void:
+	if lander.state == Lander.State.FLYING and not lander.held:
+		in_service.wear_for(delta)
 	if not pumping:
 		return
 	in_service.fuel = move_toward(in_service.fuel, pumped_to, pump_step(delta))
@@ -126,11 +133,29 @@ func buy(type: ShipType) -> OwnedShip:
 	return add_ship(type)
 
 
-# Fits an upgrade already paid for to an owned ship, for good. The ship in service shows its paint at once.
+# Fits an upgrade already paid for to an owned ship, unworn, until it's removed or replaced (what it
+# replaces was refunded already). The ship in service shows its paint at once.
 func fit(ship: OwnedShip, upgrade: Upgrade) -> void:
-	ship.upgrades = ship.fitted_after(upgrade)
+	refit(ship, ship.fitted_after(upgrade))
+
+
+# Removes a fitted upgrade already refunded (and any fuel above the new cap already sold back): its
+# line steps back to the tier below, keeping that tier's wear.
+func remove(ship: OwnedShip, upgrade: Upgrade) -> void:
+	refit(ship, ship.fitted_without(upgrade))
+
+
+func refit(ship: OwnedShip, fitted: Array[Upgrade]) -> void:
+	ship.refit(fitted)
 	if ship == in_service:
 		lander.repaint()
+
+
+# Kg of fuel above an owned ship's fuel cap once this upgrade is removed (once pumping is done),
+# which removing it sells back.
+func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
+	var load_mass := lander.load_mass if ship == in_service else 0.0
+	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(load_mass), 0.0)
 
 
 # Takes a ship out of the Hangar for good; never the ship in service.

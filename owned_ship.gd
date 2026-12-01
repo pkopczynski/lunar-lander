@@ -12,17 +12,27 @@ extends RefCounted
 #
 # Fitting: each upgrade fits at most once (`has_fitted()`, a lower tier of a fitted line counting as
 # fitted), and `fitted_after(upgrade)` is the list once that upgrade is fitted: the tier below it in
-# its line goes (one tier per line) and so does everything it REPLACES (`replaced_by()`), with no refund. The Hangar
-# sets that list (`Hangar.fit()`); `with_upgrade(upgrade)` is a throwaway copy fitted with it, for
-# showing what buying it would change.
+# its line goes (one tier per line) and so does everything it REPLACES (`replaced_by()`, paid its
+# `line_refund()` first). `fitted_without(upgrade)` is the list once a fitted upgrade is removed: its
+# line steps back to the tier below. The Hangar sets either list through `refit()` (`Hangar.fit()`,
+# `remove()`); `with_upgrade(upgrade)` and `without_upgrade(upgrade)` are throwaway copies, for
+# showing what buying or removing it would change.
+#
+# Wear: `wear` holds each fitted tier's `Wear` (every tier of a fitted line, `fitted_tiers()`; one
+# without an entry is unworn): seconds flown, added by `wear_for()` while the ship in service is
+# Flying, and wrecks, added by `wear_by_wreck()`. `refit()` drops the wear of tiers no longer fitted.
+# A tier's removal refund (`removal_refund(tier)`) is its step price × `refund_share(tier)`: 75%
+# unflown, 1 point less per whole minute flown down to 25%, 10 points less per wreck down to 0%.
+# Only money from it is ever shown, never the wear.
 #
 # Its value (`value()`: its Ship type's price plus what every fitted upgrade cost, all tiers of its
-# line; a replaced upgrade no longer counts), the repair cost of its
+# line, unchanged by wear; a replaced or removed upgrade no longer counts), the repair cost of its
 # missing Condition at a place (`repair_cost(place)`: missing share × its type's repair rate × value
 # × the place markup; at the station when the place is null),
 # whether it's a Wreck (`is_wreck()`, Condition 0%), the fee for its Recovery after a crash
 # (`recovery_fee()`: `RECOVERY_FEE_SHARE` of its type's price) and what selling it pays (`sale_price()`:
-# `SALE_SHARE` of its value less the repair cost, never below €0; the fuel in its tank earns nothing).
+# `SALE_SHARE` of its type's price plus every fitted tier's removal refund (`upgrade_refunds()`) less
+# the repair cost, never below €0; the fuel in its tank earns nothing).
 #
 # Fuel is kept in kg (it's mass) and shown in litres, `KG_PER_LITRE` to the litre. Its price per
 # litre at a place (`fuel_price(place)`, in cents) is `FUEL_PRICE_CENTS` × the place markup × its
@@ -35,8 +45,15 @@ extends RefCounted
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
 # and its Condition, which the Lander wears down on each hit (ADR 0009).
 
-# Selling a ship pays this share of its value, less its repair cost.
+# Selling a ship pays this share of its Ship type's price, plus its upgrades' removal refunds, less
+# its repair cost.
 const SALE_SHARE := 0.5
+# A removal refund is the price paid × a share: REFUND_SHARE unflown, less WEAR_PER_MINUTE for each
+# whole minute flown down to REFUND_FLOOR, less WEAR_PER_WRECK for each wrecking crash down to 0.
+const REFUND_SHARE := 0.75
+const WEAR_PER_MINUTE := 0.01
+const REFUND_FLOOR := 0.25
+const WEAR_PER_WRECK := 0.1
 # Recovery after a crash costs this share of its Ship type's price (upgrades not counted).
 const RECOVERY_FEE_SHARE := 0.05
 # Fuel's density, everywhere.
@@ -53,6 +70,15 @@ var name: String
 var fuel: float
 var condition := 1.0
 var upgrades: Array[Upgrade] = []
+# Each fitted tier's wear since it was fitted (every tier of a fitted line, not only the top one);
+# a tier without an entry is unworn.
+var wear: Dictionary[Upgrade, Wear] = {}
+
+
+# A fitted tier's wear: the seconds the ship flew in service with it fitted, and its wrecking crashes.
+class Wear:
+	var seconds_flown := 0.0
+	var wrecks := 0
 
 
 func _init(type: ShipType, number: int) -> void:
@@ -180,6 +206,112 @@ func repair_cost(place: Location = null) -> int:
 	return roundi((1.0 - condition) * ship_type.repair_rate * value() * Location.markup_at(place))
 
 
-# Euros selling it pays: a share of its value less its repair cost, never below €0.
+# Euros selling it pays: a share of its Ship type's price plus every fitted tier's removal refund,
+# less its repair cost, never below €0. Removing an upgrade first pays the same in all.
 func sale_price() -> int:
-	return maxi(roundi(value() * SALE_SHARE) - repair_cost(), 0)
+	return maxi(roundi(ship_type.price * SALE_SHARE) + upgrade_refunds() - repair_cost(), 0)
+
+
+# Every tier of every fitted line, the lower tiers first in each line.
+func fitted_tiers() -> Array[Upgrade]:
+	var tiers: Array[Upgrade] = []
+	for upgrade in upgrades:
+		tiers.append_array(upgrade.tiers_up_to())
+	return tiers
+
+
+# The share of its price a fitted tier's removal refund pays, from its wear.
+func refund_share(tier: Upgrade) -> float:
+	var tier_wear: Wear = wear.get(tier, Wear.new())
+	var minutes := floorf(tier_wear.seconds_flown / 60.0)
+	var share := maxf(REFUND_SHARE - minutes * WEAR_PER_MINUTE, REFUND_FLOOR) - tier_wear.wrecks * WEAR_PER_WRECK
+	return maxf(share, 0.0)
+
+
+# Euros removing this fitted tier pays: its step price × its share.
+func removal_refund(tier: Upgrade) -> int:
+	return roundi(tier.price(ship_type) * refund_share(tier))
+
+
+# Euros removing a whole fitted line pays, as when it's replaced: every tier's removal refund up to this one.
+func line_refund(upgrade: Upgrade) -> int:
+	return refunds_of(upgrade.tiers_up_to())
+
+
+# Euros all the fitted tiers' removal refunds add up to.
+func upgrade_refunds() -> int:
+	return refunds_of(fitted_tiers())
+
+
+# Euros buying this upgrade pays back for the fitted ones it REPLACES: each whole line's refund.
+func replaced_refund(upgrade: Upgrade) -> int:
+	var total := 0
+	for fitted in replaced_by(upgrade):
+		total += line_refund(fitted)
+	return total
+
+
+func refunds_of(tiers: Array[Upgrade]) -> int:
+	var total := 0
+	for tier in tiers:
+		total += removal_refund(tier)
+	return total
+
+
+# Removable: the fitted tier of its line (a tier below it waits for that one to come off first).
+func is_removable(upgrade: Upgrade) -> bool:
+	return upgrade in upgrades
+
+
+# The fitted tier of this upgrade's line, or null.
+func fitted_tier_of(upgrade: Upgrade) -> Upgrade:
+	for fitted in upgrades:
+		if fitted.line == upgrade.line:
+			return fitted
+	return null
+
+
+# The fitted upgrades once this fitted one is removed: its line steps back to the tier below.
+func fitted_without(upgrade: Upgrade) -> Array[Upgrade]:
+	var after: Array[Upgrade] = upgrades.duplicate()
+	var at := after.find(upgrade)
+	if upgrade.previous_tier():
+		after[at] = upgrade.previous_tier()
+	else:
+		after.remove_at(at)
+	return after
+
+
+# A throwaway copy of this ship without the fitted upgrade, to show what removing it would change.
+func without_upgrade(upgrade: Upgrade) -> OwnedShip:
+	var copy := OwnedShip.new(ship_type, 0)
+	copy.upgrades = fitted_without(upgrade)
+	return copy
+
+
+# Sets the fitted upgrades; a tier no longer fitted loses its wear, a newly fitted one starts unworn.
+func refit(fitted: Array[Upgrade]) -> void:
+	upgrades = fitted
+	var tiers := fitted_tiers()
+	for tier: Upgrade in wear.keys():
+		if not tier in tiers:
+			wear.erase(tier)
+
+
+# Wears every fitted tier for seconds flown in service.
+func wear_for(seconds: float) -> void:
+	for tier in fitted_tiers():
+		wear_of(tier).seconds_flown += seconds
+
+
+# A wrecking crash wears every tier fitted at that moment.
+func wear_by_wreck() -> void:
+	for tier in fitted_tiers():
+		wear_of(tier).wrecks += 1
+
+
+# A fitted tier's wear, starting it unworn the first time.
+func wear_of(tier: Upgrade) -> Wear:
+	if not wear.has(tier):
+		wear[tier] = Wear.new()
+	return wear[tier]

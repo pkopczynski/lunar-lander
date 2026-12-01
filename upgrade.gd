@@ -11,8 +11,8 @@ extends RefCounted
 # as a share of the Ship type's dry mass (`dry_mass_change(type)`), what it does to the ship's numbers
 # (`tank_factor`, `burn_factor`, `thrust_factor`, each 1 when it leaves that alone) or its colour
 # (`paint`, a paint's), the effect and CONTROL lines the UPGRADES screen shows, the upgrades it
-# REPLACES (by name: removed, with no refund, when it's fitted) and an optional UNLOCKS feature.
-# The rules for fitting them are `OwnedShip`'s; this table only describes them.
+# REPLACES (by name: removed, for their removal refund, when it's fitted) and an optional UNLOCKS
+# feature. The rules for fitting, wearing and removing them are `OwnedShip`'s; this table only describes them.
 #
 # Named like constants, as `ShipType`'s are: never reassign them (tests may append a temporary entry
 # to `ALL` and remove it again).
@@ -48,7 +48,7 @@ var paint := Color(0, 0, 0, 0)
 # The effect line and the CONTROL line ("" for none) on the UPGRADES screen.
 var effect: String
 var control := ""
-# Names of the upgrades it removes, with no refund, when it's fitted.
+# Names of the upgrades it removes, paying their removal refund, when it's fitted.
 var replaces: Array[String] = []
 # The feature it unlocks, "" for none.
 var unlocks := ""
@@ -122,6 +122,16 @@ func category_name() -> String:
 
 func is_paint() -> bool:
 	return category == Category.PAINT
+
+
+# This tier and every one below it in its line, the first tier first.
+func tiers_up_to() -> Array[Upgrade]:
+	var tiers: Array[Upgrade] = []
+	var tier := self
+	while tier:
+		tiers.push_front(tier)
+		tier = tier.previous_tier()
+	return tiers
 
 
 # The tier below it in its line, or null for a first tier.
