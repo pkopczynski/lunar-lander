@@ -56,7 +56,7 @@ func test_only_time_flying_in_service_wears_an_upgrade() -> void:
 	check(upgrades_screen().detail_lines().has("REFUND €74 000"), "a minute flown takes 1 point off, got %s" % upgrades_screen().detail_lines())
 	await press(&"ui_cancel")
 	# Half the Sparrow's €250 000 and the engine's refund.
-	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €199 000",
+	check(hangar_screen().label_of(HangarScreen.Action.SELL) == "SELL €199 000",
 		"the sale price drifts down with flight, actions %s" % hangar_screen().actions())
 	check(hangar_screen().page_lines().has("VALUE €350 000"), "VALUE stays at the price paid, got %s" % hangar_screen().page_lines())
 
@@ -186,7 +186,7 @@ func test_removing_a_tier_steps_back_to_the_tier_below_with_its_own_wear() -> vo
 	check(upgrades_screen().reason() == "REMOVE TEST TIER II FIRST", "reason '%s'" % upgrades_screen().reason())
 	await press(&"ui_cancel")
 	# Tier I at 60% (€600), tier II at 70% (€1 400).
-	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €127 000", "the sale counts every tier's refund, actions %s"
+	check(hangar_screen().label_of(HangarScreen.Action.SELL) == "SELL €127 000", "the sale counts every tier's refund, actions %s"
 		% hangar_screen().actions())
 	await select_action(HangarScreen.Action.UPGRADES)
 	await select_upgrade("TEST TIER II")
@@ -211,8 +211,8 @@ func test_a_ship_sells_for_half_its_type_price_plus_its_upgrades_refunds_less_it
 	await buy_upgrade("STRONGER ENGINE")
 	halo.condition = 0.9
 	await press(&"ui_cancel")
-	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €485 500", "actions %s" % hangar_screen().actions())
-	check(hangar_screen().actions()[HangarScreen.Action.REPAIR] == "REPAIR €27 000", "the repair counts the full price paid, actions %s"
+	check(hangar_screen().label_of(HangarScreen.Action.SELL) == "SELL €485 500", "actions %s" % hangar_screen().actions())
+	check(hangar_screen().label_of(HangarScreen.Action.REPAIR) == "REPAIR €27 000", "the repair counts the full price paid, actions %s"
 		% hangar_screen().actions())
 	await select_action(HangarScreen.Action.SELL)
 	await press(&"ui_accept")

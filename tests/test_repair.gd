@@ -10,7 +10,7 @@ func test_repairing_a_wreck_on_credit_warns_of_the_debt_and_lets_the_ship_fly_ag
 	await recover()
 	await open_hangar()
 	await open_ship_page(hangar().in_service)
-	check(hangar_screen().actions()[HangarScreen.Action.REPAIR] == "REPAIR €62 500",
+	check(hangar_screen().label_of(HangarScreen.Action.REPAIR) == "REPAIR €62 500",
 		"a wrecked Sparrow's repair should cost €62 500, actions %s" % hangar_screen().actions())
 	await select_action(HangarScreen.Action.REPAIR)
 	check(office().popup_text() == "REPAIR SPARROW 1 FOR €62 500?", "REPAIR should ask first, asks %s" % office().popup_text())
@@ -19,7 +19,7 @@ func test_repairing_a_wreck_on_credit_warns_of_the_debt_and_lets_the_ship_fly_ag
 	await press(&"ui_accept")
 	check(hangar().in_service.condition == 1.0, "Yes should restore 100%%, Condition %s" % hangar().in_service.condition)
 	check(economy().balance == -55000 and office().balance_red(), "the repair should go on credit, balance %s" % economy().balance)
-	check(hangar_screen().reasons()[HangarScreen.Action.REPAIR] == HangarScreen.NO_DAMAGE,
+	check(hangar_screen().action_reason(HangarScreen.Action.REPAIR) == HangarScreen.NO_DAMAGE,
 		"a repaired ship should have NO DAMAGE, reasons %s" % hangar_screen().reasons())
 	await select_action(HangarScreen.Action.REPAIR)
 	check(office().popup == Office.PopupKind.NONE and office().notice() == HangarScreen.NO_DAMAGE,
@@ -60,7 +60,7 @@ func test_a_partial_repair_costs_the_missing_share_and_is_allowed_with_contracts
 	var balance := economy().balance
 	await open_hangar()
 	await open_ship_page(mule)
-	check(hangar_screen().reasons()[HangarScreen.Action.REPAIR] == "", "Contracts shouldn't block a repair, reasons %s" % hangar_screen().reasons())
+	check(hangar_screen().action_reason(HangarScreen.Action.REPAIR) == "", "Contracts shouldn't block a repair, reasons %s" % hangar_screen().reasons())
 	await select_action(HangarScreen.Action.REPAIR)
 	check(office().popup_text() == "REPAIR MULE 1 FOR €24 000?", "the Mule's repair should cost €24 000, asks %s" % office().popup_text())
 	check(office().popup_warning() == "", "a repair the balance covers shouldn't warn, warns '%s'" % office().popup_warning())

@@ -246,11 +246,11 @@ A kind of ship with its own shape, dry mass, maximum weight, tank, passenger sea
 _Avoid_: Model, class, variant
 
 **Owned ship**:
-A ship the player owns: its ship type, its name (the type and a number counting up per type, never reused, even after a sale: SPARROW 1, MULE 2), its fuel in tank, its condition and its fitted upgrades. It flies with its ship type's numbers plus all its fitted upgrades. Its value is its ship type's price plus what its fitted upgrades cost.
+A ship the player owns: its ship type, its name (the type and a number counting up per type, never reused, even after a sale: SPARROW 1, MULE 2), its fuel in tank, its condition, its fitted upgrades and whether its parachute is packed. It flies with its ship type's numbers plus all its fitted upgrades. Its value is its ship type's price plus what its fitted upgrades cost.
 _Avoid_: Fleet ship
 
 **Upgrade**:
-A change bought for one owned ship that changes how it flies or looks: a bigger tank, a stronger or thriftier engine, paint. Each has a category (flight aids, capacity, feature unlocks, paint), a price per ship type (its base price × the ship type's upgrade multiplier) and a dry-mass change, and may replace other upgrades or unlock a feature.
+A change bought for one owned ship that changes how it flies or looks: a landing parachute, a bigger tank, a stronger or thriftier engine, paint. Each has a category (flight aids, capacity, feature unlocks, paint), a price per ship type (its base price × the ship type's upgrade multiplier) and a dry-mass change, and may replace other upgrades or unlock a feature.
 _Avoid_: Mod, part, module, slot
 
 **Upgrade offer**:
@@ -302,6 +302,10 @@ _Avoid_: Resale value, trade-in
 **Removing an upgrade**:
 Taking a fitted upgrade off an owned ship on its upgrades screen, for its removal refund. Removing a tier steps its line back to the tier below.
 _Avoid_: Selling an upgrade, uninstalling, unfitting
+
+**Parachute repack**:
+The paid service that makes an owned ship's used landing parachute ready again, bought on its ship page in the hangar for 10% of that ship's parachute price. Any opening of the parachute (opened, torn or cut away) uses it until then.
+_Avoid_: Refill, reload
 
 **Repair**:
 Restoring an owned ship's condition, from its ship page in the hangar or, for the landed ship, in a pad's workshop: instant and always back to 100%, for the missing condition × its ship type's repair rate × its value × the place markup (1 at the station). Allowed with contracts and in debt.

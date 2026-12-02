@@ -2,7 +2,8 @@ extends Control
 # Draws the fuel bar and weight readout from the lander's state, the clock line (`VALLEY  14:07`)
 # from the planet clock's, the destination and flight deadline under it (`MINE BY 14:30`) from the
 # Economy's, the green `+€X` payout that rises above the ship and fades, and the ship in service's
-# Condition under the weight (`CONDITION 87%`) with a brief red flash of each loss under it (`−6%`), and the bottom-left `O  ENTER THE OFFICE` (or `O  ENTER THE WORKSHOP` when Landed) hint while the Office's `can_open_by_key()` holds, and
+# Condition under the weight (`CONDITION 87%`) with a brief red flash of each loss under it (`−6%`), its
+# parachute under that when one is fitted (`PARACHUTE PACKED`, or USED in red), and the bottom-left `O  ENTER THE OFFICE` (or `O  ENTER THE WORKSHOP` when Landed) hint while the Office's `can_open_by_key()` holds, and
 # Tester mode's `TESTER: FUEL · IMMUNE` tag top left while it's on (`tester_tag_text()`). Attached to `UI/Hud`.
 # Its static `format_kg()`, `format_litres()` (fuel, `2 000 l (1 600 kg)`) and `group_thousands()` (`1 234 567`) also write the Office's masses and
 # `Economy.eur()`'s euros.
@@ -23,6 +24,7 @@ const FUEL_SURFACE_COLOR := Color(0.64, 0.42, 0.2)
 const FUEL_BOTTOM_COLOR := Color("7a4a1e")
 const TEXT_COLOR := Color(0.9, 0.9, 0.95)
 const OVERDUE_COLOR := Color(1.0, 0.3, 0.3)
+const PARACHUTE_TEXT := "PARACHUTE %s"
 
 # The clock line in the upper right, with the delivery timer under it.
 const TIMER_FONT_SIZE := 24
@@ -115,6 +117,10 @@ func _draw() -> void:
 	if loss != "":
 		draw_string(font, Vector2(0.0, condition_y + TEXT_GAP + FONT_SIZE), loss, HORIZONTAL_ALIGNMENT_RIGHT,
 			size.x - TEXT_GAP, FONT_SIZE, Color(LOSS_COLOR, loss_left / LOSS_TIME))
+	var parachute := parachute_text()
+	if parachute != "":
+		draw_string(font, Vector2(0.0, condition_y + 2.0 * (TEXT_GAP + FONT_SIZE)), parachute, HORIZONTAL_ALIGNMENT_RIGHT,
+			size.x - TEXT_GAP, FONT_SIZE, TEXT_COLOR if lander.ship.parachute_packed else OVERDUE_COLOR)
 
 	draw_string(font, Vector2(0.0, TIMER_MARGIN.y), clock_text(), HORIZONTAL_ALIGNMENT_RIGHT,
 		size.x - TIMER_MARGIN.x, TIMER_FONT_SIZE, TEXT_COLOR)
@@ -157,6 +163,13 @@ func show_loss(share: float) -> void:
 # The ship in service's Condition: CONDITION 87%.
 func condition_text() -> String:
 	return "CONDITION %d%%" % roundi(lander.ship.condition * 100.0)
+
+
+# The ship in service's parachute: PARACHUTE PACKED or PARACHUTE USED, "" without one.
+func parachute_text() -> String:
+	if not lander.ship.has_parachute():
+		return ""
+	return PARACHUTE_TEXT % HangarScreen.parachute_text(lander.ship)
 
 
 # The flash of the last Condition loss while it shows (−6%), else "".

@@ -20,9 +20,9 @@ extends Node
 # `transactions` (€0 when landed away from its destination; minus 25% of its reward when cancelled)
 # (newest first; `paid_out` with the total), a seedable `rng`, and `Economy.eur()` for writing
 # euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`), upgrades (`pay_for_upgrade()`),
-# removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`) and repairs
-# (`pay_for_repair()`) each change the balance and add one Transaction naming the owned ship;
-# `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
+# removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`), repairs
+# (`pay_for_repair()`) and Parachute repacks (`pay_for_repack()`) each change the balance and add one
+# Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
@@ -238,6 +238,12 @@ func get_refund_for_replaced(ship: OwnedShip, upgrade: Upgrade) -> void:
 # Hangar repairs it: its repair cost there, one Transaction, which may take the balance below €0.
 func pay_for_repair(ship: OwnedShip, place: Location = null) -> void:
 	record(Transaction.repair(ship, place))
+
+
+# Charges a Parachute repack of this owned ship, before the Hangar repacks it: its repack price, one
+# Transaction.
+func pay_for_repack(ship: OwnedShip) -> void:
+	record(Transaction.repack(ship))
 
 
 # Charges fuel bought for this owned ship (kg above 0), or pays fuel sold back from it (kg below 0),

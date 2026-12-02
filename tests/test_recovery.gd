@@ -99,7 +99,7 @@ func test_the_office_cant_be_left_with_a_wreck_in_service_until_another_ship_is(
 	await press(&"ui_cancel")
 	await open_ship_page(owned_ship(ShipType.SPARROW))
 	check(hangar_screen().rows()[0].begins_with("SPARROW 1  WRECKED  "), "the Hangar should list the Wreck as WRECKED, rows %s" % hangar_screen().rows())
-	check(hangar_screen().reasons()[HangarScreen.Action.PUT_IN_SERVICE] == HangarScreen.WRECK_REASON,
+	check(hangar_screen().action_reason(HangarScreen.Action.PUT_IN_SERVICE) == HangarScreen.WRECK_REASON,
 		"a Wreck can't go in service, reasons %s" % hangar_screen().reasons())
 	await select_action(HangarScreen.Action.PUT_IN_SERVICE)
 	check(office().popup == Office.PopupKind.NONE and office().notice() == HangarScreen.WRECK_REASON,

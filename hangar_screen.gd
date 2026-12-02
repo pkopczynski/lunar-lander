@@ -8,12 +8,14 @@ extends RefCounted
 #
 # The Ship page shows the ship's name, IN SERVICE tag, wireframe and fitted upgrades (NO UPGRADES
 # when none) on the left,
-# CONDITION, FUEL, DRY MASS, CARGO and VALUE in the middle, and its actions in a column on the
-# right: PUT IN SERVICE (the Ship swap: free and instant, each ship keeps its own fuel; blocked with
+# CONDITION, FUEL, DRY MASS, CARGO, PARACHUTE (PACKED, USED in red, or – without one) and VALUE in
+# the middle, and its actions in a column on the right: PUT IN SERVICE (the Ship swap: free and instant, each ship keeps its own fuel; blocked with
 # Contracts and for a Wreck), UPGRADES (opens its `UpgradesScreen`, whose offers carry their own
 # blocks), FUEL (opens its `FuelScreen`; blocked for a Wreck), REPAIR €x (instant and always full, at the ship's `repair_cost(place)`, the station's in the Office;
 # allowed with Contracts and on credit, its confirm warning in red when it ends below €0; blocked with
-# NO DAMAGE at 100%) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
+# NO DAMAGE at 100%), REPACK PARACHUTE €x (shown only with a parachute fitted: a Parachute repack at
+# the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
+# ALREADY PACKED, and when the balance can't pay it) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup;
 # Escape there leaves the Workshop. A Wreck's
 # Condition reads WRECKED in red. Every action asks first;
@@ -22,27 +24,31 @@ extends RefCounted
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, SELL }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, SELL }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
 const COLUMNS := ["SHIP", "CONDITION", "FUEL", "PARACHUTE", "UPGRADES"]
 # Where each column starts, as a share of the table's width.
 const COLUMN_SHARES := [0.0, 0.4, 0.55, 0.72, 0.87]
-const CONDITION_COLUMN := 1
 const NO_PARACHUTE := "–"
+const PACKED_TEXT := "PACKED"
+const USED_TEXT := "USED"
 const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
 const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR]
 const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
-	Action.SELL: "SELL "}
+	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.SELL: "SELL "}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
 const REPAIR_QUESTION := "REPAIR %s FOR %s?"
 const REPAIRED_NOTICE := "%s REPAIRED"
+const REPACK_QUESTION := "REPACK %s'S PARACHUTE FOR %s?"
+const REPACKED_NOTICE := "%s'S PARACHUTE REPACKED"
 # The confirm's red line when paying would take the balance below €0.
 const DEBT_WARNING := "THIS LEAVES YOU AT %s"
 const NO_DAMAGE := "NO DAMAGE"
+const ALREADY_PACKED := "ALREADY PACKED"
 const ALREADY_IN_SERVICE := "ALREADY IN SERVICE"
 const CONTRACTS_LOCK := "LOCKED: CONTRACTS ACCEPTED"
 const IN_SERVICE_CANT_BE_SOLD := "THE SHIP IN SERVICE CAN'T BE SOLD"
@@ -138,6 +144,11 @@ func take_action() -> void:
 				hangar.repair(owned)
 				office.show_notice(REPAIRED_NOTICE % owned.name),
 				DEBT_WARNING % Economy.eur(after) if after < 0 else "")
+		Action.REPACK_PARACHUTE:
+			office.ask(REPACK_QUESTION % [owned.name, "%s"], Economy.eur(owned.repack_price()), func() -> void:
+				economy.pay_for_repack(owned)
+				hangar.repack(owned)
+				office.show_notice(REPACKED_NOTICE % owned.name))
 		Action.SELL:
 			office.ask(SELL_QUESTION % [owned.name, "%s"], Economy.eur(owned.sale_price()), func() -> void:
 				economy.get_paid_for_ship(owned)
@@ -167,7 +178,7 @@ func row_cells(owned: OwnedShip) -> PackedStringArray:
 	var title := owned.name
 	if owned == hangar.in_service:
 		title += " " + Office.IN_SERVICE_TEXT
-	return PackedStringArray([title, condition_text(owned), Office.litres(owned.fuel), NO_PARACHUTE,
+	return PackedStringArray([title, condition_text(owned), Office.litres(owned.fuel), parachute_text(owned),
 		str(owned.upgrades.size())])
 
 
@@ -186,7 +197,7 @@ func status() -> Array[Array]:
 	return [["CONDITION", condition_text(ship)],
 		["FUEL", "%s / %s" % [Office.litres(ship.fuel).trim_suffix(" L"), Office.litres(ship.tank())]],
 		["DRY MASS", Office.kg(ship.dry_mass())], ["CARGO", Office.kg(ship.full_tank_cargo())],
-		["VALUE", Economy.eur(ship.value())]]
+		["PARACHUTE", parachute_text(ship)], ["VALUE", Economy.eur(ship.value())]]
 
 
 # The fitted upgrades' names, in the order fitted, or NO UPGRADES.
@@ -197,12 +208,15 @@ func fitted_lines() -> PackedStringArray:
 	return names if not names.is_empty() else PackedStringArray([NO_UPGRADES])
 
 
-# The actions the page shows: all five in the Office, FUEL and REPAIR in a Workshop.
+# The actions the page shows: all of them in the Office (REPACK PARACHUTE only with a parachute
+# fitted), FUEL and REPAIR in a Workshop.
 func shown_actions() -> Array[Action]:
 	if office.in_workshop():
 		return WORKSHOP_ACTIONS
 	var all: Array[Action] = []
 	all.assign(Action.values())
+	if not ship.has_parachute():
+		all.erase(Action.REPACK_PARACHUTE)
 	return all
 
 
@@ -211,12 +225,17 @@ func shown_actions() -> Array[Action]:
 func actions() -> PackedStringArray:
 	var texts := PackedStringArray()
 	for each: Action in shown_actions():
-		texts.append(ACTION_LABELS[each] + action_price(each))
+		texts.append(label_of(each))
 	return texts
 
 
 func selected_action() -> String:
-	return ACTION_LABELS[action] + action_price(action)
+	return label_of(action)
+
+
+# One action's label with its price: REPAIR €62 500.
+func label_of(which: Action) -> String:
+	return ACTION_LABELS[which] + action_price(which)
 
 
 # Each action's red reason, "" for one the player can take.
@@ -242,6 +261,14 @@ func action_reason(which: Action) -> String:
 		Action.REPAIR:
 			if ship.condition >= 1.0:
 				return NO_DAMAGE
+		Action.REPACK_PARACHUTE:
+			if ship.is_wreck():
+				return WRECK_REASON
+			if ship.parachute_packed:
+				return ALREADY_PACKED
+			var short := economy.shortfall(ship.repack_price())
+			if short > 0:
+				return ShipyardScreen.NOT_ENOUGH_MONEY % Economy.eur(short)
 		Action.SELL:
 			if ship == hangar.in_service:
 				return IN_SERVICE_CANT_BE_SOLD
@@ -252,9 +279,23 @@ func action_price(which: Action) -> String:
 	match which:
 		Action.REPAIR:
 			return Economy.eur(ship.repair_cost(office.place))
+		Action.REPACK_PARACHUTE:
+			return Economy.eur(ship.repack_price())
 		Action.SELL:
 			return Economy.eur(ship.sale_price())
 	return ""
+
+
+# The status values drawn red: a Wreck's Condition and a used parachute.
+static func is_alarming(text: String) -> bool:
+	return text in [Office.WRECKED_TEXT, USED_TEXT]
+
+
+# PACKED, USED (drawn red), or – without a parachute.
+static func parachute_text(owned: OwnedShip) -> String:
+	if not owned.has_parachute():
+		return NO_PARACHUTE
+	return PACKED_TEXT if owned.parachute_packed else USED_TEXT
 
 
 # 87%, or WRECKED (drawn red) for a Wreck.
@@ -294,20 +335,20 @@ func draw_table(area: Rect2) -> void:
 		office.terminal.draw_rect(rect, lit if selected else office.palette.row_tint(i))
 		if owned != null:
 			draw_cells(row_cells(owned), rect, width, Office.BLACK if selected else office.palette.ink,
-				Office.BLACK if selected else office.palette.value, owned.is_wreck() and not selected)
+				Office.BLACK if selected else office.palette.value, not selected)
 		else:
 			office.draw_text(EMPTY_BERTH_TEXT, cell_baseline(rect, 0.0), Office.TEXT_SIZE, width,
 				HORIZONTAL_ALIGNMENT_LEFT, Office.BLACK if selected else office.palette.dim_ink)
 		y += ROW_HEIGHT
 
 
-# The first cell in label colour, the others in value colour (the Condition red for a Wreck),
-# each at its column.
+# The first cell in label colour, the others in value colour (an alarming one red, unless the row
+# is selected and inverted), each at its column.
 func draw_cells(cells: PackedStringArray, rect: Rect2, width: float, label_color: Color, value_color: Color,
-		wrecked := false) -> void:
+		red_allowed := false) -> void:
 	for i in cells.size():
 		var x: float = COLUMN_SHARES[i] * width
-		var color := label_color if i == 0 else office.palette.error if wrecked and i == CONDITION_COLUMN else value_color
+		var color := label_color if i == 0 else office.palette.error if red_allowed and is_alarming(cells[i]) else value_color
 		office.draw_text(cells[i], cell_baseline(rect, x), Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, color)
 
 
@@ -335,7 +376,7 @@ func draw_page(area: Rect2) -> void:
 	for pair: Array in status():
 		office.draw_text(pair[0], Vector2(x, y), Office.TEXT_SIZE, STATUS_LABEL_WIDTH)
 		office.draw_text(pair[1], Vector2(x + STATUS_LABEL_WIDTH, y), Office.TEXT_SIZE, third - STATUS_LABEL_WIDTH,
-			HORIZONTAL_ALIGNMENT_LEFT, office.palette.error if pair[1] == Office.WRECKED_TEXT else office.palette.value)
+			HORIZONTAL_ALIGNMENT_LEFT, office.palette.error if is_alarming(pair[1]) else office.palette.value)
 		y += Office.TEXT_SIZE + Office.LINE_GAP
 
 	var button := Rect2(Vector2(area.position.x + 2.0 * third, area.position.y), Vector2(third, ACTION_SIZE.y))

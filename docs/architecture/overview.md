@@ -92,6 +92,7 @@ Camera ──► Lander (its parent), World and Station constants
 | `Lander.crashed` | Entered Crashed | `Hangar.wreck()` (the ship in service becomes a Wreck, which wears its fitted upgrades), then `Economy.settle_crash()` (Failed contracts, recovery fee) |
 | `Lander.stranded` | Entered Stranded | `Economy.settle_crash()` (Failed contracts, recovery fee); no Wreck |
 | `Lander.damaged` | A hit or a Hard landing took Condition without crashing | `show_loss()` in `hud.gd` (the `−6%` flash), then `Tester.repair_after_loss()` (Auto-repair) |
+| `Lander.parachute_used` | SPACE opened the ship in service's packed parachute (opened or torn) | `Hangar` (the ship in service's parachute is used until a Parachute repack) |
 | `Tester.changed` | Tester mode, a switch or the panel changed | The HUD and the Office's Terminal redraw their tag |
 | `Lander.recovery_requested` | R while Crashed or Stranded | `Office.recover()`: `Hangar.recover()` docks the ship, the Office opens |
 | `Economy.paid_out` | Unloading finished and Contracts were settled | `show_payout()` in `hud.gd` |

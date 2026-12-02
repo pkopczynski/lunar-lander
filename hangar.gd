@@ -14,7 +14,8 @@ extends Node
 # tier), each repainting the Lander when it's the ship in service; `fuel_above_cap_without()` is the
 # fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
 # wears its fitted upgrades (`OwnedShip.wear_for()`), and a crash wears them by a wreck;
-# `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
+# Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
+# `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
 # Money is the Economy's: the Office charges a purchase and pays a sale there.
@@ -51,6 +52,7 @@ var pumped_to := 0.0
 func _ready() -> void:
 	put_in_service(add_ship(ShipType.SPARROW))
 	lander.crashed.connect(wreck)
+	lander.parachute_used.connect(func() -> void: in_service.use_parachute())
 
 
 # A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it.
@@ -63,6 +65,11 @@ func wreck() -> void:
 # Docked into the parking spot.
 func recover() -> void:
 	lander.start_docked()
+
+
+# A Parachute repack already paid for: the ship's parachute is ready to open again.
+func repack(ship: OwnedShip) -> void:
+	ship.repack()
 
 
 # A repair is always full.
