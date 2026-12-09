@@ -218,8 +218,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if popup != PopupKind.NONE:
 		handle_popup_input(event)
 	elif not showing:
-		# Return asks again while the ship stays Landed.
-		if event.is_action_pressed("ui_accept") and lander.state == Lander.State.LANDED and not lander.held:
+		# Return asks again while the ship stays Landed; SPACE, a default ui_accept key, is the parachute's.
+		if event.is_action_pressed("ui_accept") and not event.is_action("parachute") and lander.state == Lander.State.LANDED and not lander.held:
 			ask_to_enter_workshop()
 			handled()
 		elif event.is_action_pressed("office") and can_open_by_key():

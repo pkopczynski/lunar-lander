@@ -7,7 +7,7 @@ extends "res://tests/scene_test.gd"
 func test_the_upgrades_screen_lists_offers_by_category_priced_for_the_ship_type() -> void:
 	await open_upgrades(hangar().in_service)
 	check(office().screen_title() == "HANGAR // SPARROW 1 // UPGRADES", "title, got %s" % office().screen_title())
-	var expected := PackedStringArray(["FLIGHT AIDS", "STRONGER ENGINE  €100 000", "CAPACITY", "LARGER TANK  €50 000",
+	var expected := PackedStringArray(["FLIGHT AIDS", "STRONGER ENGINE  €100 000", "LANDING PARACHUTE  €60 000", "CAPACITY", "LARGER TANK  €50 000",
 		"FUEL SYSTEM", "FUEL-EFFICIENT ENGINE  €75 000", "MODERN FUEL SYSTEM  €150 000", "PAINT", "RED PAINT  €10 000",
 		"BLUE PAINT  €10 000", "YELLOW PAINT  €10 000"])
 	check(upgrades_screen().rows() == expected, "the Sparrow's offers, got %s" % upgrades_screen().rows())
@@ -24,7 +24,7 @@ func test_the_upgrades_screen_lists_offers_by_category_priced_for_the_ship_type(
 	await press(&"ui_cancel")
 	var mule := hangar().buy(ShipType.MULE)
 	await open_upgrades(mule)
-	check(upgrades_screen().rows()[3] == "LARGER TANK  €65 000", "a Mule's upgrades cost ×1.3, got %s" % upgrades_screen().rows())
+	check(upgrades_screen().rows()[4] == "LARGER TANK  €65 000", "a Mule's upgrades cost ×1.3, got %s" % upgrades_screen().rows())
 
 
 # STRONGER ENGINE on a Sparrow: €100 000, +4% dry mass (400 kg), thrust and burn ×1.25.
@@ -106,7 +106,7 @@ func test_modern_fuel_system_replaces_the_fuel_efficient_engine_for_its_removal_
 	check(hangar_screen().fitted_lines() == PackedStringArray(["MODERN FUEL SYSTEM"]),
 		"only the new system is fitted, got %s" % hangar_screen().fitted_lines())
 	# Half the Mule's €400 000 and the system's unflown refund, 75% of €195 000.
-	check(hangar_screen().actions()[HangarScreen.Action.SELL] == "SELL €346 250",
+	check(hangar_screen().label_of(HangarScreen.Action.SELL) == "SELL €346 250",
 		"the sale price counts the fitted upgrade's removal refund, actions %s" % hangar_screen().actions())
 
 
@@ -202,7 +202,7 @@ func test_a_wreck_keeps_its_upgrades_and_its_repair_counts_them() -> void:
 	check(mule.has_fitted(Upgrade.STRONGER_ENGINE), "a Wreck keeps its upgrades")
 	await open_hangar()
 	await open_ship_page(mule)
-	check(hangar_screen().actions()[HangarScreen.Action.REPAIR] == "REPAIR €79 500",
+	check(hangar_screen().label_of(HangarScreen.Action.REPAIR) == "REPAIR €79 500",
 		"the repair counts the upgrade's value, actions %s" % hangar_screen().actions())
 	await press(&"ui_cancel")
 	await press(&"ui_cancel")

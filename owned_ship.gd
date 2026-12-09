@@ -34,6 +34,12 @@ extends RefCounted
 # `SALE_SHARE` of its type's price plus every fitted tier's removal refund (`upgrade_refunds()`) less
 # the repair cost, never below €0; the fuel in its tank earns nothing).
 #
+# Its parachute: `has_parachute()` (the LANDING PARACHUTE fitted) and `parachute_packed`. Any opening
+# uses the pack (`use_parachute()`), and a used parachute does nothing until a Parachute repack
+# (`repack()`, at `repack_price()`: `REPACK_SHARE` of its parachute's price for its Ship type). A
+# parachute comes packed when fitted, so removing a used one and fitting it again repacks it at the
+# upgrade's price; whether it's packed never changes its removal refund or value.
+#
 # Fuel is kept in kg (it's mass) and shown in litres, `KG_PER_LITRE` to the litre. Its price per
 # litre at a place (`fuel_price(place)`, in cents) is `FUEL_PRICE_CENTS` × the place markup × its
 # type's fuel multiplier, rounded to the cent (the station when the place is null, a pad's Workshop
@@ -43,7 +49,8 @@ extends RefCounted
 #
 # Owned ships belong to the Hangar: only its named operations create or change them. The
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
-# and its Condition, which the Lander wears down on each hit (ADR 0009).
+# and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
+# opening the parachute (its `parachute_used`); the Hangar uses the pack.
 
 # Selling a ship pays this share of its Ship type's price, plus its upgrades' removal refunds, less
 # its repair cost.
@@ -54,6 +61,8 @@ const REFUND_SHARE := 0.75
 const WEAR_PER_MINUTE := 0.01
 const REFUND_FLOOR := 0.25
 const WEAR_PER_WRECK := 0.1
+# A Parachute repack costs this share of the ship's parachute price.
+const REPACK_SHARE := 0.1
 # Recovery after a crash costs this share of its Ship type's price (upgrades not counted).
 const RECOVERY_FEE_SHARE := 0.05
 # Fuel's density, everywhere.
@@ -73,6 +82,8 @@ var upgrades: Array[Upgrade] = []
 # Each fitted tier's wear since it was fitted (every tier of a fitted line, not only the top one);
 # a tier without an entry is unworn.
 var wear: Dictionary[Upgrade, Wear] = {}
+# Whether its parachute is ready to open; true while none is fitted, so one comes packed when fitted.
+var parachute_packed := true
 
 
 # A fitted tier's wear: the seconds the ship flew in service with it fitted, and its wrecking crashes.
@@ -290,8 +301,11 @@ func without_upgrade(upgrade: Upgrade) -> OwnedShip:
 
 
 # Sets the fitted upgrades; a tier no longer fitted loses its wear, a newly fitted one starts unworn.
+# A parachute removed is packed again when it's next fitted.
 func refit(fitted: Array[Upgrade]) -> void:
 	upgrades = fitted
+	if not has_parachute():
+		parachute_packed = true
 	var tiers := fitted_tiers()
 	for tier: Upgrade in wear.keys():
 		if not tier in tiers:
@@ -315,3 +329,31 @@ func wear_of(tier: Upgrade) -> Wear:
 	if not wear.has(tier):
 		wear[tier] = Wear.new()
 	return wear[tier]
+
+
+func has_parachute() -> bool:
+	return has_fitted(Upgrade.LANDING_PARACHUTE)
+
+
+# A fitted parachute that is packed: the only kind that opens.
+func parachute_ready() -> bool:
+	return has_parachute() and parachute_packed
+
+
+# An opening (opened, torn or cut away) uses the pack.
+func use_parachute() -> void:
+	parachute_packed = false
+
+
+func repack() -> void:
+	parachute_packed = true
+
+
+# Euros its parachute costs for its Ship type, fitted or not.
+func parachute_price() -> int:
+	return Upgrade.LANDING_PARACHUTE.price(ship_type)
+
+
+# Euros a Parachute repack costs: a share of its parachute's price.
+func repack_price() -> int:
+	return roundi(parachute_price() * REPACK_SHARE)

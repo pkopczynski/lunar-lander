@@ -32,6 +32,7 @@ Where each kind of project knowledge lives. Start here when you need more than t
 | [0007](adr/0007-editor-only-mcp-addon.md) | Vendor the editor-only Godot MCP addon despite the no-addons rule |
 | [0008](adr/0008-career-replaces-the-run.md) | The Career replaces the run: crash Recovery happens in place, only a New career reloads the scene |
 | [0009](adr/0009-contact-damages-and-bounces.md) | Touching a solid damages the ship by impact speed and it bounces, instead of crashing (amends 0005) |
+| [0010](adr/0010-parachute-canopy-is-its-own-body.md) | The parachute's canopy is its own body on a line, in the Lander's own physics |
 
 An ADR records a decision that is hard to reverse, surprising without context, and the result of a real trade-off. Number it after the highest one in `adr/`. Keep it to a short title and a paragraph, adding Why and Consequences only when they help. Mark rationale reconstructed after the fact as such. To change a decision, amend its ADR (as 0002 does) or supersede it with a new one.
 
