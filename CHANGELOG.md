@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/pkopczynski/lunar-lander/compare/v0.14.0...v0.15.0) (2026-12-01)
+
+
+### Features
+
+* fitted upgrades can be removed for a refund that falls the more the ship flies or is wrecked; replacing one and selling the ship pay that refund ([#168](https://github.com/pkopczynski/lunar-lander/issues/168)) ([b38aa33](https://github.com/pkopczynski/lunar-lander/commit/b38aa3336a71c2fa9f80fcbb53221dec49133143))
+
 ## [0.14.0](https://github.com/pkopczynski/lunar-lander/compare/v0.13.0...v0.14.0) (2026-11-28)
 
 
