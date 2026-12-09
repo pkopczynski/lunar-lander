@@ -225,3 +225,109 @@ func test_space_while_landed_doesnt_ask_to_enter_the_workshop() -> void:
 	await press_key(KEY_SPACE)
 	check(office().popup == Office.PopupKind.NONE, "SPACE shouldn't ask ENTER THE WORKSHOP?, popup %s" % office().popup)
 	check(hud().parachute_text() == "PARACHUTE PACKED", "nor open the parachute on the pad, got '%s'" % hud().parachute_text())
+
+
+# Opens the parachute high over open ground and lets the ship settle hanging under it.
+func hang_under_canopy() -> OwnedShip:
+	var ship := await fit_parachute()
+	await drop(100.0)
+	await press(&"parachute")
+	await seconds(5.0)
+	check(lander().parachute.state == Parachute.State.OPEN, "the canopy should be open, state %s" % lander().parachute.state)
+	return ship
+
+
+func test_deployment_takes_about_0_6_seconds_before_full_drag() -> void:
+	await fit_parachute()
+	await drop(150.0)
+	await press(&"parachute")
+	await seconds(0.3)
+	check(lander().parachute.state == Parachute.State.DEPLOYING, "still unfurling at 0.3 s, state %s" % lander().parachute.state)
+	check(lander().parachute.fill() > 0.3 and lander().parachute.fill() < 0.7, "about half filled, %s" % lander().parachute.fill())
+	await seconds(0.4)
+	check(lander().parachute.state == Parachute.State.OPEN, "fully open after 0.7 s, state %s" % lander().parachute.state)
+
+
+func test_a_swinging_ship_settles_back_hanging_upright() -> void:
+	await hang_under_canopy()
+	lander().spin = 2.0
+	var widest := 0.0
+	for i in 60:
+		await frames(1)
+		widest = maxf(widest, absf(lander().rotation))
+	check(widest > deg_to_rad(10.0), "a push should swing it, widest %s°" % rad_to_deg(widest))
+	await seconds(5.0)
+	check(absf(lander().rotation) < deg_to_rad(3.0) and absf(lander().spin) < 0.1,
+		"the line and the air settle it upright, rotation %s°, spin %s" % [rad_to_deg(lander().rotation), lander().spin])
+
+
+func test_holding_left_tilts_the_hanging_ship_and_it_swings_back_when_released() -> void:
+	await hang_under_canopy()
+	await hold(&"ui_left")
+	await seconds(1.5)
+	check(lander().rotation < -deg_to_rad(5.0) and lander().rotation > -deg_to_rad(45.0),
+		"Left tilts it a little against the line, rotation %s°" % rad_to_deg(lander().rotation))
+	await release(&"ui_left")
+	await seconds(5.0)
+	check(absf(lander().rotation) < deg_to_rad(3.0), "it swings back to hanging, rotation %s°" % rad_to_deg(lander().rotation))
+
+
+func test_thrusting_gently_up_into_the_canopy_drapes_it_and_it_fills_again_as_the_ship_falls() -> void:
+	await hang_under_canopy()
+	# Hovering, the ship lets the light canopy settle gently onto it.
+	for i in 900:
+		if lander().parachute.state != Parachute.State.OPEN:
+			break
+		if lander().velocity.y > 0.0:
+			await hold(&"ui_up")
+		else:
+			await release(&"ui_up")
+		await frames(1)
+	await release(&"ui_up")
+	check(lander().parachute.state == Parachute.State.DRAPED_ON_HULL,
+		"rising gently into it drapes it over the hull, state %s" % lander().parachute.state)
+	for i in 600:
+		if lander().parachute.state == Parachute.State.OPEN:
+			break
+		await frames(1)
+	check(lander().parachute.state == Parachute.State.OPEN, "it fills again as the ship falls away, state %s" % lander().parachute.state)
+	await seconds(5.0)
+	check_near(lander().velocity.y, 70.0, 3.0, "and holds the fall again")
+
+
+func test_hitting_the_canopy_hard_tears_it() -> void:
+	await hang_under_canopy()
+	lander().velocity = Vector2(0.0, -200.0)
+	for i in 120:
+		if lander().parachute.state != Parachute.State.OPEN:
+			break
+		await frames(1)
+	check(not lander().parachute_open, "a hard hit tears it, state %s" % lander().parachute.state)
+	await seconds(5.0)
+	check(lander().velocity.y > 90.0, "a torn canopy holds nothing, %s" % lander().velocity.y)
+
+
+# Near the ground, a canopy coming down slowly drapes over it; it never holds the ship, and a taut
+# line drags it off. A fast one tears.
+func test_a_canopy_on_the_ground_drapes_never_holds_the_ship_and_a_fast_one_tears() -> void:
+	await fit_parachute()
+	var ground_y: float = world().location.ground_y
+	place(Vector2(World.WORLD_WIDTH / 4.0, ground_y - 40.0))
+	await press(&"parachute")
+	var chute: Parachute = lander().parachute
+	chute.canopy = Vector2(lander().position.x + 10.0, ground_y - 2.0)
+	chute.canopy_velocity = Vector2(0.0, 40.0)
+	await frames(2)
+	check(chute.state == Parachute.State.DRAPED_ON_SOLID, "a slow canopy drapes on the ground, state %s" % chute.state)
+	lander().velocity = Vector2(0.0, -150.0)
+	for i in 120:
+		if chute.state != Parachute.State.DRAPED_ON_SOLID:
+			break
+		await frames(1)
+	check(chute.state == Parachute.State.OPEN, "the taut line drags it off and it fills again, state %s" % chute.state)
+	check(lander().velocity.y < -50.0, "a draped canopy never held the ship back, %s" % lander().velocity.y)
+	await frames(30)
+	chute.canopy = Vector2(lander().position.x + 10.0, ground_y - 2.0)
+	chute.canopy_velocity = Vector2(0.0, 200.0)
+	await frames(2)
+	check(not lander().parachute_open, "a fast canopy tears on the ground, state %s" % chute.state)

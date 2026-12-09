@@ -32,6 +32,7 @@ Main (Node2D)                  world.gd; draws the surface gradient behind every
 │   ├── Body (Polygon2D)       ship type's hull, set at runtime by fly()
 │   ├── Flame (Polygon2D)      ship type's flame, shown while thrusting
 │   ├── CollisionPolygon2D     same hull as Body
+│   ├── Parachute (Node2D)     parachute.gd; top-level; the parachute's canopy and line once it's out, stepped by the Lander (ADR 0010)
 │   └── Camera (Camera2D)      camera.gd
 ├── Hangar (Node)              hangar.gd; process mode Always (its fuel pump runs behind the Office); the owned ships in their berths and the ship in service; its _ready() puts SPARROW 1 in service
 ├── UI (CanvasLayer)

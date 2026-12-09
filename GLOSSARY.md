@@ -303,6 +303,18 @@ _Avoid_: Resale value, trade-in
 Taking a fitted upgrade off an owned ship on its upgrades screen, for its removal refund. Removing a tier steps its line back to the tier below.
 _Avoid_: Selling an upgrade, uninstalling, unfitting
 
+**Deployment**:
+The landing parachute's canopy unfurling and filling with air after it opens, taking a moment before it slows the ship fully.
+_Avoid_: Tearing open, bursting
+
+**Draped**:
+A landing parachute's canopy lying over the ship or the ground after a gentle hit, giving no drag until it fills again.
+_Avoid_: Fouled, tangled
+
+**Torn**:
+A landing parachute that failed for good: opened too fast or out of the air, or hit too hard by the ship or the ground. It still used the pack.
+_Avoid_: Ruptured, burst
+
 **Parachute repack**:
 The paid service that makes an owned ship's used landing parachute ready again, bought on its ship page in the hangar for 10% of that ship's parachute price. Any opening of the parachute (opened, torn or cut away) uses it until then.
 _Avoid_: Refill, reload

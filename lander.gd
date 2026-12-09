@@ -19,10 +19,12 @@ extends CharacterBody2D
 # Hangar's pump: the ship can't lift off or undock while fuel is pumped, and says `Pumping fuel… 6s`),
 # and `start_loading(load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
 # the incoming Load goes aboard; it joins the mass only when loading finishes), and the LANDING
-# PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough, else
-# tears; its drag holds the fall to `PARACHUTE_TERMINAL_SPEED` at the reference mass; it collapses
-# above the air, SPACE cuts it away, and any state change closes it). Opening, tearing or not, emits
-# `parachute_used` and the Hangar uses the ship's pack; the Lander only reads `parachute_ready()`.
+# PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough,
+# else tears; SPACE again cuts it away, and any state change releases it). Once out, the canopy is its
+# own body, `Lander/Parachute` (`parachute.gd`), stepped every Flying frame; it hangs the ship from
+# `anchor_point()` and pulls it through `apply_impulse_at()`, and while it's out the controls turn the
+# ship by torque, as on the ground. Opening, tearing or not, emits `parachute_used` and the Hangar
+# uses the ship's pack; the Lander only reads `parachute_ready()`.
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
 # `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
@@ -156,20 +158,12 @@ const SETTLE_TIME := 0.3
 # The worst touchdown on the pad counts until the ship has been off the ground this long.
 const TOUCHDOWN_MEMORY := 1.0
 
-# The LANDING PARACHUTE's quadratic drag holds a ship at the reference mass, in full gravity, to
-# PARACHUTE_TERMINAL_SPEED (heavier ships fall faster). It opens only where gravity is at least
-# PARACHUTE_MIN_AIR of full (the air), and collapses above it; opened faster than
-# PARACHUTE_MAX_OPEN_SPEED it tears.
-const PARACHUTE_TERMINAL_SPEED := 70.0
-const PARACHUTE_DRAG := GRAVITY / (PARACHUTE_TERMINAL_SPEED * PARACHUTE_TERMINAL_SPEED)
+# The LANDING PARACHUTE opens only where gravity is at least PARACHUTE_MIN_AIR of full (the air), and
+# collapses above it; opened faster than PARACHUTE_MAX_OPEN_SPEED it tears. Its canopy and line are
+# `parachute.gd`'s. While it's out, the controls spin the ship at PARACHUTE_TURN of GROUND_TURN.
 const PARACHUTE_MAX_OPEN_SPEED := 300.0
 const PARACHUTE_MIN_AIR := 0.5
-# The canopy, drawn upright above the hull's top whatever the ship's turn.
-const CANOPY_HEIGHT := 70.0
-const CANOPY_RADIUS := Vector2(40.0, 22.0)
-const CANOPY_SEGMENTS := 12
-const CANOPY_COLOR := Color(0.9, 0.35, 0.25)
-const SHROUD_COLOR := Color(0.95, 0.95, 1.0)
+const PARACHUTE_TURN := 0.3
 
 const SOFT_WALL_WIDTH := 150.0
 const SOFT_WALL_DAMPING := 8.0
@@ -219,11 +213,12 @@ var fuel: float:
 		ship.fuel = value
 # Passengers and cargo carried for the Contracts.
 var load_mass := 0.0
-# The parachute is open, slowing the ship; only while Flying (enter() closes it).
-var parachute_open := false:
-	set(value):
-		parachute_open = value
-		queue_redraw()
+# The parachute's canopy is out (unfurling, open or draped); only while Flying (enter() releases it).
+var parachute_open: bool:
+	get:
+		return parachute.is_out()
+# The top of the hull, in its own coordinates, where the parachute's line is tied.
+var anchor := Vector2.ZERO
 # Change only through enter(), which resets what the old state left behind.
 var state := State.FLYING
 # Set from outside through hold() and release(): a held ship ignores the controls and stays put.
@@ -282,6 +277,7 @@ var hard_landing_loss := 0.0
 @onready var flame: Polygon2D = $Flame
 @onready var hull: CollisionPolygon2D = $CollisionPolygon2D
 @onready var camera: FollowCamera = $Camera
+@onready var parachute: Parachute = $Parachute
 @onready var world: World = $".."
 @onready var ground: StaticBody2D = $"../Ground"
 @onready var station: Station = $"../Station"
@@ -334,6 +330,9 @@ func weigh_hull() -> void:
 		moment += (p + q) * cross
 		second_moment += cross * (p.dot(p) + p.dot(q) + q.dot(q))
 	centre_of_mass = moment / (6.0 * area)
+	anchor = Vector2(0.0, INF)
+	for point in outline:
+		anchor.y = minf(anchor.y, point.y)
 	# About the origin, then moved to the centre of mass (parallel axis).
 	inertia = second_moment / 12.0 / area - centre_of_mass.length_squared()
 
@@ -384,7 +383,9 @@ func enter(new_state: State) -> void:
 	spin = 0.0
 	touchdown_loss = 0.0
 	hard_landing_loss = 0.0
-	parachute_open = false
+	if parachute.is_out():
+		var stopped := new_state in [State.LANDED, State.CRASHED, State.STRANDED]
+		parachute.release(Parachute.Remnant.SAGGING if stopped else Parachute.Remnant.FLOATING)
 	if level_tween:
 		level_tween.kill()
 	match new_state:
@@ -455,7 +456,7 @@ func _physics_process(delta: float) -> void:
 		var burn_factor := (dry_mass + fuel + LOAD_BURN_SHARE * load_mass) / REFERENCE_MASS
 		fuel = maxf(fuel - ship.burn_rate() * burn_factor * burn_multiplier(thrust_dir) * delta, 0.0)
 		velocity += thrust_dir * ship.thrust() / mass_factor * delta
-	parachute_drag(delta)
+	parachute.step(delta)
 	since_liftoff += delta
 
 	if bouncing:
@@ -473,52 +474,26 @@ func _physics_process(delta: float) -> void:
 	try_docking(thrusting)
 
 
-# SPACE: cuts an open parachute away, or opens a packed one (using the pack) while Flying. It opens
-# only in the air and at a safe speed; otherwise it tears and does nothing.
+# SPACE: cuts the parachute away, or opens a packed one (using the pack) while Flying: its Deployment
+# starts only in the air and at a safe speed; otherwise it tears.
 func use_parachute() -> void:
 	if state != State.FLYING or held:
 		return
-	if parachute_open:
-		parachute_open = false
+	if parachute.is_out():
+		parachute.release(Parachute.Remnant.FLOATING)
 		return
 	if not ship.parachute_ready():
 		return
 	parachute_used.emit()
-	parachute_open = gravity_share() >= PARACHUTE_MIN_AIR and velocity.length() <= PARACHUTE_MAX_OPEN_SPEED
+	if gravity_share() >= PARACHUTE_MIN_AIR and velocity.length() <= PARACHUTE_MAX_OPEN_SPEED:
+		parachute.deploy()
+	else:
+		parachute.release(Parachute.Remnant.SHREDS)
 
 
-# The open parachute's quadratic drag, against the ship's motion and thinner with the air; heavier
-# ships feel less of it. It collapses above the air.
-func parachute_drag(delta: float) -> void:
-	if not parachute_open:
-		return
-	var air := gravity_share()
-	if air < PARACHUTE_MIN_AIR:
-		parachute_open = false
-		return
-	var speed := velocity.length()
-	var slowing := minf(PARACHUTE_DRAG * speed * speed * air / (total_mass() / REFERENCE_MASS) * delta, speed)
-	velocity -= velocity.normalized() * slowing
-	queue_redraw()
-
-
-# The open canopy, upright above the hull whatever the ship's turn, on shrouds from the hull's top.
-func _draw() -> void:
-	if not parachute_open:
-		return
-	var hull_top := 0.0
-	for point in hull.polygon:
-		hull_top = minf(hull_top, point.y)
-	draw_set_transform(Vector2.ZERO, -rotation)
-	var top := hull_top - CANOPY_HEIGHT
-	var canopy := PackedVector2Array()
-	for i in CANOPY_SEGMENTS + 1:
-		var angle := PI + PI * i / CANOPY_SEGMENTS
-		canopy.append(Vector2(cos(angle) * CANOPY_RADIUS.x, top + sin(angle) * CANOPY_RADIUS.y))
-	draw_colored_polygon(canopy, CANOPY_COLOR)
-	var anchor := Vector2(0.0, hull_top).rotated(rotation)
-	for x in [-CANOPY_RADIUS.x, -CANOPY_RADIUS.x / 3.0, CANOPY_RADIUS.x / 3.0, CANOPY_RADIUS.x]:
-		draw_line(anchor, Vector2(x, top), SHROUD_COLOR, 1.0)
+# Where the parachute's line is tied to the hull, in world coordinates.
+func anchor_point() -> Vector2:
+	return to_global(anchor)
 
 
 func total_mass() -> float:
@@ -688,6 +663,9 @@ func turn(delta: float) -> void:
 	var torque := GROUND_TURN * ship.turn_rate() / ShipType.SPARROW.turn_rate
 	if touching:
 		spin += input * torque * delta
+		return
+	if parachute.is_out():
+		spin += input * torque * PARACHUTE_TURN * delta
 		return
 	rotation += input * ship.turn_rate() * delta
 	if input * spin < 0.0:
