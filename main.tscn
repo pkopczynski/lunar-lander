@@ -55,13 +55,13 @@ color = Color(1, 0.6, 0.1, 1)
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Lander"]
 
-[node name="Parachute" type="Node2D" parent="Lander"]
-script = ExtResource("11_parachute")
-
 [node name="Camera" type="Camera2D" parent="Lander"]
 position_smoothing_enabled = true
 position_smoothing_speed = 5.0
 script = ExtResource("5_camera")
+
+[node name="Parachute" type="Node2D" parent="."]
+script = ExtResource("11_parachute")
 
 [node name="Hangar" type="Node" parent="."]
 process_mode = 3

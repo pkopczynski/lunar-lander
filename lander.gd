@@ -21,7 +21,7 @@ extends CharacterBody2D
 # the incoming Load goes aboard; it joins the mass only when loading finishes), and the LANDING
 # PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough,
 # else tears; SPACE again cuts it away, and any state change releases it). Once out, the canopy is its
-# own body, `Lander/Parachute` (`parachute.gd`), stepped every Flying frame; it hangs the ship from
+# own body, the `Parachute` node (`parachute.gd`), stepped every Flying frame; it hangs the ship from
 # `anchor_point()` and pulls it through `apply_impulse_at()`, and while it's out the controls turn the
 # ship by torque, as on the ground. Opening, tearing or not, emits `parachute_used` and the Hangar
 # uses the ship's pack; the Lander only reads `parachute_ready()`.
@@ -277,7 +277,7 @@ var hard_landing_loss := 0.0
 @onready var flame: Polygon2D = $Flame
 @onready var hull: CollisionPolygon2D = $CollisionPolygon2D
 @onready var camera: FollowCamera = $Camera
-@onready var parachute: Parachute = $Parachute
+@onready var parachute: Parachute = $"../Parachute"
 @onready var world: World = $".."
 @onready var ground: StaticBody2D = $"../Ground"
 @onready var station: Station = $"../Station"

@@ -308,14 +308,14 @@ func test_hitting_the_canopy_hard_tears_it() -> void:
 
 
 # Near the ground, a canopy coming down slowly drapes over it; it never holds the ship, and a taut
-# line drags it off. A fast one tears.
-func test_a_canopy_on_the_ground_drapes_never_holds_the_ship_and_a_fast_one_tears() -> void:
+# line drags it off.
+func test_a_slow_canopy_drapes_on_the_ground_and_never_holds_the_ship() -> void:
 	await fit_parachute()
 	var ground_y: float = world().location.ground_y
 	place(Vector2(World.WORLD_WIDTH / 4.0, ground_y - 40.0))
 	await press(&"parachute")
 	var chute: Parachute = lander().parachute
-	chute.canopy = Vector2(lander().position.x + 10.0, ground_y - 2.0)
+	chute.canopy = Vector2(lander().position.x + 10.0, ground_y + 1.0)
 	chute.canopy_velocity = Vector2(0.0, 40.0)
 	await frames(2)
 	check(chute.state == Parachute.State.DRAPED_ON_SOLID, "a slow canopy drapes on the ground, state %s" % chute.state)
@@ -326,8 +326,103 @@ func test_a_canopy_on_the_ground_drapes_never_holds_the_ship_and_a_fast_one_tear
 		await frames(1)
 	check(chute.state == Parachute.State.OPEN, "the taut line drags it off and it fills again, state %s" % chute.state)
 	check(lander().velocity.y < -50.0, "a draped canopy never held the ship back, %s" % lander().velocity.y)
-	await frames(30)
-	chute.canopy = Vector2(lander().position.x + 10.0, ground_y - 2.0)
+
+
+func test_a_canopy_hitting_the_ground_fast_tears() -> void:
+	await fit_parachute()
+	var ground_y: float = world().location.ground_y
+	place(Vector2(World.WORLD_WIDTH / 4.0, ground_y - 40.0))
+	await press(&"parachute")
+	var chute: Parachute = lander().parachute
+	chute.canopy = Vector2(lander().position.x + 60.0, ground_y + 1.0)
 	chute.canopy_velocity = Vector2(0.0, 200.0)
 	await frames(2)
 	check(not lander().parachute_open, "a fast canopy tears on the ground, state %s" % chute.state)
+
+
+# Solids stop the canopy: dragged sideways along the ground by a taut line, it slides over it and
+# never sinks in.
+func test_a_canopy_dragged_along_the_ground_never_goes_into_it() -> void:
+	await fit_parachute()
+	var ground_y: float = world().location.ground_y
+	place(Vector2(World.WORLD_WIDTH / 4.0, ground_y - 40.0))
+	await press(&"parachute")
+	var chute: Parachute = lander().parachute
+	chute.canopy = Vector2(lander().position.x - 10.0, ground_y + 1.0)
+	chute.canopy_velocity = Vector2(0.0, 40.0)
+	await frames(2)
+	check(chute.state == Parachute.State.DRAPED_ON_SOLID, "it drapes on the ground, state %s" % chute.state)
+	var start_x := chute.canopy.x
+	var deepest := -INF
+	for i in 60:
+		lander().velocity = Vector2(150.0, -10.0)
+		await frames(1)
+		deepest = maxf(deepest, chute.canopy.y - ground_y)
+	check(deepest <= 1.0, "the canopy's skirt never goes into the ground, deepest %s px" % deepest)
+	check(chute.canopy.x > start_x + 50.0, "the taut line drags it along, moved %s px" % (chute.canopy.x - start_x))
+
+
+# The canopy is drawn after the ship but before the Foreground and the near clouds, which pass in
+# front of both, and doesn't take the ship's state colour.
+func test_the_canopy_is_drawn_between_the_ship_and_the_foreground() -> void:
+	var chute: Parachute = lander().parachute
+	check(not chute.top_level, "a top-level canopy would be drawn over everything")
+	check(chute.get_parent() == world() and chute.get_index() > lander().get_index()
+		and chute.get_index() < world().foreground.get_index(),
+		"drawn after the ship and before the Foreground, index %s" % chute.get_index())
+
+
+# Landing with the canopy out lets it sag and fade on the ground, drawn without errors.
+func test_landing_with_the_canopy_out_lets_it_sag_without_errors() -> void:
+	await fit_parachute()
+	place(Vector2(pad_x(), world().location.ground_y - 200.0), Vector2(0.0, 30.0))
+	await press(&"parachute")
+	await seconds(0.8)
+	check(lander().parachute_open, "the canopy is out")
+	# Back to pad (the Tester panel's) lands it as it is, the canopy still out.
+	lander().reset_to_pad()
+	await seconds(2.0)
+	check(not lander().parachute_open, "landing released the canopy")
+
+
+# The canopy turns smoothly: through Deployment and a sudden sideways shove, its lean never jumps
+# more than a few degrees from one frame to the next.
+func test_the_canopy_turns_smoothly() -> void:
+	await fit_parachute()
+	await drop(120.0)
+	await press(&"parachute")
+	var chute: Parachute = lander().parachute
+	var last := chute.lean
+	var widest := 0.0
+	for i in 240:
+		if i == 120:
+			lander().velocity += Vector2(150.0, 0.0)
+		await frames(1)
+		widest = maxf(widest, absf(last.angle_to(chute.lean)))
+		last = chute.lean
+	check(widest < deg_to_rad(6.0), "the lean turns at most 6° a frame, widest %s°" % rad_to_deg(widest))
+
+
+# Draping doesn't snap: the canopy's drawn shape folds onto the hull over a few frames.
+func test_draping_on_the_hull_folds_the_canopy_over_a_few_frames() -> void:
+	await fit_parachute()
+	await drop(120.0)
+	await press(&"parachute")
+	await seconds(1.0)
+	var chute: Parachute = lander().parachute
+	chute.canopy = lander().anchor_point() + Vector2(0.0, 3.0)
+	lander().velocity = Vector2.ZERO
+	chute.canopy_velocity = Vector2(0.0, 20.0)
+	chute.against_hull = false
+	await hold_still(2)
+	check(chute.state == Parachute.State.DRAPED_ON_HULL, "it drapes, state %s" % chute.state)
+	check(chute.drape > 0.0 and chute.drape < 1.0, "it's still folding, %s of the way" % chute.drape)
+	await hold_still(roundi(Parachute.DRAPE_TIME * 60.0))
+	check(is_equal_approx(chute.drape, 1.0), "then it lies on the hull, %s" % chute.drape)
+
+
+# Holds the ship still in the air for some frames, as a hover would.
+func hold_still(count: int) -> void:
+	for i in count:
+		lander().velocity = Vector2.ZERO
+		await frames(1)
