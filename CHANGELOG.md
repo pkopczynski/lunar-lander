@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/pkopczynski/lunar-lander/compare/v0.15.0...v0.16.0) (2026-12-09)
+
+
+### Features
+
+* a landing parachute upgrade: SPACE opens a canopy the ship swings under, and each opening needs a paid repack ([#174](https://github.com/pkopczynski/lunar-lander/issues/174)) ([e521ef5](https://github.com/pkopczynski/lunar-lander/commit/e521ef53b0ac9e8df9ed9f25cc17506280a6b63b))
+
 ## [0.15.0](https://github.com/pkopczynski/lunar-lander/compare/v0.14.0...v0.15.0) (2026-12-01)
 
 
