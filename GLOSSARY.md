@@ -316,11 +316,11 @@ A landing parachute that failed for good: opened too fast or out of the air, or 
 _Avoid_: Ruptured, burst
 
 **Side thrusters**:
-A flight-aid upgrade: two small jets on the hull's sides that push the ship sideways at 30% of its main thrust without turning its nose, burning 30% of the main burn. A fires the left jet, pushing the ship right; D the right jet, pushing it left.
+A flight-aid upgrade: two small jets on the hull's sides that push the ship sideways at 10% of its main thrust without turning its nose, burning 30% of the main burn. A fires the left jet, pushing the ship right; D the right jet, pushing it left.
 _Avoid_: RCS, strafe, lateral thrusters
 
 **Reverse thrust**:
-A flight-aid upgrade: a jet in the nose that pushes the ship backward, out of its nose, at half its main thrust, burning in proportion. DOWN fires it.
+A flight-aid upgrade: a jet in the nose that pushes the ship backward, out of its nose, at 20% of its main thrust, burning 50% of the main burn. DOWN fires it.
 _Avoid_: Retro-rocket, braking engine
 
 **Parachute repack**:

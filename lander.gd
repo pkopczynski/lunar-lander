@@ -169,7 +169,7 @@ const PARACHUTE_MIN_AIR := 0.5
 const PARACHUTE_TURN := 0.3
 
 # The SIDE THRUSTERS' and REVERSE THRUST's flames, in px: a side jet's and the nose jet's length, and
-# either's half-width at the hull. Their thrust is each upgrade's `Upgrade.jet_share`.
+# either's half-width at the hull. Their thrust and burn are each upgrade's `Upgrade.jet_thrust_share` and `jet_burn_share`.
 const SIDE_JET_FLAME_LENGTH := 10.0
 const NOSE_JET_FLAME_LENGTH := 12.0
 const JET_FLAME_HALF_WIDTH := 3.5
@@ -499,9 +499,9 @@ func _physics_process(delta: float) -> void:
 		fuel = maxf(fuel - ship.burn_rate() * burn_factor * burn_multiplier(thrust_dir) * delta, 0.0)
 		velocity += thrust_dir * ship.thrust() / mass_factor * delta
 	if side != 0.0:
-		fire_jet(Vector2.RIGHT.rotated(rotation) * side, Upgrade.SIDE_THRUSTERS.jet_share, mass_factor, burn_factor, delta)
+		fire_jet(Vector2.RIGHT.rotated(rotation) * side, Upgrade.SIDE_THRUSTERS, mass_factor, burn_factor, delta)
 	if reversing:
-		fire_jet(Vector2.DOWN.rotated(rotation), Upgrade.REVERSE_THRUST.jet_share, mass_factor, burn_factor, delta)
+		fire_jet(Vector2.DOWN.rotated(rotation), Upgrade.REVERSE_THRUST, mass_factor, burn_factor, delta)
 	parachute.step(delta)
 	since_liftoff += delta
 
@@ -557,10 +557,10 @@ func jets_can_fire() -> bool:
 	return state == State.FLYING and fuel > 0.0 and disturb_left <= 0.0
 
 
-# Pushes the ship along `direction` at `share` of its main thrust, burning `share` of its main burn.
-func fire_jet(direction: Vector2, share: float, mass_factor: float, burn_factor: float, delta: float) -> void:
-	fuel = maxf(fuel - share * ship.burn_rate() * burn_factor * delta, 0.0)
-	velocity += direction * share * ship.thrust() / mass_factor * delta
+# Pushes the ship along `direction` with a flight-aid jet, at its shares of the main thrust and burn.
+func fire_jet(direction: Vector2, jet: Upgrade, mass_factor: float, burn_factor: float, delta: float) -> void:
+	fuel = maxf(fuel - jet.jet_burn_share * ship.burn_rate() * burn_factor * delta, 0.0)
+	velocity += direction * jet.jet_thrust_share * ship.thrust() / mass_factor * delta
 
 
 # Where the parachute's line is tied to the hull, in world coordinates.

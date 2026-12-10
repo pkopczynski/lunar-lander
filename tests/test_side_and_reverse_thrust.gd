@@ -1,7 +1,8 @@
 extends "res://tests/scene_test.gd"
-# SIDE THRUSTERS and REVERSE THRUST: A and D push the ship sideways at 30% of the main thrust without
-# turning it, DOWN pushes it out of its nose at half thrust, each burning fuel in proportion; neither
-# works during the Border disturbance, on an empty tank or on a ship without them.
+# SIDE THRUSTERS and REVERSE THRUST: A and D push the ship sideways at 10% of the main thrust, burning
+# 30% of the main burn, without turning it; DOWN pushes it out of its nose at 20%, burning 50%. Either
+# costs more fuel for the same push than the main engine, even braking. Neither works during the
+# Border disturbance, on an empty tank or on a ship without them.
 
 const STILL_IN_DEEP_SPACE := Vector2(World.WORLD_WIDTH / 4.0, World.BORDER_Y - 600.0)
 
@@ -31,12 +32,12 @@ func fire_for_a_second(action: StringName) -> Dictionary:
 	return {"velocity": lander().velocity, "burned": fuel_before - lander().fuel}
 
 
-func test_a_pushes_the_ship_right_at_30_percent_of_the_main_thrust_without_turning_it() -> void:
+func test_a_pushes_the_ship_right_at_10_percent_of_the_main_thrust_without_turning_it() -> void:
 	await fly_with([Upgrade.SIDE_THRUSTERS])
 	var main := await fire_for_a_second(&"ui_up")
 	var side := await fire_for_a_second(&"side_thrust_left")
 	var main_push: float = -main.velocity.y
-	check_near(side.velocity.x, 0.3 * main_push, 0.03 * main_push, "A pushes right at 30% of the main thrust")
+	check_near(side.velocity.x, 0.1 * main_push, 0.01 * main_push, "A pushes right at 10% of the main thrust")
 	check_near(side.velocity.y, 0.0, 0.5, "and not up or down")
 	check_near(lander().rotation, 0.0, 0.001, "the nose doesn't turn")
 	check_near(side.burned, 0.3 * main.burned, 0.03 * main.burned, "burning 30% of the main burn")
@@ -58,12 +59,12 @@ func test_d_pushes_the_ship_left_across_its_own_hull_when_turned() -> void:
 	check_near(lander().rotation, PI / 2.0, 0.001, "the nose stays where it was")
 
 
-func test_down_pushes_the_ship_out_of_its_nose_at_half_thrust() -> void:
+func test_down_pushes_the_ship_out_of_its_nose_at_20_percent_of_the_main_thrust() -> void:
 	await fly_with([Upgrade.REVERSE_THRUST])
 	var main := await fire_for_a_second(&"ui_up")
 	var reverse := await fire_for_a_second(&"reverse_thrust")
 	var main_push: float = -main.velocity.y
-	check_near(reverse.velocity.y, 0.5 * main_push, 0.03 * main_push, "DOWN pushes the ship back at half thrust")
+	check_near(reverse.velocity.y, 0.2 * main_push, 0.01 * main_push, "DOWN pushes the ship back at 20% of the main thrust")
 	check_near(reverse.velocity.x, 0.0, 0.5, "straight out of the nose")
 	check_near(reverse.burned, 0.5 * main.burned, 0.03 * main.burned, "burning half the main burn")
 
@@ -153,7 +154,7 @@ func test_both_are_offered_with_their_control_and_weight() -> void:
 	var sparrow := hangar().in_service
 	await open_upgrades(sparrow)
 	await select_upgrade("SIDE THRUSTERS")
-	check(upgrades_screen().detail_lines() == PackedStringArray(["SIDE THRUSTERS", "SIDEWAYS THRUST ×0.3   BURN ×0.3",
+	check(upgrades_screen().detail_lines() == PackedStringArray(["SIDE THRUSTERS", "SIDEWAYS THRUST ×0.1   BURN ×0.3",
 		"CONTROL A PUSHES RIGHT, D LEFT", "DRY MASS +300 KG", "CARGO 7 200 -> 6 900 KG", "PRICE €75 000",
 		"NOT ENOUGH MONEY: €75 000 SHORT"]), "SIDE THRUSTERS' offer, got %s" % upgrades_screen().detail_lines())
 	await select_upgrade("REVERSE THRUST")
@@ -166,3 +167,29 @@ func test_both_are_offered_with_their_control_and_weight() -> void:
 	await open_upgrades(halo)
 	check(upgrades_screen().rows().has("SIDE THRUSTERS  €187 500") and upgrades_screen().rows().has("REVERSE THRUST  €150 000"),
 		"every Ship type is offered both, at its multiplier, got %s" % upgrades_screen().rows())
+
+
+# Flying at speed in deep space, fires until the ship is stopped along `along`: the fuel it burned.
+func fuel_to_stop(action: StringName, nose: float, moving: Vector2, along: Vector2) -> float:
+	place(STILL_IN_DEEP_SPACE, moving)
+	lander().rotation = nose
+	lander().fuel = lander().ship.tank()
+	await frames(1)
+	var fuel_before := lander().fuel
+	hold(action)
+	while lander().velocity.dot(along) > 0.0:
+		await frames(1)
+	release(action)
+	return fuel_before - lander().fuel
+
+
+func test_stopping_with_a_jet_costs_more_fuel_than_turning_round_and_braking_on_the_main_engine() -> void:
+	await fly_with([Upgrade.SIDE_THRUSTERS, Upgrade.REVERSE_THRUST])
+	# Climbing: the main engine brakes nose down, reverse thrust nose up.
+	var main_up := await fuel_to_stop(&"ui_up", PI, Vector2(0.0, -100.0), Vector2.UP)
+	var reverse := await fuel_to_stop(&"reverse_thrust", 0.0, Vector2(0.0, -100.0), Vector2.UP)
+	check(reverse > main_up, "reverse thrust burns %s kg to stop, the main engine %s" % [reverse, main_up])
+	# Drifting right: the main engine brakes nose left, the right jet (D) nose up.
+	var main_side := await fuel_to_stop(&"ui_up", -PI / 2.0, Vector2(100.0, 0.0), Vector2.RIGHT)
+	var side := await fuel_to_stop(&"side_thrust_right", 0.0, Vector2(100.0, 0.0), Vector2.RIGHT)
+	check(side > main_side, "the side jet burns %s kg to stop, the main engine %s" % [side, main_side])
