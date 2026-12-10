@@ -250,7 +250,7 @@ A ship the player owns: its ship type, its name (the type and a number counting 
 _Avoid_: Fleet ship
 
 **Upgrade**:
-A change bought for one owned ship that changes how it flies or looks: a landing parachute, a bigger tank, a stronger or thriftier engine, paint. Each has a category (flight aids, capacity, feature unlocks, paint), a price per ship type (its base price × the ship type's upgrade multiplier) and a dry-mass change, and may replace other upgrades or unlock a feature.
+A change bought for one owned ship that changes how it flies or looks: a landing parachute, side thrusters, reverse thrust, a bigger tank, a stronger or thriftier engine, paint. Each has a category (flight aids, capacity, feature unlocks, paint), a price per ship type (its base price × the ship type's upgrade multiplier) and a dry-mass change, and may replace other upgrades or unlock a feature.
 _Avoid_: Mod, part, module, slot
 
 **Upgrade offer**:
@@ -314,6 +314,14 @@ _Avoid_: Fouled, tangled
 **Torn**:
 A landing parachute that failed for good: opened too fast or out of the air, or hit too hard by the ship or the ground. It still used the pack.
 _Avoid_: Ruptured, burst
+
+**Side thrusters**:
+A flight-aid upgrade: two small jets on the hull's sides that push the ship sideways at 30% of its main thrust without turning its nose, burning 30% of the main burn. A fires the left jet, pushing the ship right; D the right jet, pushing it left.
+_Avoid_: RCS, strafe, lateral thrusters
+
+**Reverse thrust**:
+A flight-aid upgrade: a jet in the nose that pushes the ship backward, out of its nose, at half its main thrust, burning in proportion. DOWN fires it.
+_Avoid_: Retro-rocket, braking engine
 
 **Parachute repack**:
 The paid service that makes an owned ship's used landing parachute ready again, bought on its ship page in the hangar for 10% of that ship's parachute price. Any opening of the parachute (opened, torn or cut away) uses it until then.

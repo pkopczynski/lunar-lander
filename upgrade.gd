@@ -55,6 +55,10 @@ var unlocks := ""
 
 static var LANDING_PARACHUTE := made("LANDING PARACHUTE", Category.FLIGHT_AIDS, 60000, 0.03,
 	"SLOWS THE FALL IN AIR TO ABOUT 70 PX/S")
+static var SIDE_THRUSTERS := made("SIDE THRUSTERS", Category.FLIGHT_AIDS, 75000, 0.03,
+	"SIDEWAYS THRUST ×0.3   BURN ×0.3")
+static var REVERSE_THRUST := made("REVERSE THRUST", Category.FLIGHT_AIDS, 60000, 0.03,
+	"REVERSE THRUST ×0.5   BURN ×0.5")
 static var STRONGER_ENGINE := made("STRONGER ENGINE", Category.FLIGHT_AIDS, 100000, 0.04, "THRUST ×1.25   BURN ×1.25")
 static var LARGER_TANK := made("LARGER TANK", Category.CAPACITY, 50000, 0.03, "TANK ×1.5")
 static var FUEL_EFFICIENT_ENGINE := made("FUEL-EFFICIENT ENGINE", Category.CAPACITY, 75000, 0.02, "BURN ×0.8")
@@ -64,6 +68,8 @@ static var ALL: Array[Upgrade] = table()
 
 static func table() -> Array[Upgrade]:
 	LANDING_PARACHUTE.control = "SPACE OPENS, AGAIN CUTS AWAY"
+	SIDE_THRUSTERS.control = "A PUSHES RIGHT, D LEFT"
+	REVERSE_THRUST.control = "DOWN"
 	STRONGER_ENGINE.thrust_factor = 1.25
 	STRONGER_ENGINE.burn_factor = 1.25
 	LARGER_TANK.tank_factor = 1.5
@@ -72,7 +78,8 @@ static func table() -> Array[Upgrade]:
 	MODERN_FUEL_SYSTEM.burn_factor = 0.6
 	MODERN_FUEL_SYSTEM.sub_heading = "FUEL SYSTEM"
 	MODERN_FUEL_SYSTEM.replaces = [FUEL_EFFICIENT_ENGINE.name]
-	var all: Array[Upgrade] = [STRONGER_ENGINE, LANDING_PARACHUTE, LARGER_TANK, FUEL_EFFICIENT_ENGINE, MODERN_FUEL_SYSTEM]
+	var all: Array[Upgrade] = [STRONGER_ENGINE, LANDING_PARACHUTE, SIDE_THRUSTERS, REVERSE_THRUST,
+		LARGER_TANK, FUEL_EFFICIENT_ENGINE, MODERN_FUEL_SYSTEM]
 	# Each paint replaces every other paint.
 	for paint_name: String in PAINTS:
 		var paint := made(paint_name, Category.PAINT, PAINT_PRICE, 0.0, "PAINTS THE HULL " + paint_name.trim_suffix(" PAINT"))

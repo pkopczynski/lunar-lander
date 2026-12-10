@@ -53,6 +53,18 @@ color = Color(0.9, 0.9, 0.95, 1)
 visible = false
 color = Color(1, 0.6, 0.1, 1)
 
+[node name="LeftJetFlame" type="Polygon2D" parent="Lander"]
+visible = false
+color = Color(1, 0.6, 0.1, 1)
+
+[node name="RightJetFlame" type="Polygon2D" parent="Lander"]
+visible = false
+color = Color(1, 0.6, 0.1, 1)
+
+[node name="NoseJetFlame" type="Polygon2D" parent="Lander"]
+visible = false
+color = Color(1, 0.6, 0.1, 1)
+
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Lander"]
 
 [node name="Camera" type="Camera2D" parent="Lander"]

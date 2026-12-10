@@ -7,7 +7,8 @@ extends "res://tests/scene_test.gd"
 func test_the_upgrades_screen_lists_offers_by_category_priced_for_the_ship_type() -> void:
 	await open_upgrades(hangar().in_service)
 	check(office().screen_title() == "HANGAR // SPARROW 1 // UPGRADES", "title, got %s" % office().screen_title())
-	var expected := PackedStringArray(["FLIGHT AIDS", "STRONGER ENGINE  €100 000", "LANDING PARACHUTE  €60 000", "CAPACITY", "LARGER TANK  €50 000",
+	var expected := PackedStringArray(["FLIGHT AIDS", "STRONGER ENGINE  €100 000", "LANDING PARACHUTE  €60 000",
+		"SIDE THRUSTERS  €75 000", "REVERSE THRUST  €60 000", "CAPACITY", "LARGER TANK  €50 000",
 		"FUEL SYSTEM", "FUEL-EFFICIENT ENGINE  €75 000", "MODERN FUEL SYSTEM  €150 000", "PAINT", "RED PAINT  €10 000",
 		"BLUE PAINT  €10 000", "YELLOW PAINT  €10 000"])
 	check(upgrades_screen().rows() == expected, "the Sparrow's offers, got %s" % upgrades_screen().rows())
@@ -24,7 +25,7 @@ func test_the_upgrades_screen_lists_offers_by_category_priced_for_the_ship_type(
 	await press(&"ui_cancel")
 	var mule := hangar().buy(ShipType.MULE)
 	await open_upgrades(mule)
-	check(upgrades_screen().rows()[4] == "LARGER TANK  €65 000", "a Mule's upgrades cost ×1.3, got %s" % upgrades_screen().rows())
+	check(upgrades_screen().rows()[6] == "LARGER TANK  €65 000", "a Mule's upgrades cost ×1.3, got %s" % upgrades_screen().rows())
 
 
 # STRONGER ENGINE on a Sparrow: €100 000, +4% dry mass (400 kg), thrust and burn ×1.25.

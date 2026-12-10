@@ -31,6 +31,8 @@ Main (Node2D)                  world.gd; draws the surface gradient behind every
 ├── Lander (CharacterBody2D)   lander.gd; flies the ship in service, which the Hangar hands it (fly()) and docks (start_docked())
 │   ├── Body (Polygon2D)       ship type's hull, set at runtime by fly()
 │   ├── Flame (Polygon2D)      ship type's flame, shown while thrusting
+│   ├── LeftJetFlame, RightJetFlame, NoseJetFlame (Polygon2D)
+│   │                          the SIDE THRUSTERS' and REVERSE THRUST's flames, shaped from the hull by fly()
 │   ├── CollisionPolygon2D     same hull as Body
 │   └── Camera (Camera2D)      camera.gd
 ├── Parachute (Node2D)        parachute.gd; at the origin, drawn in world coordinates after the ship and before the Foreground; the canopy and line once it's out, stepped by the Lander (ADR 0010)
