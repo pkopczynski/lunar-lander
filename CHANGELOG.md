@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/pkopczynski/lunar-lander/compare/v0.16.0...v0.17.0) (2026-12-10)
+
+
+### Features
+
+* side thrusters and reverse thrust upgrades: A and D push the ship sideways without turning it, DOWN pushes it out of its nose ([#177](https://github.com/pkopczynski/lunar-lander/issues/177)) ([8269a5b](https://github.com/pkopczynski/lunar-lander/commit/8269a5beef5f468e22fca79d3aa1495bb9283bcb))
+
 ## [0.16.0](https://github.com/pkopczynski/lunar-lander/compare/v0.15.0...v0.16.0) (2026-12-09)
 
 
