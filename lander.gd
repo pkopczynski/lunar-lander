@@ -168,11 +168,8 @@ const PARACHUTE_MAX_OPEN_SPEED := 300.0
 const PARACHUTE_MIN_AIR := 0.5
 const PARACHUTE_TURN := 0.3
 
-# SIDE THRUSTERS push sideways and REVERSE THRUST out of the nose at these shares of the main
-# thrust, each burning the same share of the main burn.
-const SIDE_THRUST_SHARE := 0.3
-const REVERSE_THRUST_SHARE := 0.5
-# Their flames, in px: a side jet's and the nose jet's length, and either's half-width at the hull.
+# The SIDE THRUSTERS' and REVERSE THRUST's flames, in px: a side jet's and the nose jet's length, and
+# either's half-width at the hull. Their thrust is each upgrade's `Upgrade.jet_share`.
 const SIDE_JET_FLAME_LENGTH := 10.0
 const NOSE_JET_FLAME_LENGTH := 12.0
 const JET_FLAME_HALF_WIDTH := 3.5
@@ -502,9 +499,9 @@ func _physics_process(delta: float) -> void:
 		fuel = maxf(fuel - ship.burn_rate() * burn_factor * burn_multiplier(thrust_dir) * delta, 0.0)
 		velocity += thrust_dir * ship.thrust() / mass_factor * delta
 	if side != 0.0:
-		fire_jet(Vector2.RIGHT.rotated(rotation) * side, SIDE_THRUST_SHARE, mass_factor, burn_factor, delta)
+		fire_jet(Vector2.RIGHT.rotated(rotation) * side, Upgrade.SIDE_THRUSTERS.jet_share, mass_factor, burn_factor, delta)
 	if reversing:
-		fire_jet(Vector2.DOWN.rotated(rotation), REVERSE_THRUST_SHARE, mass_factor, burn_factor, delta)
+		fire_jet(Vector2.DOWN.rotated(rotation), Upgrade.REVERSE_THRUST.jet_share, mass_factor, burn_factor, delta)
 	parachute.step(delta)
 	since_liftoff += delta
 

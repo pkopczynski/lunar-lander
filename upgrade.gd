@@ -9,7 +9,8 @@ extends RefCounted
 # one-tier upgrade is a one-tier line), the Ship types it fits (`fits_type()`), its base price (`price(type)`
 # is that × the Ship type's upgrade multiplier, the step up from the tier below), its dry-mass change
 # as a share of the Ship type's dry mass (`dry_mass_change(type)`), what it does to the ship's numbers
-# (`tank_factor`, `burn_factor`, `thrust_factor`, each 1 when it leaves that alone) or its colour
+# (`tank_factor`, `burn_factor`, `thrust_factor`, each 1 when it leaves that alone), a flight-aid jet's
+# share of the main engine (`jet_share`, 0 for none; the Lander fires the jet) or its colour
 # (`paint`, a paint's), the effect and CONTROL lines the UPGRADES screen shows, the upgrades it
 # REPLACES (by name: removed, for their removal refund, when it's fitted) and an optional UNLOCKS
 # feature. The rules for fitting, wearing and removing them are `OwnedShip`'s; this table only describes them.
@@ -43,6 +44,8 @@ var dry_mass_share := 0.0
 var tank_factor := 1.0
 var burn_factor := 1.0
 var thrust_factor := 1.0
+# A flight-aid jet's thrust and burn as a share of the main engine's; 0 for an upgrade without one.
+var jet_share := 0.0
 # A paint's colour; transparent for any other upgrade.
 var paint := Color(0, 0, 0, 0)
 # The effect line and the CONTROL line ("" for none) on the UPGRADES screen.
@@ -55,10 +58,8 @@ var unlocks := ""
 
 static var LANDING_PARACHUTE := made("LANDING PARACHUTE", Category.FLIGHT_AIDS, 60000, 0.03,
 	"SLOWS THE FALL IN AIR TO ABOUT 70 PX/S")
-static var SIDE_THRUSTERS := made("SIDE THRUSTERS", Category.FLIGHT_AIDS, 75000, 0.03,
-	"SIDEWAYS THRUST ×0.3   BURN ×0.3")
-static var REVERSE_THRUST := made("REVERSE THRUST", Category.FLIGHT_AIDS, 60000, 0.03,
-	"REVERSE THRUST ×0.5   BURN ×0.5")
+static var SIDE_THRUSTERS := made_jet("SIDE THRUSTERS", 75000, "SIDEWAYS", 0.3)
+static var REVERSE_THRUST := made_jet("REVERSE THRUST", 60000, "REVERSE", 0.5)
 static var STRONGER_ENGINE := made("STRONGER ENGINE", Category.FLIGHT_AIDS, 100000, 0.04, "THRUST ×1.25   BURN ×1.25")
 static var LARGER_TANK := made("LARGER TANK", Category.CAPACITY, 50000, 0.03, "TANK ×1.5")
 static var FUEL_EFFICIENT_ENGINE := made("FUEL-EFFICIENT ENGINE", Category.CAPACITY, 75000, 0.02, "BURN ×0.8")
@@ -100,6 +101,14 @@ static func made(upgrade_name: String, upgrade_category: Category, price_for_spa
 	upgrade.base_price = price_for_sparrow
 	upgrade.dry_mass_share = mass_share
 	upgrade.effect = effect_text
+	return upgrade
+
+
+# A flight-aid jet: 3% of the dry mass, pushing and burning at `share` of the main engine.
+static func made_jet(upgrade_name: String, price_for_sparrow: int, thrust_name: String, share: float) -> Upgrade:
+	var upgrade := made(upgrade_name, Category.FLIGHT_AIDS, price_for_sparrow, 0.03,
+		"%s THRUST ×%s   BURN ×%s" % [thrust_name, share, share])
+	upgrade.jet_share = share
 	return upgrade
 
 
