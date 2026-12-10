@@ -26,8 +26,8 @@ extends CharacterBody2D
 # ship by torque, as on the ground. Opening, tearing or not, emits `parachute_used` and the Hangar
 # uses the ship's pack; the Lander only reads `parachute_ready()`. With SIDE THRUSTERS fitted, A and D
 # push the ship across its own hull (`side_jet()`), and with REVERSE THRUST DOWN pushes it out of its nose
-# (`reverse_jet()`), each at a share of the main thrust and burn, on the main engine's rules (Flying, outside
-# the disturbance, with fuel), each with its own flame shaped from the hull (`shape_jet_flames()`).
+# (`reverse_jet()`), each at a share of the main thrust and burn, on the main engine's rules (`engines_can_fire()`;
+# they lift a Docked or Landed ship off too), each with its own flame shaped from the hull (`shape_jet_flames()`).
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
 # `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
@@ -470,8 +470,7 @@ func ground_top() -> float:
 
 
 func _physics_process(delta: float) -> void:
-	var thrusting := Input.is_action_pressed("ui_up") and fuel > 0.0 and disturb_left <= 0.0 \
-		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
+	var thrusting := Input.is_action_pressed("ui_up") and engines_can_fire()
 	# Decided with the main engine, before this frame's disturbance step can end the disturbance.
 	var side := side_jet()
 	var reversing := reverse_jet()
@@ -479,8 +478,10 @@ func _physics_process(delta: float) -> void:
 		show_flames(false, 0.0, false)
 		return
 	show_flames(thrusting, side, reversing)
+	# A ship firing any engine isn't at rest, doesn't dock, and lifts off the pad or out of the dock.
+	var firing := thrusting or side != 0.0 or reversing
 	if state != State.FLYING:
-		if not thrusting:
+		if not firing:
 			rest(delta)
 			return
 		lift_off()
@@ -512,8 +513,6 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.limit_length(move_toward(velocity.length(), STEER_SPEED, STEER_BRAKING * delta))
 	push_off_soft_walls(delta)
 
-	# A ship firing any engine isn't at rest, and doesn't dock.
-	var firing := thrusting or side != 0.0 or reversing
 	if not move(firing, delta):
 		return
 
@@ -540,21 +539,23 @@ func use_parachute() -> void:
 
 
 # The SIDE THRUSTERS' push this frame: 1 rightward (A, the left jet), -1 leftward (D, the right jet),
-# 0 for none. Like the main engine, never during the disturbance or on an empty tank.
+# 0 for none. On the main engine's rules (engines_can_fire()).
 func side_jet() -> float:
-	if not ship.has_fitted(Upgrade.SIDE_THRUSTERS) or not jets_can_fire():
+	if not ship.has_fitted(Upgrade.SIDE_THRUSTERS) or not engines_can_fire():
 		return 0.0
 	return Input.get_axis("side_thrust_right", "side_thrust_left")
 
 
 # Whether REVERSE THRUST fires this frame (DOWN), on the main engine's rules as side_jet().
 func reverse_jet() -> bool:
-	return ship.has_fitted(Upgrade.REVERSE_THRUST) and jets_can_fire() and Input.is_action_pressed("reverse_thrust")
+	return ship.has_fitted(Upgrade.REVERSE_THRUST) and engines_can_fire() and Input.is_action_pressed("reverse_thrust")
 
 
-# The flight-aid jets fire only while Flying, with fuel, outside the Border disturbance.
-func jets_can_fire() -> bool:
-	return state == State.FLYING and fuel > 0.0 and disturb_left <= 0.0
+# Whether the main engine and the flight-aid jets may fire: with fuel, outside the Border disturbance,
+# and not lifting off while loading, pumping fuel or blocked from lift-off.
+func engines_can_fire() -> bool:
+	return fuel > 0.0 and disturb_left <= 0.0 \
+		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
 
 
 # Pushes the ship along `direction` with a flight-aid jet, at its shares of the main thrust and burn.

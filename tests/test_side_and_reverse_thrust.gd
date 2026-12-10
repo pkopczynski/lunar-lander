@@ -193,3 +193,34 @@ func test_stopping_with_a_jet_costs_more_fuel_than_turning_round_and_braking_on_
 	var main_side := await fuel_to_stop(&"ui_up", -PI / 2.0, Vector2(100.0, 0.0), Vector2.RIGHT)
 	var side := await fuel_to_stop(&"side_thrust_right", 0.0, Vector2(100.0, 0.0), Vector2.RIGHT)
 	check(side > main_side, "the side jet burns %s kg to stop, the main engine %s" % [side, main_side])
+
+
+func test_a_jet_flies_the_ship_off_the_dock_like_the_main_engine() -> void:
+	await choose_ship()
+	var ship := hangar().in_service
+	hangar().fit(ship, Upgrade.SIDE_THRUSTERS)
+	hangar().fit(ship, Upgrade.REVERSE_THRUST)
+	check(lander().state == Lander.State.DOCKED, "the ship starts Docked")
+	hold(&"side_thrust_left")
+	await seconds(0.5)
+	release(&"side_thrust_left")
+	check(lander().state == Lander.State.FLYING and lander().velocity.x > 1.0,
+		"A flies it off the dock, state %s, velocity %s" % [lander().state, lander().velocity])
+	await start_over()
+	await choose_ship()
+	hangar().fit(hangar().in_service, Upgrade.REVERSE_THRUST)
+	hold(&"reverse_thrust")
+	await seconds(0.5)
+	release(&"reverse_thrust")
+	check(lander().state == Lander.State.FLYING and lander().velocity.y > 1.0,
+		"DOWN backs it out of the dock, state %s, velocity %s" % [lander().state, lander().velocity])
+
+
+func test_a_jet_doesnt_lift_off_while_fuel_is_pumped() -> void:
+	await choose_ship()
+	hangar().fit(hangar().in_service, Upgrade.SIDE_THRUSTERS)
+	lander().pump_time_left = 5.0
+	hold(&"side_thrust_left")
+	await seconds(0.5)
+	release(&"side_thrust_left")
+	check(lander().state == Lander.State.DOCKED, "the ship stays Docked while pumping, state %s" % lander().state)
