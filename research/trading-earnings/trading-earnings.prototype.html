@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — What trading earns compared with Contracts</title>
+<style>
+  :root { --ink:#1d2330; --mute:#6b7385; --line:#e3e6ee; --bg:#fafbfd; --acc:#2f6fdf; --good:#1b8a4b; --bad:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1180px; margin:0 auto; padding:24px 28px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:24px 0 8px; }
+  h3 { font-size:14px; margin:14px 0 6px; }
+  p { margin:6px 0; }
+  .mute { color:var(--mute); }
+  .banner { background:#fff4d6; border:1px solid #f0d58a; padding:8px 12px; border-radius:6px; margin:10px 0 16px; font-size:13px; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-top:18px; flex-wrap:wrap; }
+  .tabs button { border:0; background:none; padding:8px 14px; font:inherit; cursor:pointer; color:var(--mute); border-bottom:2px solid transparent; }
+  .tabs button.on { color:var(--acc); border-color:var(--acc); font-weight:600; }
+  .pane { display:none; padding-top:14px; } .pane.on { display:block; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { font-weight:600; color:var(--mute); font-size:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
+  .grid3 { display:grid; grid-template-columns: repeat(3, 1fr); gap:14px; }
+  button.b { font:inherit; font-size:13px; padding:4px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
+  button.b:hover { border-color:var(--acc); color:var(--acc); }
+  button.p { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button.p:hover { color:#fff; opacity:.9; }
+  button.b:disabled { opacity:.4; cursor:default; }
+  .stat { display:flex; gap:22px; flex-wrap:wrap; }
+  .stat div b { display:block; font-size:18px; }
+  .stat div span { color:var(--mute); font-size:12px; }
+  .pos { color:var(--good); } .neg { color:var(--bad); }
+  .tag { display:inline-block; font-size:11px; padding:0 5px; border-radius:3px; background:#eef1f7; color:var(--mute); margin-left:4px; }
+  .tag.P { background:#e3f4ea; color:var(--good); } .tag.C { background:#fbe9e7; color:var(--bad); }
+  .log { font-family: ui-monospace, Menlo, monospace; font-size:12px; max-height:220px; overflow:auto; white-space:pre-wrap; }
+  .changed { background:#fff4d6; }
+  label.k { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:3px 0; font-size:13px; }
+  label.k input[type=number] { width:90px; font:inherit; padding:2px 4px; }
+  .steps button { display:block; margin:6px 0; text-align:left; }
+  .steps button.done { opacity:.45; }
+  .steps button.next { border-color:var(--acc); color:var(--acc); font-weight:600; }
+  select { font:inherit; }
+</style>
+</head>
+<body>
+<main>
+<h1>What trading earns compared with Contracts</h1>
+<p class="mute">Wayfinder ticket #155 · map “Commodities market: trading becomes the main way to earn” (#148)</p>
+<div class="banner"><b>PROTOTYPE — throwaway.</b> Not game code. It plays the market rules agreed in tickets #149–#153 and #164 against today's Contract rules (offer pool, rewards, paid fuel, place markups) so we can see what a trade run earns per real minute against a Contract run, and which Contract changes keep Transport offers a steadier, secondary income. Every number is an initial assumption; change them on the <b>Knobs</b> tab.</div>
+
+<p><b>The question.</b> With prices made as agreed (base × role × wander × saturation × event, 10% spread), and flights timed and fuelled as measured in #92: does a good trade run out-earn a Contract run, does that hold from a Career's first minute with €20 000, does the unlimited-stock rule or a limited-stock rule feel better, and what change to Contract rewards or supply makes Contracts the steadier, secondary income?</p>
+
+<div class="tabs" id="tabs">
+  <button data-t="play" class="on">Play</button>
+  <button data-t="walk">Walkthroughs</button>
+  <button data-t="compare">Compare (auto-pilot)</button>
+  <button data-t="knobs">Knobs</button>
+  <button data-t="how">How it works</button>
+</div>
+
+<!-- ============ PLAY ============ -->
+<section class="pane on" id="pane-play">
+  <div class="card">
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+      <b>New Career:</b>
+      <select id="shipSel"><option>Sparrow</option><option>Mule</option><option>Halo</option></select>
+      <label><input type="checkbox" id="limitedSel"> limited stock</label>
+      <label><input type="checkbox" id="revealSel"> show true prices everywhere (cheat)</label>
+      <button class="b p" id="newCareer">Start</button>
+      <span class="mute" id="seedInfo"></span>
+    </div>
+  </div>
+  <div id="playView"></div>
+</section>
+
+<!-- ============ WALKTHROUGHS ============ -->
+<section class="pane" id="pane-walk">
+  <div class="tabs" id="walkTabs"></div>
+  <div class="grid" style="grid-template-columns: 340px 1fr; margin-top:10px">
+    <div><div class="card" id="walkDesc"></div><div class="card steps" id="walkSteps"></div></div>
+    <div id="walkView"></div>
+  </div>
+</section>
+
+<!-- ============ COMPARE ============ -->
+<section class="pane" id="pane-compare">
+  <div class="card">
+    <p>The auto-pilot flies a Career for the chosen time with each ship and strategy and reports income per <b>real minute</b> (Terminal time included). Fuel is paid at each Place's price. It never crashes and is never late, as in #92. The trader is greedy and one-hop: it buys what the last-seen prices say sells best at the next stop.</p>
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+      <label>Career length <select id="cmpHours"><option value="1">1 h</option><option value="3" selected>3 h</option><option value="6">6 h</option></select></label>
+      <label>Seeds <select id="cmpSeeds"><option>2</option><option selected>4</option><option>8</option></select></label>
+      <label><input type="checkbox" id="cmpLimited"> also limited stock</label>
+      <button class="b p" id="runCmp">Run</button>
+      <span class="mute" id="cmpStatus"></span>
+    </div>
+  </div>
+  <div id="cmpOut"></div>
+</section>
+
+<!-- ============ KNOBS ============ -->
+<section class="pane" id="pane-knobs">
+  <p class="mute">Changes apply to the next Career started on Play, the next walkthrough and the next Compare run.</p>
+  <div class="grid3" id="knobs"></div>
+  <button class="b" id="resetKnobs">Reset to the agreed values</button>
+</section>
+
+<!-- ============ HOW ============ -->
+<section class="pane" id="pane-how">
+  <div class="card" id="howText"></div>
+</section>
+</main>
+
+<script>
+/* =====================================================================
+   PURE MODULE — the market and the Contract economy. No DOM in here.
+   ===================================================================== */
+const Sim = (() => {
+  const COMMODITIES = ['FOOD', 'WATER', 'ORE', 'ALLOYS', 'ELECTRONICS', 'MEDICINE'];
+  const PLACES = ['STATION', 'VALLEY', 'MINE', 'METROPOLIS'];
+  const PADS = ['VALLEY', 'MINE', 'METROPOLIS'];
+  // Roles from #149. P producer, C consumer, - neutral.
+  const ROLES = {
+    FOOD:        { STATION: '-', VALLEY: 'P', MINE: 'C', METROPOLIS: 'C' },
+    WATER:       { STATION: 'C', VALLEY: '-', MINE: 'P', METROPOLIS: 'C' },
+    ORE:         { STATION: 'C', VALLEY: '-', MINE: 'P', METROPOLIS: '-' },
+    ALLOYS:      { STATION: 'P', VALLEY: 'C', MINE: '-', METROPOLIS: 'C' },
+    ELECTRONICS: { STATION: 'C', VALLEY: 'C', MINE: 'C', METROPOLIS: 'P' },
+    MEDICINE:    { STATION: '-', VALLEY: 'P', MINE: 'C', METROPOLIS: '-' },
+  };
+  const VOLATILITY = { FOOD: 'Steady', WATER: 'Steady', ORE: 'Moderate', ALLOYS: 'Moderate', ELECTRONICS: 'Swingy', MEDICINE: 'Swingy' };
+  const FRAGILITY = { FOOD: 'Delicate', WATER: 'Sturdy', ORE: 'Sturdy', ALLOYS: 'Sturdy', ELECTRONICS: 'Fragile', MEDICINE: 'Fragile' };
+  const MARKUP = { STATION: 1.0, VALLEY: 1.5, MINE: 2.0, METROPOLIS: 1.75 };
+
+  // Ships from ship_type.gd; flight times and fuel per leg from #92 (autopilot means), with a slope per tonne of Load.
+  const SHIPS = {
+    Sparrow: { dry: 10000, maxW: 22000, tank: 4800, seats: 4, cap: 8000, landable: 5300, fuelMul: 1.0,
+               down: { t: 26.7, tPerT: 0.5, fuel: 3300, fuelPerT: 343 }, up: { t: 27.2, tPerT: 0.5, fuel: 3370, fuelPerT: 343 } },
+    Mule:    { dry: 20000, maxW: 41000, tank: 12000, seats: 4, cap: 16000, landable: 9000, fuelMul: 0.6,
+               down: { t: 35.3, tPerT: 0.45, fuel: 7260, fuelPerT: 300 }, up: { t: 38.4, tPerT: 0.45, fuel: 6720, fuelPerT: 300 } },
+    Halo:    { dry: 14000, maxW: 32000, tank: 8000, seats: 10, cap: 11000, landable: 7500, fuelMul: 1.3,
+               down: { t: 29.9, tPerT: 0.3, fuel: 4900, fuelPerT: 350 }, up: { t: 30.5, tPerT: 0.3, fuel: 4930, fuelPerT: 350 } },
+  };
+
+  // The event pool from #153. weight 0 = follow-up only.
+  const POOL = [
+    { id: 'PESTS', news: 'GREENHOUSE PESTS SPOTTED IN THE VALLEY', rumour: true, effects: [], follow: ['BLIGHT', 0.5, 240], weight: 1 },
+    { id: 'BLIGHT', news: 'VALLEY CROP BLIGHT', effects: [['VALLEY', 'FOOD', 2.5]], follow: ['FOOD_SHORT', 0.4, 480], weight: 0 },
+    { id: 'FOOD_SHORT', news: 'FOOD SHORTAGE IN METROPOLIS', effects: [['METROPOLIS', 'FOOD', 2]], weight: 0 },
+    { id: 'HARVEST', news: 'BUMPER HARVEST IN THE VALLEY', effects: [['VALLEY', 'FOOD', 0.5]], weight: 1 },
+    { id: 'TREMORS', news: 'MINERS REPORT TREMORS', rumour: true, effects: [], follow: ['CAVEIN', 0.6, 240], weight: 1 },
+    { id: 'CAVEIN', news: 'CAVE-IN AT THE MINE', effects: [['MINE', 'ORE', 3], ['MINE', 'MEDICINE', 2.5]], follow: ['REOPENS', 0.7, 720], weight: 0 },
+    { id: 'REOPENS', news: 'MINE REOPENS', effects: [['MINE', 'ORE', 0.5]], weight: 0 },
+    { id: 'ICE', news: 'ICE SEAM STRUCK AT THE MINE', effects: [['MINE', 'WATER', 0.4]], weight: 1 },
+    { id: 'VEIN', news: 'RICH VEIN AT THE MINE', effects: [['MINE', 'ORE', 0.4]], weight: 1 },
+    { id: 'FAULTS', news: 'SMELTER CREWS REPORT FAULTS', rumour: true, effects: [], follow: ['BREAKDOWN', 0.6, 240], weight: 1 },
+    { id: 'BREAKDOWN', news: 'STATION SMELTER BREAKDOWN', effects: [['STATION', 'ALLOYS', 3], ['STATION', 'ORE', 0.5]], follow: ['BACK', 0.6, 600], weight: 0 },
+    { id: 'BACK', news: 'SMELTER BACK ONLINE', effects: [['STATION', 'ORE', 2]], weight: 0 },
+    { id: 'OVERPROD', news: 'SMELTER OVERPRODUCTION', effects: [['STATION', 'ALLOYS', 0.5]], weight: 1 },
+    { id: 'CRACKS', news: 'CRACKS FOUND IN METROPOLIS RESERVOIR', rumour: true, effects: [], follow: ['LEAK', 0.6, 180], weight: 1 },
+    { id: 'LEAK', news: 'RESERVOIR LEAK IN METROPOLIS', effects: [['METROPOLIS', 'WATER', 3]], weight: 0 },
+    { id: 'COUGH', news: 'COUGHING REPORTED AT THE MINE', rumour: true, effects: [], follow: ['FEVER', 0.5, 240], weight: 1 },
+    { id: 'FEVER', news: 'FEVER AT THE MINE', effects: [['MINE', 'MEDICINE', 4]], follow: ['FEVER_METRO', 0.5, 360], weight: 0 },
+    { id: 'FEVER_METRO', news: 'FEVER REACHES METROPOLIS', effects: [['METROPOLIS', 'MEDICINE', 3]], weight: 0 },
+    { id: 'SHIPMENT', news: 'MEDICAL SHIPMENT REACHES THE MINE', effects: [['MINE', 'MEDICINE', 0.5]], weight: 1 },
+    { id: 'BIOLAB', news: 'BIOLAB CONTAMINATION IN THE VALLEY', effects: [['VALLEY', 'MEDICINE', 3]], weight: 1 },
+    { id: 'STRIKE_T', news: 'FAB WORKERS THREATEN STRIKE', rumour: true, effects: [], follow: ['STRIKE', 0.5, 240], weight: 1 },
+    { id: 'STRIKE', news: 'FAB STRIKE IN METROPOLIS', effects: [['METROPOLIS', 'ELECTRONICS', 2.5]], weight: 0 },
+    { id: 'FABLINE', news: 'NEW FAB LINE IN METROPOLIS', effects: [['METROPOLIS', 'ELECTRONICS', 0.6]], weight: 1 },
+    { id: 'DISTRICT', news: 'METROPOLIS PLANS NEW DISTRICT', rumour: true, effects: [], follow: ['BOOM', 0.7, 300], weight: 1 },
+    { id: 'BOOM', news: 'CONSTRUCTION BOOM IN METROPOLIS', effects: [['METROPOLIS', 'ALLOYS', 2.5]], weight: 0 },
+    { id: 'IRRIGATION', news: 'VALLEY IRRIGATION PROJECT', effects: [['VALLEY', 'ALLOYS', 2], ['VALLEY', 'ELECTRONICS', 2]], weight: 1 },
+    { id: 'SUNSPOT', news: 'SUNSPOT ACTIVITY RISING', rumour: true, effects: [], follow: ['SOLAR', 0.4, 180], weight: 0.5 },
+    { id: 'SOLAR', news: 'SOLAR STORM', effects: [['ALL', 'ELECTRONICS', 1.8]], weight: 0 },
+    { id: 'FREIGHTER', news: 'SUPPLY FREIGHTER AT THE STATION', effects: [['STATION', 'FOOD', 0.5], ['STATION', 'WATER', 0.5]], weight: 1 },
+  ];
+  const POOL_BY_ID = Object.fromEntries(POOL.map(e => [e.id, e]));
+
+  function defaults() {
+    return {
+      // Market (#151)
+      base: { FOOD: 800, WATER: 300, ORE: 400, ALLOYS: 1000, ELECTRONICS: 2500, MEDICINE: 2200 },
+      roleFactor: { P: 0.7, '-': 1.0, C: 1.3 },
+      spread: 0.10,
+      band: { Steady: 0.05, Moderate: 0.12, Swingy: 0.25 },
+      wanderStep: 30, wanderPull: 0.15, wanderNoise: 0.35,
+      satPerCrate: 0.004, satHalfLife: 360,
+      clampLo: 0.3, clampHi: 5,
+      // Limited stock variant: Crates on the shelf / Crates a Place will still buy, by role, and refill toward them.
+      limited: false,
+      stock: { P: 150, '-': 40, C: 10 },
+      demand: { P: 10, '-': 40, C: 150 },
+      refillPerMin: 0.10, // share of the cap refilled per real minute
+      // Events (#153)
+      events: true,
+      eventFirst: [180, 300], eventGap: [360, 720], rise: 120, hold: [360, 600], fade: 480,
+      // Goods (#150)
+      handlingPerTonne: 1.0,
+      // Contracts today (transport_offer.gd, economy.gd, location.gd)
+      contractRewardMul: 1.0, offerIntervalMul: 1.0, maxOffers: 7, startOffers: 5,
+      passengerReward: 15000, cargoRewardPerTonne: 6000,
+      // Fuel (owned_ship.gd): €0.60 per litre at the station, 0.8 kg per litre.
+      fuelPriceCents: 60,
+      // Play
+      startBalance: 20000, terminalSeconds: 15, loadLimit: 'landable', fuelReserve: 6000,
+    };
+  }
+
+  // ---------- RNG ----------
+  function rng(seed) {
+    let a = seed >>> 0;
+    const next = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    return { next, range: (lo, hi) => lo + (hi - lo) * next(), int: (lo, hi) => lo + Math.floor(next() * (hi - lo + 1)),
+             normal: () => { let u = 0, v = 0; while (u === 0) u = next(); while (v === 0) v = next(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); },
+             weighted: (ws) => { const s = ws.reduce((a, b) => a + b, 0); let r = next() * s; for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r < 0) return i; } return ws.length - 1; } };
+  }
+
+  // ---------- Career ----------
+  function newCareer(shipName, cfg, seed) {
+    const r = rng(seed);
+    const s = {
+      cfg, seed, r, ship: SHIPS[shipName], shipName,
+      real: 0, world: 0, place: 'STATION',
+      balance: cfg.startBalance, goods: {}, contracts: [],
+      market: {}, seen: {}, offers: [], nextOfferIn: 0, offerNo: 0,
+      events: [], pending: [], nextEventAt: r.range(...cfg.eventFirst), lastDrawn: null, news: [],
+      nextWanderAt: cfg.wanderStep,
+      ledger: { contracts: 0, sales: 0, purchases: 0, fuel: 0 },
+      time: { flying: 0, terminal: 0, handling: 0, loading: 0, waiting: 0 },
+      history: [], log: [], flights: 0,
+    };
+    for (const p of PLACES) {
+      s.market[p] = {};
+      for (const c of COMMODITIES) {
+        const band = cfg.band[VOLATILITY[c]];
+        const role = ROLES[c][p];
+        s.market[p][c] = { wander: Math.log(1 + r.range(-band, band)), sat: 0,
+          stock: cfg.stock[role], demand: cfg.demand[role] };
+      }
+    }
+    for (const p of PLACES) record(s, p); // #152: a new Career starts with a snapshot of all four Places
+    for (let i = 0; i < cfg.startOffers; i++) s.offers.push(newOffer(s));
+    snap(s);
+    return s;
+  }
+
+  // ---------- Prices ----------
+  function eventFactor(s, p, c) {
+    let f = 1;
+    for (const ev of s.events) for (const e of ev.effects) {
+      if ((e.place === p || e.place === 'ALL') && e.comm === c && !e.taken) f *= effectAt(s, ev, e);
+    }
+    return f;
+  }
+  function effectAt(s, ev, e) {
+    const cfg = s.cfg, t = s.world - ev.start;
+    if (t < cfg.rise) return e.from + (e.peak - e.from) * (t / cfg.rise);
+    if (t < cfg.rise + ev.hold) return e.peak;
+    const u = Math.min(1, (t - cfg.rise - ev.hold) / cfg.fade);
+    return e.peak + (1 - e.peak) * u;
+  }
+  function middle(s, p, c, extraSat = 0) {
+    const cfg = s.cfg, m = s.market[p][c], base = cfg.base[c];
+    let price = base * cfg.roleFactor[ROLES[c][p]] * Math.exp(m.wander) * Math.exp(m.sat + extraSat) * eventFactor(s, p, c);
+    return Math.min(base * cfg.clampHi, Math.max(base * cfg.clampLo, price));
+  }
+  const satStep = (s) => Math.log(1 + s.cfg.satPerCrate);
+  // What the Place asks for the next Crate, after `bought` more Crates bought now.
+  const ask = (s, p, c, bought = 0) => Math.round(middle(s, p, c, bought * satStep(s)) * (1 + s.cfg.spread / 2));
+  // What the Place pays for the next Crate, after `sold` more Crates sold now.
+  const bid = (s, p, c, sold = 0) => Math.round(middle(s, p, c, -sold * satStep(s)) * (1 - s.cfg.spread / 2));
+
+  function record(s, p) {
+    s.seen[p] = { at: s.world, ask: {}, bid: {} };
+    for (const c of COMMODITIES) { s.seen[p].ask[c] = ask(s, p, c); s.seen[p].bid[c] = bid(s, p, c); }
+  }
+
+  // ---------- Load ----------
+  const goodsKg = (s) => Object.values(s.goods).reduce((a, n) => a + n * 100, 0);
+  const contractKg = (s) => s.contracts.reduce((a, o) => a + o.cargo + o.pax * 80, 0);
+  const loadLimit = (s) => {
+    const sh = s.ship, full = Math.min(sh.cap, sh.maxW - sh.dry - sh.tank);
+    return s.cfg.loadLimit === 'landable' ? Math.min(full, sh.landable) : full;
+  };
+  const roomCrates = (s) => Math.max(0, Math.floor((loadLimit(s) - goodsKg(s) - contractKg(s)) / 100));
+  const fuelPerKg = (s, p) => s.cfg.fuelPriceCents / 100 / 0.8 * s.ship.fuelMul * MARKUP[p];
+  function legFuel(s, from, loadKg) {
+    const leg = from === 'STATION' ? s.ship.down : s.ship.up;
+    return Math.min(s.ship.tank, leg.fuel + leg.fuelPerT * loadKg / 1000);
+  }
+  function legTime(s, from, loadKg) { const leg = from === 'STATION' ? s.ship.down : s.ship.up; return leg.t + leg.tPerT * loadKg / 1000; }
+
+  // ---------- Time ----------
+  // World time runs in flight and while handling; the Office pauses it (Terminal seconds only advance real time and the offer pool).
+  function advance(s, dt, worldRuns = true) {
+    let left = dt;
+    while (left > 1e-9) {
+      const step = Math.min(left, 5);
+      left -= step;
+      s.real += step;
+      tickOffers(s, step);
+      if (!worldRuns) continue;
+      s.world += step;
+      tickMarket(s, step);
+      tickEvents(s);
+    }
+  }
+  function tickMarket(s, dt) {
+    const cfg = s.cfg, decay = Math.pow(0.5, dt / cfg.satHalfLife);
+    for (const p of PLACES) for (const c of COMMODITIES) {
+      const m = s.market[p][c];
+      m.sat *= decay;
+      if (cfg.limited) {
+        const role = ROLES[c][p];
+        m.stock = Math.min(cfg.stock[role], m.stock + cfg.stock[role] * cfg.refillPerMin * dt / 60);
+        m.demand = Math.min(cfg.demand[role], m.demand + cfg.demand[role] * cfg.refillPerMin * dt / 60);
+      }
+    }
+    while (s.world >= s.nextWanderAt) {
+      s.nextWanderAt += cfg.wanderStep;
+      for (const p of PLACES) for (const c of COMMODITIES) {
+        const m = s.market[p][c], band = Math.log(1 + cfg.band[VOLATILITY[c]]);
+        m.wander += -cfg.wanderPull * m.wander + cfg.wanderNoise * band * s.r.normal();
+        m.wander = Math.max(-band, Math.min(band, m.wander));
+      }
+    }
+  }
+  function tickEvents(s) {
+    const cfg = s.cfg;
+    s.events = s.events.filter(ev => s.world < ev.start + cfg.rise + ev.hold + cfg.fade);
+    for (const f of s.pending.filter(f => s.world >= f.at)) startEvent(s, POOL_BY_ID[f.id], f.parent);
+    s.pending = s.pending.filter(f => s.world < f.at);
+    if (!cfg.events) return;
+    const drawnActive = s.events.some(ev => ev.drawn && ev.effects.length);
+    if (drawnActive) { s.nextEventAt = null; return; }
+    if (s.nextEventAt === null) s.nextEventAt = s.world + s.r.range(...cfg.eventGap);
+    if (s.world >= s.nextEventAt) {
+      const busy = new Set(s.events.flatMap(ev => ev.effects.map(e => e.place + e.comm)));
+      const cands = POOL.filter(e => e.weight > 0 && e.id !== s.lastDrawn && !e.effects.some(([p, c]) => busy.has(p + c)));
+      if (cands.length) {
+        const entry = cands[s.r.weighted(cands.map(e => e.weight))];
+        s.lastDrawn = entry.id;
+        const ev = startEvent(s, entry, null);
+        ev.drawn = true;
+      }
+      s.nextEventAt = null;
+    }
+  }
+  function startEvent(s, entry, parent) {
+    const effects = [];
+    for (const [p, c, peak] of entry.effects) {
+      let from = 1;
+      if (parent) for (const e of parent.effects) if (e.place === p && e.comm === c && !e.taken) { from = effectAt(s, parent, e); e.taken = true; }
+      effects.push({ place: p, comm: c, peak, from });
+    }
+    const ev = { id: entry.id, news: entry.news, start: s.world, hold: s.r.range(...s.cfg.hold), effects };
+    s.events.push(ev);
+    if (entry.follow && s.r.next() < entry.follow[1]) s.pending.push({ id: entry.follow[0], at: s.world + entry.follow[2], parent: ev });
+    s.news.unshift({ at: s.world, text: entry.news, dir: directionLine(entry) });
+    s.news = s.news.slice(0, 8);
+    note(s, `NEWS  ${entry.news}${directionLine(entry) ? ' — ' + directionLine(entry) : ''}`);
+    return ev;
+  }
+  function directionLine(entry) {
+    if (!entry.effects.length) return '';
+    const groups = {};
+    for (const [p, c, peak] of entry.effects) { const k = (peak > 1 ? 'RISING' : 'FALLING') + '|' + p; (groups[k] ||= []).push(c); }
+    return Object.entries(groups).map(([k, cs]) => { const [d, p] = k.split('|'); return `${cs.join(' AND ')} PRICES ${d} ${p === 'ALL' ? 'EVERYWHERE' : 'AT THE ' + p}`; }).join('; ');
+  }
+
+  // ---------- Contracts (today's rules) ----------
+  const POOL_SHARE = { VALLEY: 0.4, MINE: 0.3, METROPOLIS: 0.3 };
+  const PROFILE = {
+    VALLEY: { kinds: [1, 1, 1], maxPax: 10, minCargo: 500, maxCargo: 16000, factor: 1.0 },
+    MINE: { kinds: [0.1, 0.6, 0.3], maxPax: 4, minCargo: 3000, maxCargo: 16000, factor: 1.6 },
+    METROPOLIS: { kinds: [0.6, 0.1, 0.3], maxPax: 10, minCargo: 500, maxCargo: 3000, factor: 1.35 },
+  };
+  function newOffer(s) {
+    const r = s.r, dest = PADS[r.weighted(PADS.map(p => POOL_SHARE[p]))], pr = PROFILE[dest];
+    const kind = r.weighted(pr.kinds); // 0 pax, 1 cargo, 2 both
+    const pax = kind !== 1 ? r.int(1, pr.maxPax) : 0;
+    const cargo = kind !== 0 ? r.int(Math.ceil(pr.minCargo / 100), Math.floor(pr.maxCargo / 100)) * 100 : 0;
+    const deadline = r.int(60, 180);
+    const scale = Math.sqrt(120 / deadline) * r.range(0.7, 1.3) * pr.factor * s.cfg.contractRewardMul;
+    return { no: ++s.offerNo, dest, pax, cargo, deadline, left: r.int(180, 600),
+             reward: Math.round(s.cfg.passengerReward * pax * scale) + Math.round(s.cfg.cargoRewardPerTonne * cargo / 1000 * scale) };
+  }
+  function tickOffers(s, dt) {
+    for (const o of s.offers) o.left -= dt;
+    s.offers = s.offers.filter(o => o.left > 0);
+    if (s.offers.length >= s.cfg.maxOffers) { s.nextOfferIn = 0; return; }
+    if (s.nextOfferIn <= 0) s.nextOfferIn = s.r.range(30, 90) * s.cfg.offerIntervalMul;
+    s.nextOfferIn -= dt;
+    if (s.nextOfferIn <= 0) s.offers.push(newOffer(s));
+  }
+  function fits(s, offers, extraKg = 0) {
+    if (!offers.length) return true;
+    const dest = offers[0].dest;
+    const pax = offers.reduce((a, o) => a + o.pax, 0), kg = offers.reduce((a, o) => a + o.cargo + o.pax * 80, 0);
+    return offers.every(o => o.dest === dest) && pax <= s.ship.seats && kg + extraKg <= loadLimit(s);
+  }
+  // Best set of listed offers sharing one destination that fits the empty ship (Goods aboard count).
+  function bestContracts(s, dest) {
+    const list = s.offers.filter(o => !dest || o.dest === dest);
+    let best = [], bestR = 0;
+    const n = list.length;
+    for (let mask = 1; mask < (1 << n); mask++) {
+      const set = list.filter((_, i) => mask & (1 << i));
+      if (!fits(s, set, goodsKg(s))) continue;
+      const rw = set.reduce((a, o) => a + o.reward, 0);
+      if (rw > bestR) { bestR = rw; best = set; }
+    }
+    return best;
+  }
+
+  // ---------- Player actions ----------
+  function note(s, text) { s.log.unshift(`${clock(s.world)}  ${text}`); s.log = s.log.slice(0, 200); }
+  function clock(world) { const h = world / 30; return `D${1 + Math.floor(h / 24)} ${String(Math.floor(h % 24)).padStart(2, '0')}H`; }
+
+  function buy(s, c, n) {
+    if (s.place === 'FLYING') return 0;
+    let done = 0, cost = 0;
+    while (done < n) {
+      const m = s.market[s.place][c];
+      if (roomCrates(s) <= 0) break;
+      if (s.cfg.limited && m.stock < 1) break;
+      const price = ask(s, s.place, c);
+      if (s.balance - cost < price) break;
+      cost += price; done++;
+      m.sat += satStep(s);
+      if (s.cfg.limited) m.stock -= 1;
+      s.goods[c] = (s.goods[c] || 0) + 1;
+    }
+    if (done) {
+      s.balance -= cost; s.ledger.purchases += cost;
+      const h = done * 100 / 1000 * s.cfg.handlingPerTonne; s.time.handling += h; advance(s, h);
+      note(s, `BOUGHT ${done} ${c} at ${s.place} for €${cost.toLocaleString()} (€${Math.round(cost / done)}/Crate)`);
+      record(s, s.place);
+    }
+    return done;
+  }
+  function sell(s, c, n) {
+    if (s.place === 'FLYING') return 0;
+    let done = 0, got = 0;
+    while (done < n && (s.goods[c] || 0) > 0) {
+      const m = s.market[s.place][c];
+      if (s.cfg.limited && m.demand < 1) break;
+      got += bid(s, s.place, c); done++;
+      m.sat -= satStep(s);
+      if (s.cfg.limited) m.demand -= 1;
+      s.goods[c]--;
+    }
+    if (!s.goods[c]) delete s.goods[c];
+    if (done) {
+      s.balance += got; s.ledger.sales += got;
+      const h = done * 100 / 1000 * s.cfg.handlingPerTonne; s.time.handling += h; advance(s, h);
+      note(s, `SOLD ${done} ${c} at ${s.place} for €${got.toLocaleString()} (€${Math.round(got / done)}/Crate)`);
+      record(s, s.place);
+    }
+    return done;
+  }
+  function accept(s, no) {
+    const o = s.offers.find(o => o.no === no);
+    if (!o || s.place !== 'STATION' || !fits(s, [...s.contracts, o], goodsKg(s))) return false;
+    s.offers = s.offers.filter(x => x !== o); s.contracts.push(o);
+    note(s, `ACCEPTED #${o.no} to ${o.dest}: ${o.pax} pax, ${(o.cargo / 1000).toFixed(1)} t, €${o.reward.toLocaleString()}`);
+    return true;
+  }
+  function terminal(s) { s.time.terminal += s.cfg.terminalSeconds; advance(s, s.cfg.terminalSeconds, false); }
+  function wait(s, sec) { s.time.waiting += sec; advance(s, sec); }
+
+  // Fly from here to `dest` (station → pad, or pad → station). Fuel for the leg is bought here, at this Place's price.
+  function fly(s, dest) {
+    const from = s.place;
+    if (from === dest || (from !== 'STATION' && dest !== 'STATION')) return false;
+    if (s.contracts.length && from === 'STATION' && s.contracts[0].dest !== dest) return false;
+    const load = goodsKg(s) + contractKg(s);
+    const fuelKg = legFuel(s, from, load), fuelCost = Math.round(fuelKg * fuelPerKg(s, from));
+    s.balance -= fuelCost; s.ledger.fuel += fuelCost;
+    const refuel = 2 + 12 * fuelKg / s.ship.tank;
+    if (from === 'STATION' && s.contracts.length) {
+      const pax = s.contracts.reduce((a, o) => a + o.pax, 0), t = s.contracts.reduce((a, o) => a + o.cargo, 0) / 1000;
+      const loading = 3 + pax + t; s.time.loading += loading; advance(s, Math.max(loading, refuel));
+    } else { s.time.loading += refuel; advance(s, refuel); }
+    const ft = legTime(s, from, load);
+    s.time.flying += ft; s.place = 'FLYING'; advance(s, ft);
+    s.place = dest; s.flights++;
+    note(s, `${from} → ${dest} in ${ft.toFixed(0)} s, fuel ${Math.round(fuelKg)} kg for €${fuelCost.toLocaleString()}`);
+    if (dest !== 'STATION' && s.contracts.length) {
+      const pax = s.contracts.reduce((a, o) => a + o.pax, 0), t = s.contracts.reduce((a, o) => a + o.cargo, 0) / 1000;
+      const paid = s.contracts.reduce((a, o) => a + o.reward, 0);
+      const unl = 2 + 0.5 * pax + 0.5 * t; s.time.loading += unl; advance(s, unl);
+      s.balance += paid; s.ledger.contracts += paid;
+      note(s, `UNLOADED ${s.contracts.length} Contract(s): +€${paid.toLocaleString()}`);
+      s.contracts = [];
+    }
+    record(s, dest);
+    snap(s);
+    return true;
+  }
+  function snap(s) { s.history.push({ real: s.real, balance: s.balance, worth: worth(s) }); }
+  // Balance plus Goods aboard at what the current Place would pay (a fair "net worth" for €/min).
+  function worth(s) {
+    let w = s.balance;
+    const p = s.place === 'FLYING' ? 'STATION' : s.place;
+    for (const [c, n] of Object.entries(s.goods)) w += n * bid(s, p, c);
+    return w;
+  }
+
+  // ---------- Auto-pilot ----------
+  // Greedy one-hop plan: buy here, Crate by Crate, what last-seen prices say sells best at `dest`.
+  function planTrade(s, dest, roomOverride) {
+    const here = s.place, cfg = s.cfg;
+    let room = roomOverride ?? roomCrates(s), budget = s.balance - cfg.fuelReserve;
+    const bought = {}, profit = { total: 0 }, plan = {};
+    const seen = s.seen[dest];
+    const fuelPerCrate = (here === 'STATION' ? s.ship.down : s.ship.up).fuelPerT * 0.1 * fuelPerKg(s, here);
+    const ageFactor = 1; // the trader trusts last-seen prices as they are
+    while (room > 0) {
+      let best = null, bestM = 0;
+      for (const c of COMMODITIES) {
+        const k = bought[c] || 0;
+        if (cfg.limited && s.market[here][c].stock - k < 1) continue;
+        if (cfg.limited && k >= (dest === s.place ? 0 : cfg.demand[ROLES[c][dest]])) continue;
+        const cost = ask(s, here, c, k);
+        if (cost > budget) continue;
+        const expect = seen.bid[c] * ageFactor * Math.pow(1 - cfg.satPerCrate, k + (s.goods[c] || 0));
+        const m = expect - cost - fuelPerCrate;
+        if (m > bestM) { bestM = m; best = c; }
+      }
+      if (!best || bestM < 20) break;
+      budget -= ask(s, here, best, bought[best] || 0);
+      bought[best] = (bought[best] || 0) + 1; room--; profit.total += bestM;
+    }
+    return { dest, bought, expected: Math.round(profit.total) };
+  }
+  // Sell here unless `next` (the next stop, last seen) pays at least 3% more for a Crate.
+  function sellHere(s, next) {
+    for (const c of Object.keys(s.goods)) {
+      const there = next && next !== s.place ? s.seen[next].bid[c] : 0;
+      let n = 0;
+      while ((s.goods[c] || 0) - n > 0 && bid(s, s.place, c, n) * 1.03 >= there * Math.pow(1 - s.cfg.satPerCrate, n)) n++;
+      if (n) sell(s, c, n);
+    }
+  }
+  // What carrying today's Goods on to `dest` gains over selling them here (last-seen prices there).
+  function carryGain(s, dest) {
+    let g = 0;
+    for (const [c, n] of Object.entries(s.goods)) for (let k = 0; k < n; k++) g += Math.max(0, s.seen[dest].bid[c] * Math.pow(1 - s.cfg.satPerCrate, k) - bid(s, s.place, c, k));
+    return g;
+  }
+  function execPlan(s, plan) { for (const [c, n] of Object.entries(plan.bought)) buy(s, c, n); }
+  const legFuelCost = (s, from, kg) => legFuel(s, from, kg) * fuelPerKg(s, from);
+
+  // One station → pad → station round trip. strategy: 'contracts' | 'trade' | 'both'.
+  function autoRound(s, strategy) {
+    terminal(s);
+    let dest = null;
+    if (strategy === 'contracts') {
+      const set = bestContracts(s);
+      if (!set.length) { wait(s, 5); return; }
+      set.forEach(o => accept(s, o.no)); dest = set[0].dest;
+    } else {
+      let bestScore = -Infinity, bestP = null;
+      for (const p of PADS) {
+        const set = strategy === 'both' ? bestContracts(s, p) : [];
+        const ckg = set.reduce((a, o) => a + o.cargo + o.pax * 80, 0);
+        const plan = planTrade(s, p, Math.max(0, roomCrates(s) - Math.ceil(ckg / 100)));
+        // Look one leg further: the best margin a Crate brought back from the pad would make (half-trusted).
+        let backValue = 0;
+        for (const c of COMMODITIES) backValue = Math.max(backValue, s.seen.STATION.bid[c] - s.seen[p].ask[c]);
+        const backCrates = Math.max(0, Math.min(Math.floor(loadLimit(s) / 100), (s.balance - s.cfg.fuelReserve) / 2000));
+        const score = set.reduce((a, o) => a + o.reward, 0) + plan.expected + carryGain(s, p) + 0.5 * backValue * backCrates
+          - legFuelCost(s, 'STATION', ckg + goodsKg(s)) - legFuelCost(s, p, 0);
+        if (score > bestScore) { bestScore = score; bestP = p; }
+      }
+      dest = bestP;
+      sellHere(s, dest);
+      if (strategy === 'both') bestContracts(s, dest).forEach(o => accept(s, o.no));
+      execPlan(s, planTrade(s, dest));
+    }
+    fly(s, dest);
+    terminal(s);
+    if (strategy !== 'contracts') { sellHere(s, 'STATION'); execPlan(s, planTrade(s, 'STATION')); }
+    fly(s, 'STATION');
+  }
+
+  function runAuto(shipName, cfg, seed, strategy, seconds) {
+    const s = newCareer(shipName, cfg, seed);
+    let guard = 0;
+    while (s.real < seconds && guard++ < 100000) autoRound(s, strategy);
+    if (strategy !== 'contracts') sellHere(s, null);
+    return s;
+  }
+  // €/min of net worth between two real times (linear interpolation over history).
+  function worthAt(s, t) {
+    const h = s.history; if (t <= h[0].real) return h[0].worth;
+    for (let i = 1; i < h.length; i++) if (h[i].real >= t) { const a = h[i - 1], b = h[i]; return a.worth + (b.worth - a.worth) * (t - a.real) / (b.real - a.real || 1); }
+    return h[h.length - 1].worth;
+  }
+  const rate = (s, t0, t1) => (worthAt(s, Math.min(t1, s.real)) - worthAt(s, t0)) / ((Math.min(t1, s.real) - t0) / 60);
+
+  return { COMMODITIES, PLACES, PADS, ROLES, VOLATILITY, FRAGILITY, MARKUP, SHIPS, POOL, defaults, newCareer,
+           ask, bid, middle, eventFactor, buy, sell, accept, fly, wait, terminal, worth, goodsKg, contractKg, loadLimit, roomCrates,
+           legFuel, fuelPerKg, bestContracts, planTrade, autoRound, runAuto, rate, clock, record, sellHere, execPlan };
+})();
+
+/* =====================================================================
+   PAGE — thin shell over Sim.
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const eur = (n) => (n < 0 ? '−€' : '€') + Math.abs(Math.round(n)).toLocaleString('en-GB');
+let cfg = Sim.defaults();
+let game = null;
+
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.t));
+});
+
+function age(s, at) { const h = Math.floor((s.world - at) / 30); return h < 1 ? 'NOW' : h < 24 ? `${h} H AGO` : `${Math.floor(h / 24)} D AGO`; }
+
+function renderGame(s, el, opts = {}) {
+  if (!s) { el.innerHTML = '<p class="mute">Start a Career above.</p>'; return; }
+  const reveal = opts.reveal;
+  const here = s.place;
+  const minutes = s.real / 60;
+  const w = Sim.worth(s);
+  let h = `<div class="card"><div class="stat">
+    <div><span>Place</span><b>${here}</b></div>
+    <div><span>Balance</span><b>${eur(s.balance)}</b></div>
+    <div><span>Net worth (with Goods)</span><b>${eur(w)}</b></div>
+    <div><span>Real time</span><b>${Math.floor(minutes)} min ${Math.round(s.real % 60)} s</b></div>
+    <div><span>World clock</span><b>${Sim.clock(s.world)}</b></div>
+    <div><span>Earned per real minute</span><b class="${w - s.cfg.startBalance >= 0 ? 'pos' : 'neg'}">${minutes > 0.1 ? eur((w - s.cfg.startBalance) / minutes) : '—'}</b></div>
+  </div>
+  <p class="mute">${s.shipName} · Load ${(Sim.goodsKg(s) + Sim.contractKg(s)) / 1000} t of ${Sim.loadLimit(s) / 1000} t · room ${Sim.roomCrates(s)} Crates · ${s.cfg.limited ? 'limited stock' : 'unlimited stock'} ·
+  Contracts ${eur(s.ledger.contracts)} · sales ${eur(s.ledger.sales)} − purchases ${eur(s.ledger.purchases)} · fuel −${eur(s.ledger.fuel)}</p></div>`;
+
+  // Prices table
+  h += `<div class="card"><h3>Market prices per Crate (100 kg) <span class="mute" style="font-weight:normal">— ${here === 'STATION' || Sim.PADS.includes(here) ? here + ' live; elsewhere last seen' : ''}${reveal ? ' · true prices shown' : ''}</span></h3><table><tr><th>Commodity</th>`;
+  for (const p of Sim.PLACES) h += `<th>${p}${p === here ? ' (here)' : ''}<br><span class="mute">${p === here || reveal ? 'live' : 'seen ' + age(s, s.seen[p].at)}</span></th>`;
+  h += `<th>aboard</th><th></th></tr>`;
+  for (const c of Sim.COMMODITIES) {
+    h += `<tr><td>${c}<span class="tag">${Sim.VOLATILITY[c]}</span><span class="tag">${Sim.FRAGILITY[c]}</span></td>`;
+    for (const p of Sim.PLACES) {
+      const role = Sim.ROLES[c][p];
+      const live = p === here || reveal;
+      const a = live ? Sim.ask(s, p, c) : s.seen[p].ask[c], b = live ? Sim.bid(s, p, c) : s.seen[p].bid[c];
+      const ev = Sim.eventFactor(s, p, c);
+      const m = s.market[p][c];
+      h += `<td><span class="tag ${role}">${role === '-' ? '·' : role}</span> ${eur(a)} / ${eur(b)}${live && Math.abs(ev - 1) > 0.02 ? ` <b>×${ev.toFixed(1)}</b>` : ''}${live && Math.abs(m.sat) > 0.01 ? ` <span class="mute">sat ${(Math.exp(m.sat) * 100 - 100).toFixed(0)}%</span>` : ''}${s.cfg.limited && live ? `<br><span class="mute">stock ${Math.floor(m.stock)} · wants ${Math.floor(m.demand)}</span>` : ''}</td>`;
+    }
+    const n = s.goods[c] || 0;
+    h += `<td>${n || ''}</td><td>`;
+    if (opts.interactive && here !== 'FLYING') {
+      h += `<button class="b" data-buy="${c}" data-n="1">+1</button> <button class="b" data-buy="${c}" data-n="10">+10</button> <button class="b" data-buy="${c}" data-n="999">max</button> `;
+      h += `<button class="b" data-sell="${c}" data-n="1" ${n ? '' : 'disabled'}>−1</button> <button class="b" data-sell="${c}" data-n="999" ${n ? '' : 'disabled'}>all</button>`;
+    }
+    h += `</td></tr>`;
+  }
+  h += `</table><p class="mute">Each cell: what the Place asks / pays. P producer, C consumer, · neutral. A bold ×n is an active Market event. “sat” is how far your own trades have pushed the price.</p></div>`;
+
+  // Contracts + flight
+  h += `<div class="grid"><div class="card"><h3>Transport offers ${here === 'STATION' ? '' : '<span class="mute">(accepted only while Docked)</span>'}</h3><table><tr><th>#</th><th>to</th><th>pax</th><th>cargo</th><th>reward</th><th>€ per kg</th><th></th></tr>`;
+  for (const o of s.offers) {
+    const kg = o.cargo + o.pax * 80;
+    h += `<tr><td>${o.no}</td><td>${o.dest}</td><td>${o.pax || ''}</td><td>${o.cargo ? (o.cargo / 1000).toFixed(1) + ' t' : ''}</td><td>${eur(o.reward)}</td><td>${eur(o.reward / kg)}</td><td>${opts.interactive && here === 'STATION' ? `<button class="b" data-accept="${o.no}">accept</button>` : ''}</td></tr>`;
+  }
+  h += `</table>`;
+  if (s.contracts.length) h += `<p><b>Aboard:</b> ${s.contracts.map(o => `#${o.no} → ${o.dest} ${eur(o.reward)}`).join(', ')}</p>`;
+  h += `</div><div class="card"><h3>Fly</h3>`;
+  if (opts.interactive) {
+    const targets = here === 'STATION' ? Sim.PADS : ['STATION'];
+    for (const p of targets) {
+      const kg = Sim.goodsKg(s) + Sim.contractKg(s);
+      const fuel = Sim.legFuel(s, here, kg), cost = fuel * Sim.fuelPerKg(s, here);
+      const blocked = s.contracts.length && here === 'STATION' && s.contracts[0].dest !== p;
+      h += `<button class="b ${blocked ? '' : 'p'}" data-fly="${p}" ${blocked ? 'disabled' : ''}>Fly to ${p}</button> <span class="mute">fuel ${Math.round(fuel)} kg, ${eur(cost)} at ${here}'s price</span><br>`;
+    }
+    h += `<p style="margin-top:8px"><button class="b" data-wait="60">Wait 1 min (Docked/Landed)</button> <button class="b" data-auto="trade">Auto: one trade round</button> <button class="b" data-auto="both">Auto: one mixed round</button> <button class="b" data-auto="contracts">Auto: one Contract round</button></p>`;
+  }
+  h += `<h3>News</h3><div class="log">${s.news.map(n => `${age(s, n.at)}  ${n.text}${n.dir ? '\n      ' + n.dir : ''}`).join('\n') || '<span class="mute">none yet</span>'}</div></div></div>`;
+  h += `<div class="card"><h3>Log</h3><div class="log">${s.log.join('\n')}</div></div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { Sim.terminalOnce(s); Sim.buy(s, b.dataset.buy, +b.dataset.n); opts.rerender(); });
+  el.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { Sim.terminalOnce(s); Sim.sell(s, b.dataset.sell, +b.dataset.n); opts.rerender(); });
+  el.querySelectorAll('[data-accept]').forEach(b => b.onclick = () => { Sim.terminalOnce(s); Sim.accept(s, +b.dataset.accept); opts.rerender(); });
+  el.querySelectorAll('[data-fly]').forEach(b => b.onclick = () => { s._termPaid = false; Sim.fly(s, b.dataset.fly); opts.rerender(); });
+  el.querySelectorAll('[data-wait]').forEach(b => b.onclick = () => { Sim.wait(s, +b.dataset.wait); Sim.record(s, s.place); opts.rerender(); });
+  el.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { s._termPaid = false; if (s.place !== 'STATION') { Sim.sellHere(s, 'STATION'); Sim.execPlan(s, Sim.planTrade(s, 'STATION')); Sim.fly(s, 'STATION'); } else Sim.autoRound(s, b.dataset.auto); opts.rerender(); });
+}
+// The Terminal visit costs its seconds once per stop in manual play.
+Sim.terminalOnce = (s) => { if (!s._termPaid) { s._termPaid = true; Sim.terminal(s); } };
+
+function playRender() { renderGame(game, $('playView'), { interactive: true, reveal: $('revealSel').checked, rerender: playRender }); }
+$('newCareer').onclick = () => {
+  const seed = Math.floor(Math.random() * 1e9);
+  game = Sim.newCareer($('shipSel').value, { ...cfg, limited: $('limitedSel').checked }, seed);
+  $('seedInfo').textContent = 'seed ' + seed;
+  playRender();
+};
+$('revealSel').onchange = playRender;
+playRender();
+
+/* ---------------- Compare ---------------- */
+$('runCmp').onclick = () => {
+  $('cmpStatus').textContent = 'running…';
+  setTimeout(() => {
+    const hours = +$('cmpHours').value, seeds = +$('cmpSeeds').value, T = hours * 3600;
+    const variants = [false].concat($('cmpLimited').checked ? [true] : []);
+    let h = '';
+    for (const limited of variants) {
+      h += `<div class="card"><h3>${limited ? 'Limited stock' : 'Unlimited stock (agreed, provisional)'} · ${hours} h Careers × ${seeds} seeds · Load limit: ${cfg.loadLimit === 'landable' ? 'what the autopilot can land' : 'full-Tank cargo'}</h3>
+        <table><tr><th>Ship · strategy</th><th>€/min first 10 min</th><th>€/min first hour</th><th>€/min after hour 1</th><th>end worth</th><th>Contracts</th><th>trade margin</th><th>fuel</th><th>trade share of gross</th><th>flying</th><th>waiting</th></tr>`;
+      for (const ship of ['Sparrow', 'Mule', 'Halo']) for (const strat of ['contracts', 'trade', 'both']) {
+        const acc = { r10: 0, r60: 0, rLate: 0, worth: 0, c: 0, t: 0, f: 0, fly: 0, wait: 0, real: 0 };
+        for (let k = 0; k < seeds; k++) {
+          const s = Sim.runAuto(ship, { ...cfg, limited }, 1000 + k * 7919, strat, T);
+          acc.r10 += Sim.rate(s, 0, 600); acc.r60 += Sim.rate(s, 0, 3600); acc.rLate += hours > 1 ? Sim.rate(s, 3600, T) : NaN;
+          acc.worth += Sim.worth(s); acc.c += s.ledger.contracts; acc.t += s.ledger.sales - s.ledger.purchases; acc.f += s.ledger.fuel;
+          acc.fly += s.time.flying; acc.wait += s.time.waiting; acc.real += s.real;
+        }
+        for (const k in acc) acc[k] /= seeds;
+        const gross = acc.c + Math.max(0, acc.t);
+        h += `<tr><td>${ship} · ${strat === 'contracts' ? 'Contracts only' : strat === 'trade' ? 'trade only' : 'Contracts + Goods'}</td>
+          <td>${eur(acc.r10)}</td><td>${eur(acc.r60)}</td><td>${isNaN(acc.rLate) ? '—' : eur(acc.rLate)}</td><td>${eur(acc.worth)}</td>
+          <td>${eur(acc.c)}</td><td>${eur(acc.t)}</td><td>−${eur(acc.f)}</td><td>${gross ? Math.round(100 * Math.max(0, acc.t) / gross) : 0}%</td>
+          <td>${Math.round(100 * acc.fly / acc.real)}%</td><td>${Math.round(100 * acc.wait / acc.real)}%</td></tr>`;
+      }
+      h += `</table><p class="mute">€/min is the change in net worth (balance + Goods aboard at what this Place pays) per real minute. Trade margin is sales − purchases. Fuel is the money spent on fuel. Flying and waiting are shares of real time.</p></div>`;
+    }
+    $('cmpOut').innerHTML = h;
+    $('cmpStatus').textContent = 'done';
+  }, 20);
+};
+
+/* ---------------- Knobs ---------------- */
+const KNOBS = [
+  ['Contracts', [['contractRewardMul', 'Contract reward ×', 0.05], ['offerIntervalMul', 'Offer interval × (higher = fewer offers)', 0.1], ['maxOffers', 'Most offers listed', 1], ['passengerReward', '€ per passenger', 500], ['cargoRewardPerTonne', '€ per tonne of Cargo', 100]]],
+  ['Market', [['spread', 'Spread (0.10 = 10%)', 0.01], ['satPerCrate', 'Saturation per Crate', 0.001], ['satHalfLife', 'Saturation half-life (s)', 30], ['roleFactor.P', 'Producer factor', 0.05], ['roleFactor.C', 'Consumer factor', 0.05],
+    ['base.FOOD', 'Base Food', 50], ['base.WATER', 'Base Water', 50], ['base.ORE', 'Base Ore', 50], ['base.ALLOYS', 'Base Alloys', 50], ['base.ELECTRONICS', 'Base Electronics', 100], ['base.MEDICINE', 'Base Medicine', 100]]],
+  ['Limited stock & play', [['stock.P', 'Producer stock (Crates)', 10], ['stock.-', 'Neutral stock', 5], ['stock.C', 'Consumer stock', 5], ['demand.C', 'Consumer wants (Crates)', 10], ['demand.-', 'Neutral wants', 5], ['demand.P', 'Producer wants', 5],
+    ['refillPerMin', 'Refill share per real min', 0.01], ['startBalance', 'Start balance', 1000], ['terminalSeconds', 'Terminal seconds per stop', 1], ['fuelPriceCents', 'Fuel cents per litre', 5], ['events', 'Market events on (1/0)', 1], ['loadLimit', 'Load limit: landable / full', 0]]],
+];
+const getK = (o, path) => path.split('.').reduce((a, k) => a[k], o);
+const setK = (o, path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+function renderKnobs() {
+  $('knobs').innerHTML = KNOBS.map(([title, ks]) => `<div class="card"><h3>${title}</h3>${ks.map(([k, label, step]) => {
+    const v = getK(cfg, k);
+    if (k === 'loadLimit') return `<label class="k">${label}<select data-k="${k}"><option value="landable" ${v === 'landable' ? 'selected' : ''}>landable</option><option value="full" ${v === 'full' ? 'selected' : ''}>full-Tank cargo</option></select></label>`;
+    if (k === 'events') return `<label class="k">Market events<input type="checkbox" data-k="${k}" ${v ? 'checked' : ''}></label>`;
+    return `<label class="k">${label}<input type="number" step="${step}" data-k="${k}" value="${v}"></label>`;
+  }).join('')}</div>`).join('');
+  $('knobs').querySelectorAll('[data-k]').forEach(i => i.onchange = () => {
+    setK(cfg, i.dataset.k, i.type === 'checkbox' ? i.checked : i.tagName === 'SELECT' ? i.value : +i.value);
+  });
+}
+renderKnobs();
+$('resetKnobs').onclick = () => { cfg = Sim.defaults(); renderKnobs(); };
+
+/* ---------------- Walkthroughs ---------------- */
+const WALKS = [
+  { name: 'First trade with €20 000', ship: 'Sparrow', seed: 42,
+    desc: 'A new Career in the Sparrow. €20 000 buys only a few Crates of Precious goods, so the first runs are Bulk and Staple. Watch the balance and the earned-per-minute figure after a Contract round, then after a trade round, and compare.',
+    steps: [
+      ['Take the best Contract round (station → pad → station)', s => Sim.autoRound(s, 'contracts')],
+      ['Take another Contract round', s => Sim.autoRound(s, 'contracts')],
+      ['Now a trade-only round: Alloys out, what pays back', s => Sim.autoRound(s, 'trade')],
+      ['Another trade round', s => Sim.autoRound(s, 'trade')],
+      ['A mixed round: Contracts with Goods in the spare room', s => Sim.autoRound(s, 'both')],
+      ['Ten more mixed rounds', s => { for (let i = 0; i < 10; i++) Sim.autoRound(s, 'both'); }],
+    ] },
+  { name: 'Farming one route: saturation', ship: 'Halo', seed: 7, noEvents: true, setup: s => { s.balance = 400000; },
+    desc: 'A rich Halo (€400 000) flies Electronics from Metropolis to the station and Alloys back, again and again, without waiting. Watch “sat” on the Metropolis Electronics and station Alloys prices climb and the margin per Crate shrink, then recover while you wait. At 0.4% per Crate, compounding, 300 Crates in five minutes push a price up about 3.3×: by the third loop the route loses money.',
+    steps: [
+      ['Buy a full hold of Alloys at the station', s => { Sim.terminal(s); Sim.buy(s, 'ALLOYS', 999); }],
+      ['Fly to Metropolis, sell Alloys, buy Electronics to fill', s => { Sim.fly(s, 'METROPOLIS'); Sim.terminal(s); Sim.sell(s, 'ALLOYS', 999); Sim.buy(s, 'ELECTRONICS', 999); }],
+      ['Fly to the station and sell the Electronics', s => { Sim.fly(s, 'STATION'); Sim.terminal(s); Sim.sell(s, 'ELECTRONICS', 999); }],
+      ['Repeat the loop 3 times straight', s => { for (let i = 0; i < 3; i++) { Sim.buy(s, 'ALLOYS', 999); Sim.fly(s, 'METROPOLIS'); Sim.sell(s, 'ALLOYS', 999); Sim.buy(s, 'ELECTRONICS', 999); Sim.fly(s, 'STATION'); Sim.sell(s, 'ELECTRONICS', 999); } }],
+      ['Wait 6 real minutes (one saturation half-life)', s => Sim.wait(s, 360)],
+    ] },
+  { name: 'Riding a Market event', ship: 'Mule', seed: 3, setup: s => { s.balance = 150000; },
+    desc: 'Rush the event timer: Fever at the Mine pushes Medicine ×4 there. The Valley produces Medicine. A trader reading the News carries Medicine Valley → station → Mine through the hub.',
+    steps: [
+      ['Fire FEVER AT THE MINE now (Tester: NEXT MARKET EVENT)', s => { Sim.__fire(s, 'FEVER'); }],
+      ['Wait 2 min for the rise', s => Sim.wait(s, 120)],
+      ['Fly to the Valley and buy Medicine', s => { Sim.fly(s, 'VALLEY'); Sim.terminal(s); Sim.buy(s, 'MEDICINE', 999); }],
+      ['Fly back to the station (keep the Medicine aboard)', s => Sim.fly(s, 'STATION')],
+      ['Fly on to the Mine and sell all Medicine', s => { Sim.fly(s, 'MINE'); Sim.terminal(s); Sim.sell(s, 'MEDICINE', 999); }],
+    ] },
+  { name: 'Limited stock empties a Producer', ship: 'Mule', seed: 11, limited: true, noEvents: true, setup: s => { s.balance = 300000; },
+    desc: 'The limited-stock variant: Metropolis holds 150 Crates of Electronics and the station wants 150. Two full Mule loads empty the shelf, the next trip finds little, and it refills 10% of the cap per real minute. Compare with the saturation walkthrough: here the wall is hard, there it is soft.',
+    steps: [
+      ['Fly empty to Metropolis, buy all the Electronics you can', s => { Sim.fly(s, 'METROPOLIS'); Sim.terminal(s); Sim.buy(s, 'ELECTRONICS', 999); }],
+      ['Fly to the station and sell', s => { Sim.fly(s, 'STATION'); Sim.terminal(s); Sim.sell(s, 'ELECTRONICS', 999); }],
+      ['Go straight back to Metropolis and buy again', s => { Sim.fly(s, 'METROPOLIS'); Sim.terminal(s); Sim.buy(s, 'ELECTRONICS', 999); }],
+      ['Fly to the station, sell, and go back once more', s => { Sim.fly(s, 'STATION'); Sim.sell(s, 'ELECTRONICS', 999); Sim.fly(s, 'METROPOLIS'); Sim.terminal(s); Sim.buy(s, 'ELECTRONICS', 999); }],
+    ] },
+];
+Sim.__fire = (s, id) => {
+  // Prototype-only: start an event now, as the Tester's NEXT MARKET EVENT would.
+  const entry = Sim.POOL.find(e => e.id === id);
+  s.nextEventAt = s.world; // let the draw happen; then force the chosen one
+  const saved = Sim.POOL.map(e => e.weight);
+  Sim.POOL.forEach(e => e.weight = e.id === id ? 1 : 0);
+  Sim.wait(s, 1);
+  Sim.POOL.forEach((e, i) => e.weight = saved[i]);
+};
+let walk = null;
+function renderWalkTabs() {
+  $('walkTabs').innerHTML = WALKS.map((w, i) => `<button data-w="${i}">${w.name}</button>`).join('');
+  $('walkTabs').querySelectorAll('button').forEach(b => b.onclick = () => startWalk(+b.dataset.w));
+}
+function startWalk(i) {
+  const w = WALKS[i];
+  $('walkTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.w === i));
+  const s = Sim.newCareer(w.ship, { ...cfg, limited: !!w.limited, events: w.noEvents ? false : w.name.startsWith('Riding') ? true : cfg.events }, w.seed);
+  if (w.setup) w.setup(s);
+  walk = { w, s, step: 0 };
+  renderWalk();
+}
+function renderWalk() {
+  const { w, s, step } = walk;
+  $('walkDesc').innerHTML = `<h3>${w.name}</h3><p>${w.desc}</p><p class="mute">${w.ship}${w.limited ? ', limited stock' : ''}${w.noEvents ? ', Market events off' : ''}, seed ${w.seed}. Starting the tab resets it.</p>`;
+  $('walkSteps').innerHTML = w.steps.map(([label], k) => `<button class="b ${k < step ? 'done' : k === step ? 'next' : ''}" data-s="${k}" ${k === step ? '' : 'disabled'}>${k + 1}. ${label}</button>`).join('');
+  $('walkSteps').querySelectorAll('button').forEach(b => b.onclick = () => { w.steps[walk.step][1](s); walk.step++; renderWalk(); });
+  renderGame(s, $('walkView'), { interactive: false, reveal: true, rerender: renderWalk });
+}
+renderWalkTabs(); startWalk(0);
+
+/* ---------------- How ---------------- */
+$('howText').innerHTML = `
+<h3>Prices (#151, #153)</h3>
+<p>Middle price = base × role (Producer ×0.7, neutral ×1.0, Consumer ×1.3) × wander × saturation × event factor, clamped to 0.3×–5× base. A Place asks middle × 1.05 and pays middle × 0.95. Wander is a mean-reverting step every 30 world seconds within ±5/12/25% by Volatility. Each Crate bought raises that Place's price 0.4%, each sold lowers it 0.4%, fading with a 6-minute half-life. Events rise over 2 min, hold 6–10, fade over 8; the first comes 3–5 min in, the next 6–12 min after one ends; Rumours chain to their follow-ups by chance.</p>
+<h3>Flights (#92) and fuel (today)</h3>
+<p>Each leg's time and fuel are the #92 autopilot means plus a slope per tonne of Load. Fuel for a leg is bought before it, at the departure Place: €0.60/l at the station × the ship's fuel factor (Sparrow 1.0, Mule 0.6, Halo 1.3) × the Place markup (Valley 1.5, Mine 2.0, Metropolis 1.75). Refuelling takes 2 s + 12 s per full Tank, overlapping Contract loading or unloading. Each stop at a Terminal costs ${cfg.terminalSeconds} real seconds; the Office pauses world time (prices, events, saturation) but not the offer pool. Handling Goods takes 1 s per tonne.</p>
+<h3>Contracts (today)</h3>
+<p>The real pool: 5 at start, at most 7, one more every 30–90 s, each listed 180–600 s; reward = (€15 000 per passenger + €6 000 per tonne) × √(120 / deadline) × luck 0.7–1.3 × location (Valley 1.0, Mine 1.6, Metropolis 1.35). The auto-pilot takes the best-paying set sharing one destination that fits, as #92 did, and is never late.</p>
+<h3>The auto-pilot trader</h3>
+<p>At each stop it sells Goods unless last-seen prices elsewhere pay ≥ 15% more, then buys Crate by Crate whatever has the largest expected margin at the next stop (last-seen price there, lowered by its own selling saturation, minus the extra fuel a Crate costs), keeping €6 000 for fuel. At the station it picks the pad (and, mixed, the Contracts) that score best. It never holds Goods for a two-hop run on purpose; a player reading the News does better.</p>
+<h3>Limited stock (variant)</h3>
+<p>Each Place holds a stock of each Commodity (Producer 150 Crates, neutral 40, Consumer 10) and wants a number of Crates (Consumer 150, neutral 40, Producer 10). Buying empties stock, selling uses up demand, both refill at 10% of their cap per real minute. Saturation still applies.</p>`;
+</script>
+</body>
+</html>
