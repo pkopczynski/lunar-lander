@@ -9,7 +9,9 @@ extends RefCounted
 # one-tier upgrade is a one-tier line), the Ship types it fits (`fits_type()`), its base price (`price(type)`
 # is that × the Ship type's upgrade multiplier, the step up from the tier below), its dry-mass change
 # as a share of the Ship type's dry mass (`dry_mass_change(type)`), what it does to the ship's numbers
-# (`tank_factor`, `burn_factor`, `thrust_factor`, each 1 when it leaves that alone) or its colour
+# (`tank_factor`, `burn_factor`, `thrust_factor`, each 1 when it leaves that alone), a flight-aid jet's
+# thrust and burn as shares of the main engine's (`jet_thrust_share`, `jet_burn_share`, 0 for none; the
+# Lander fires the jet) or its colour
 # (`paint`, a paint's), the effect and CONTROL lines the UPGRADES screen shows, the upgrades it
 # REPLACES (by name: removed, for their removal refund, when it's fitted) and an optional UNLOCKS
 # feature. The rules for fitting, wearing and removing them are `OwnedShip`'s; this table only describes them.
@@ -43,6 +45,11 @@ var dry_mass_share := 0.0
 var tank_factor := 1.0
 var burn_factor := 1.0
 var thrust_factor := 1.0
+# A flight-aid jet's thrust and burn as shares of the main engine's; 0 for an upgrade without one.
+# Its burn share is well above its thrust share, so a push from a jet always costs more fuel than the
+# same push from the main engine, even braking at the main engine's highest burn.
+var jet_thrust_share := 0.0
+var jet_burn_share := 0.0
 # A paint's colour; transparent for any other upgrade.
 var paint := Color(0, 0, 0, 0)
 # The effect line and the CONTROL line ("" for none) on the UPGRADES screen.
@@ -55,6 +62,8 @@ var unlocks := ""
 
 static var LANDING_PARACHUTE := made("LANDING PARACHUTE", Category.FLIGHT_AIDS, 60000, 0.03,
 	"SLOWS THE FALL IN AIR TO ABOUT 70 PX/S")
+static var SIDE_THRUSTERS := made_jet("SIDE THRUSTERS", 75000, "SIDEWAYS", 0.1, 0.3)
+static var REVERSE_THRUST := made_jet("REVERSE THRUST", 60000, "REVERSE", 0.2, 0.5)
 static var STRONGER_ENGINE := made("STRONGER ENGINE", Category.FLIGHT_AIDS, 100000, 0.04, "THRUST ×1.25   BURN ×1.25")
 static var LARGER_TANK := made("LARGER TANK", Category.CAPACITY, 50000, 0.03, "TANK ×1.5")
 static var FUEL_EFFICIENT_ENGINE := made("FUEL-EFFICIENT ENGINE", Category.CAPACITY, 75000, 0.02, "BURN ×0.8")
@@ -64,6 +73,8 @@ static var ALL: Array[Upgrade] = table()
 
 static func table() -> Array[Upgrade]:
 	LANDING_PARACHUTE.control = "SPACE OPENS, AGAIN CUTS AWAY"
+	SIDE_THRUSTERS.control = "A PUSHES RIGHT, D LEFT"
+	REVERSE_THRUST.control = "DOWN"
 	STRONGER_ENGINE.thrust_factor = 1.25
 	STRONGER_ENGINE.burn_factor = 1.25
 	LARGER_TANK.tank_factor = 1.5
@@ -72,7 +83,8 @@ static func table() -> Array[Upgrade]:
 	MODERN_FUEL_SYSTEM.burn_factor = 0.6
 	MODERN_FUEL_SYSTEM.sub_heading = "FUEL SYSTEM"
 	MODERN_FUEL_SYSTEM.replaces = [FUEL_EFFICIENT_ENGINE.name]
-	var all: Array[Upgrade] = [STRONGER_ENGINE, LANDING_PARACHUTE, LARGER_TANK, FUEL_EFFICIENT_ENGINE, MODERN_FUEL_SYSTEM]
+	var all: Array[Upgrade] = [STRONGER_ENGINE, LANDING_PARACHUTE, SIDE_THRUSTERS, REVERSE_THRUST,
+		LARGER_TANK, FUEL_EFFICIENT_ENGINE, MODERN_FUEL_SYSTEM]
 	# Each paint replaces every other paint.
 	for paint_name: String in PAINTS:
 		var paint := made(paint_name, Category.PAINT, PAINT_PRICE, 0.0, "PAINTS THE HULL " + paint_name.trim_suffix(" PAINT"))
@@ -93,6 +105,17 @@ static func made(upgrade_name: String, upgrade_category: Category, price_for_spa
 	upgrade.base_price = price_for_sparrow
 	upgrade.dry_mass_share = mass_share
 	upgrade.effect = effect_text
+	return upgrade
+
+
+# A flight-aid jet: 3% of the dry mass, pushing at `thrust_share` of the main engine and burning at
+# `burn_share` of it.
+static func made_jet(upgrade_name: String, price_for_sparrow: int, thrust_name: String, thrust_share: float,
+		burn_share: float) -> Upgrade:
+	var upgrade := made(upgrade_name, Category.FLIGHT_AIDS, price_for_sparrow, 0.03,
+		"%s THRUST ×%s   BURN ×%s" % [thrust_name, thrust_share, burn_share])
+	upgrade.jet_thrust_share = thrust_share
+	upgrade.jet_burn_share = burn_share
 	return upgrade
 
 

@@ -24,7 +24,10 @@ extends CharacterBody2D
 # own body, the `Parachute` node (`parachute.gd`), stepped every Flying frame; it hangs the ship from
 # `anchor_point()` and pulls it through `apply_impulse_at()`, and while it's out the controls turn the
 # ship by torque, as on the ground. Opening, tearing or not, emits `parachute_used` and the Hangar
-# uses the ship's pack; the Lander only reads `parachute_ready()`.
+# uses the ship's pack; the Lander only reads `parachute_ready()`. With SIDE THRUSTERS fitted, A and D
+# push the ship across its own hull (`side_jet()`), and with REVERSE THRUST DOWN pushes it out of its nose
+# (`reverse_jet()`), each at a share of the main thrust and burn, on the main engine's rules (`engines_can_fire()`;
+# they lift a Docked or Landed ship off too), each with its own flame shaped from the hull (`shape_jet_flames()`).
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
 # `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
@@ -165,6 +168,12 @@ const PARACHUTE_MAX_OPEN_SPEED := 300.0
 const PARACHUTE_MIN_AIR := 0.5
 const PARACHUTE_TURN := 0.3
 
+# The SIDE THRUSTERS' and REVERSE THRUST's flames, in px: a side jet's and the nose jet's length, and
+# either's half-width at the hull. Their thrust and burn are each upgrade's `Upgrade.jet_thrust_share` and `jet_burn_share`.
+const SIDE_JET_FLAME_LENGTH := 10.0
+const NOSE_JET_FLAME_LENGTH := 12.0
+const JET_FLAME_HALF_WIDTH := 3.5
+
 const SOFT_WALL_WIDTH := 150.0
 const SOFT_WALL_DAMPING := 8.0
 const SOFT_WALL_PUSH := 300.0
@@ -275,6 +284,9 @@ var hard_landing_loss := 0.0
 
 @onready var body: Polygon2D = $Body
 @onready var flame: Polygon2D = $Flame
+@onready var left_jet_flame: Polygon2D = $LeftJetFlame
+@onready var right_jet_flame: Polygon2D = $RightJetFlame
+@onready var nose_jet_flame: Polygon2D = $NoseJetFlame
 @onready var hull: CollisionPolygon2D = $CollisionPolygon2D
 @onready var camera: FollowCamera = $Camera
 @onready var parachute: Parachute = $"../Parachute"
@@ -308,12 +320,39 @@ func fly(owned: OwnedShip) -> void:
 	hull.polygon = ship.ship_type.hull
 	flame.polygon = ship.ship_type.flame
 	weigh_hull()
+	shape_jet_flames()
 	repaint()
 
 
 # The hull in the ship's paint (or bare). The Hangar calls it when it fits paint to the ship in service.
 func repaint() -> void:
 	body.color = ship.hull_color()
+
+
+# The flight-aid jets' flames, from the hull's outline: a side jet's at its widest point level with the
+# centre of mass, pointing out; the nose jet's at its top, pointing up.
+func shape_jet_flames() -> void:
+	var bounds := Rect2(hull.polygon[0], Vector2.ZERO)
+	for point in hull.polygon:
+		bounds = bounds.expand(point)
+	var y := centre_of_mass.y
+	var left := bounds.position.x
+	var right := bounds.end.x
+	var top := bounds.position.y
+	left_jet_flame.polygon = PackedVector2Array([Vector2(left, y - JET_FLAME_HALF_WIDTH),
+		Vector2(left, y + JET_FLAME_HALF_WIDTH), Vector2(left - SIDE_JET_FLAME_LENGTH, y)])
+	right_jet_flame.polygon = PackedVector2Array([Vector2(right, y - JET_FLAME_HALF_WIDTH),
+		Vector2(right, y + JET_FLAME_HALF_WIDTH), Vector2(right + SIDE_JET_FLAME_LENGTH, y)])
+	nose_jet_flame.polygon = PackedVector2Array([Vector2(-JET_FLAME_HALF_WIDTH, top),
+		Vector2(JET_FLAME_HALF_WIDTH, top), Vector2(0.0, top - NOSE_JET_FLAME_LENGTH)])
+
+
+# Shows the main engine's flame and the jets' that fire this frame; all out for false, 0.0, false.
+func show_flames(main: bool, side: float, reversing: bool) -> void:
+	flame.visible = main
+	left_jet_flame.visible = side > 0.0
+	right_jet_flame.visible = side < 0.0
+	nose_jet_flame.visible = reversing
 
 
 # The hull's centre of mass and moment of inertia per unit mass, as a plate of even density.
@@ -397,10 +436,10 @@ func enter(new_state: State) -> void:
 		State.DOCKED:
 			show_state("Docked!", LANDED_COLOR)
 		State.CRASHED:
-			flame.visible = false
+			show_flames(false, 0.0, false)
 			show_state(CRASHED_TEXT, CRASHED_COLOR)
 		State.STRANDED:
-			flame.visible = false
+			show_flames(false, 0.0, false)
 			show_state(STRANDED_TEXT, STRANDED_COLOR)
 
 
@@ -431,14 +470,18 @@ func ground_top() -> float:
 
 
 func _physics_process(delta: float) -> void:
-	var thrusting := Input.is_action_pressed("ui_up") and fuel > 0.0 and disturb_left <= 0.0 \
-		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
+	var thrusting := Input.is_action_pressed("ui_up") and engines_can_fire()
+	# Decided with the main engine, before this frame's disturbance step can end the disturbance.
+	var side := side_jet()
+	var reversing := reverse_jet()
 	if held or state == State.CRASHED or state == State.STRANDED:
-		flame.visible = false
+		show_flames(false, 0.0, false)
 		return
-	flame.visible = thrusting
+	show_flames(thrusting, side, reversing)
+	# A ship firing any engine isn't at rest, doesn't dock, and lifts off the pad or out of the dock.
+	var firing := thrusting or side != 0.0 or reversing
 	if state != State.FLYING:
-		if not thrusting:
+		if not firing:
 			rest(delta)
 			return
 		lift_off()
@@ -451,11 +494,15 @@ func _physics_process(delta: float) -> void:
 	var mass_factor := total_mass() / REFERENCE_MASS
 	velocity.y += GRAVITY * (1.0 + GRAVITY_MASS_SCALE * (mass_factor - 1.0)) * gravity_share() * delta
 
+	var burn_factor := (dry_mass + fuel + LOAD_BURN_SHARE * load_mass) / REFERENCE_MASS
 	if thrusting:
 		var thrust_dir := Vector2.UP.rotated(rotation)
-		var burn_factor := (dry_mass + fuel + LOAD_BURN_SHARE * load_mass) / REFERENCE_MASS
 		fuel = maxf(fuel - ship.burn_rate() * burn_factor * burn_multiplier(thrust_dir) * delta, 0.0)
 		velocity += thrust_dir * ship.thrust() / mass_factor * delta
+	if side != 0.0:
+		fire_jet(Vector2.RIGHT.rotated(rotation) * side, Upgrade.SIDE_THRUSTERS, mass_factor, burn_factor, delta)
+	if reversing:
+		fire_jet(Vector2.DOWN.rotated(rotation), Upgrade.REVERSE_THRUST, mass_factor, burn_factor, delta)
 	parachute.step(delta)
 	since_liftoff += delta
 
@@ -466,12 +513,12 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.limit_length(move_toward(velocity.length(), STEER_SPEED, STEER_BRAKING * delta))
 	push_off_soft_walls(delta)
 
-	if not move(thrusting, delta):
+	if not move(firing, delta):
 		return
 
 	keep_inside_world()
 	cross_border()
-	try_docking(thrusting)
+	try_docking(firing)
 
 
 # SPACE: cuts the parachute away, or opens a packed one (using the pack) while Flying: its Deployment
@@ -489,6 +536,32 @@ func use_parachute() -> void:
 		parachute.deploy()
 	else:
 		parachute.release(Parachute.Remnant.SHREDS)
+
+
+# The SIDE THRUSTERS' push this frame: 1 rightward (A, the left jet), -1 leftward (D, the right jet),
+# 0 for none. On the main engine's rules (engines_can_fire()).
+func side_jet() -> float:
+	if not ship.has_fitted(Upgrade.SIDE_THRUSTERS) or not engines_can_fire():
+		return 0.0
+	return Input.get_axis("side_thrust_right", "side_thrust_left")
+
+
+# Whether REVERSE THRUST fires this frame (DOWN), on the main engine's rules as side_jet().
+func reverse_jet() -> bool:
+	return ship.has_fitted(Upgrade.REVERSE_THRUST) and engines_can_fire() and Input.is_action_pressed("reverse_thrust")
+
+
+# Whether the main engine and the flight-aid jets may fire: with fuel, outside the Border disturbance,
+# and not lifting off while loading, pumping fuel or blocked from lift-off.
+func engines_can_fire() -> bool:
+	return fuel > 0.0 and disturb_left <= 0.0 \
+		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
+
+
+# Pushes the ship along `direction` with a flight-aid jet, at its shares of the main thrust and burn.
+func fire_jet(direction: Vector2, jet: Upgrade, mass_factor: float, burn_factor: float, delta: float) -> void:
+	fuel = maxf(fuel - jet.jet_burn_share * ship.burn_rate() * burn_factor * delta, 0.0)
+	velocity += direction * jet.jet_thrust_share * ship.thrust() / mass_factor * delta
 
 
 # Where the parachute's line is tied to the hull, in world coordinates.
