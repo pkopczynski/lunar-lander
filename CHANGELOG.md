@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/pkopczynski/lunar-lander/compare/v0.17.0...v0.17.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* side thrusters and reverse thrust no longer knock a landed ship out of Landed on the pad, and pay the lift-off fuel extra like the main engine ([#179](https://github.com/pkopczynski/lunar-lander/issues/179)) ([6a68dd7](https://github.com/pkopczynski/lunar-lander/commit/6a68dd74c3f17a2f5ee3ea41f3c677e220e0e65a))
+
 ## [0.17.0](https://github.com/pkopczynski/lunar-lander/compare/v0.16.0...v0.17.0) (2026-12-10)
 
 
