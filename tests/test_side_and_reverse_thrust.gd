@@ -224,3 +224,24 @@ func test_a_jet_doesnt_lift_off_while_fuel_is_pumped() -> void:
 	await seconds(0.5)
 	release(&"side_thrust_left")
 	check(lander().state == Lander.State.DOCKED, "the ship stays Docked while pumping, state %s" % lander().state)
+
+
+func test_on_the_pad_only_the_main_engine_lifts_off() -> void:
+	await choose_ship()
+	var ship := hangar().in_service
+	hangar().fit(ship, Upgrade.SIDE_THRUSTERS)
+	hangar().fit(ship, Upgrade.REVERSE_THRUST)
+	lander().reset_to_pad()
+	await frames(1)
+	await press(&"ui_accept")
+	check(lander().state == Lander.State.LANDED, "the ship is Landed, state %s" % lander().state)
+	var fuel_before := lander().fuel
+	for action: StringName in [&"reverse_thrust", &"side_thrust_left", &"side_thrust_right"]:
+		hold(action)
+		await seconds(0.5)
+		release(action)
+		await frames(1)
+		check(lander().state == Lander.State.LANDED and message() == "Landed!",
+			"%s leaves it Landed, state %s, message %s" % [action, lander().state, message()])
+	check(lander().fuel == fuel_before, "and burns nothing, %s kg burned" % (fuel_before - lander().fuel))
+	check(office().popup != Office.PopupKind.ENTER_WORKSHOP, "nor asks to enter the Workshop again")

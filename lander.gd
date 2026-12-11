@@ -27,7 +27,7 @@ extends CharacterBody2D
 # uses the ship's pack; the Lander only reads `parachute_ready()`. With SIDE THRUSTERS fitted, A and D
 # push the ship across its own hull (`side_jet()`), and with REVERSE THRUST DOWN pushes it out of its nose
 # (`reverse_jet()`), each at a share of the main thrust and burn, on the main engine's rules (`engines_can_fire()`;
-# they lift a Docked or Landed ship off too), each with its own flame shaped from the hull (`shape_jet_flames()`).
+# they lift a Docked ship off too, never a Landed one: `jets_can_fire()`), each with its own flame shaped from the hull (`shape_jet_flames()`).
 # Attached to `Lander`. It flies the ship in service, an `OwnedShip` handed over by the Hangar's
 # `fly(ship)` (hull, collision shape and flame from its Ship type, the hull's colour from its paint; `repaint()` again after the Hangar fits paint), and reads only that ship's
 # effective numbers, never its Ship type's. Its fuel is the ship's fuel in tank: the Lander burns
@@ -478,7 +478,7 @@ func _physics_process(delta: float) -> void:
 		show_flames(false, 0.0, false)
 		return
 	show_flames(thrusting, side, reversing)
-	# A ship firing any engine isn't at rest, doesn't dock, and lifts off the pad or out of the dock.
+	# A ship firing any engine isn't at rest, doesn't dock, and lifts off (jets only out of the dock).
 	var firing := thrusting or side != 0.0 or reversing
 	if state != State.FLYING:
 		if not firing:
@@ -539,16 +539,16 @@ func use_parachute() -> void:
 
 
 # The SIDE THRUSTERS' push this frame: 1 rightward (A, the left jet), -1 leftward (D, the right jet),
-# 0 for none. On the main engine's rules (engines_can_fire()).
+# 0 for none. On the main engine's rules, but never on the pad (jets_can_fire()).
 func side_jet() -> float:
-	if not ship.has_fitted(Upgrade.SIDE_THRUSTERS) or not engines_can_fire():
+	if not ship.has_fitted(Upgrade.SIDE_THRUSTERS) or not jets_can_fire():
 		return 0.0
 	return Input.get_axis("side_thrust_right", "side_thrust_left")
 
 
 # Whether REVERSE THRUST fires this frame (DOWN), on the main engine's rules as side_jet().
 func reverse_jet() -> bool:
-	return ship.has_fitted(Upgrade.REVERSE_THRUST) and engines_can_fire() and Input.is_action_pressed("reverse_thrust")
+	return ship.has_fitted(Upgrade.REVERSE_THRUST) and jets_can_fire() and Input.is_action_pressed("reverse_thrust")
 
 
 # Whether the main engine and the flight-aid jets may fire: with fuel, outside the Border disturbance,
@@ -558,9 +558,16 @@ func engines_can_fire() -> bool:
 		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
 
 
-# Pushes the ship along `direction` with a flight-aid jet, at its shares of the main thrust and burn.
+# The flight-aid jets fire on the main engine's rules, but never lift a Landed ship off: their push
+# would only shove it along or into the pad, and settling back would land it again.
+func jets_can_fire() -> bool:
+	return state != State.LANDED and engines_can_fire()
+
+
+# Pushes the ship along `direction` with a flight-aid jet, at its shares of the main thrust and burn,
+# paying the lift-off extra as the main engine does (not its braking extra).
 func fire_jet(direction: Vector2, jet: Upgrade, mass_factor: float, burn_factor: float, delta: float) -> void:
-	fuel = maxf(fuel - jet.jet_burn_share * ship.burn_rate() * burn_factor * delta, 0.0)
+	fuel = maxf(fuel - jet.jet_burn_share * ship.burn_rate() * burn_factor * lift_off_burn() * delta, 0.0)
 	velocity += direction * jet.jet_thrust_share * ship.thrust() / mass_factor * delta
 
 
@@ -591,10 +598,13 @@ func gravity_share() -> float:
 	return smoothstep(World.BORDER_Y, World.BORDER_Y + BORDER_BAND, position.y)
 
 
+# The extra burn for the first moments after lifting off the pad: LIFTOFF_BURN_MULTIPLIER, else 1.
+func lift_off_burn() -> float:
+	return LIFTOFF_BURN_MULTIPLIER if since_liftoff < LIFTOFF_BURN_TIME else 1.0
+
+
 func burn_multiplier(thrust_dir: Vector2) -> float:
-	var multiplier := 1.0
-	if since_liftoff < LIFTOFF_BURN_TIME:
-		multiplier *= LIFTOFF_BURN_MULTIPLIER
+	var multiplier := lift_off_burn()
 	var opposing := maxf(0.0, -thrust_dir.dot(velocity.normalized()))
 	var speed_share := clampf(velocity.length() / BRAKING_FULL_SPEED, 0.0, 1.0)
 	return multiplier * (1.0 + BRAKING_BURN_FACTOR * opposing * speed_share)
@@ -674,10 +684,10 @@ func disturb(delta: float) -> void:
 	disturb_offset = offset
 
 
-func try_docking(thrusting: bool) -> void:
+func try_docking(firing: bool) -> void:
 	if not is_inside_spot():
 		can_dock = true
-	elif can_dock and not thrusting and velocity.length() <= MAX_DOCKING_SPEED:
+	elif can_dock and not firing and velocity.length() <= MAX_DOCKING_SPEED:
 		dock()
 
 
@@ -751,7 +761,7 @@ func turn(delta: float) -> void:
 # pad's rules (no bounce, Landed once settled) hold while the ship is tilted inside the landing
 # bands. Tipping past them, it's touching the ground like anywhere else: its hull hitting the pad
 # is a hit. Returns whether it's still Flying.
-func move(thrusting: bool, delta: float) -> bool:
+func move(firing: bool, delta: float) -> bool:
 	var contacts := find_contacts()
 	var came_onto_pad := not over_pad
 	touching = not contacts.is_empty()
@@ -782,7 +792,7 @@ func move(thrusting: bool, delta: float) -> bool:
 		move_and_collide(collision.get_remainder().slide(collision.get_normal()))
 	if not touching:
 		return true
-	return rest_on_ground(on_pad, thrusting, delta)
+	return rest_on_ground(on_pad, firing, delta)
 
 
 # A point where the hull touches a solid: its surface normal there, and the impulses (per unit
@@ -922,11 +932,11 @@ func push_off(contacts: Array[Contact], centre: Vector2, on_pad: bool) -> void:
 			contact.friction = total
 
 
-# Touching the ground: at rest (not thrusting, slower than REST_SPEED and REST_SPIN), tipped over
+# Touching the ground: at rest (firing no engine, slower than REST_SPEED and REST_SPIN), tipped over
 # crashes after TIPPED_TIME; under the pad's rules it lands after SETTLE_TIME (a Hard landing
 # keeps its loss); otherwise an empty tank is Stranded. Returns whether it's still Flying.
-func rest_on_ground(on_pad: bool, thrusting: bool, delta: float) -> bool:
-	if thrusting or velocity.length() >= REST_SPEED or absf(spin) >= REST_SPIN:
+func rest_on_ground(on_pad: bool, firing: bool, delta: float) -> bool:
+	if firing or velocity.length() >= REST_SPEED or absf(spin) >= REST_SPIN:
 		tipped_time = 0.0
 		settle_time = 0.0
 		return true
