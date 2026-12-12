@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/pkopczynski/lunar-lander/compare/v0.17.1...v0.18.0) (2026-12-12)
+
+
+### Features
+
+* a free test flight from any ship's page: fly it from the station indestructible, R or parking ends it, and everything goes back as it was ([#182](https://github.com/pkopczynski/lunar-lander/issues/182)) ([047035f](https://github.com/pkopczynski/lunar-lander/commit/047035f99081baddeae4c8c1974b2f3bec40f07b))
+
 ## [0.17.1](https://github.com/pkopczynski/lunar-lander/compare/v0.17.0...v0.17.1) (2026-12-11)
 
 
