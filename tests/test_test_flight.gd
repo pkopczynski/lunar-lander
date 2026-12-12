@@ -23,9 +23,8 @@ func test_a_berth_ship_flies_from_the_parking_spot_with_the_hud_label() -> void:
 	check(lander().state == Lander.State.DOCKED, "the test flight should start Docked")
 	check(lander().position == station().parking_spot.get_center(), "it should start in the parking spot")
 	check(not lander().held, "the tested ship should be free to undock")
-	check(hud().test_flight_text() == Hud.TEST_FLIGHT_TEXT, "the HUD should show %s, got %s"
-		% [Hud.TEST_FLIGHT_TEXT, hud().test_flight_text()])
-	check(Hud.TEST_FLIGHT_TEXT == "TEST FLIGHT — R ENDS IT", "the label reads as the spec says")
+	check(hud().test_flight_text() == "TEST FLIGHT — R ENDS IT", "the HUD should show TEST FLIGHT — R ENDS IT, got %s"
+		% hud().test_flight_text())
 
 
 func test_test_flight_is_blocked_for_a_wreck_and_with_contracts() -> void:

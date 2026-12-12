@@ -426,20 +426,21 @@ func ask_to_enter() -> void:
 		return
 	if economy.phase != Economy.Phase.NONE and not economy.mission_under_way():
 		return
-	place = null
-	lander.hold()
-	visible = true
-	show_popup(PopupKind.ENTER_OFFICE, Choice.NO)
-	terminal.queue_redraw()
+	ask_over_flight(null, PopupKind.ENTER_OFFICE, Choice.NO)
 
 
 # R, docking or landing on a pad during a Test flight asks whether to finish it, over the flight
 # view (Yes selected), instead of offering the Office or a Workshop. The ship is held until No.
 func ask_to_finish_test_flight() -> void:
-	place = null
+	ask_over_flight(null, PopupKind.FINISH_TEST_FLIGHT, Choice.YES)
+
+
+# A question over the flight view, in the palette of the place it's asked at, holding the ship.
+func ask_over_flight(at: Location, kind: PopupKind, default_button: Choice) -> void:
+	place = at
 	lander.hold()
 	visible = true
-	show_popup(PopupKind.FINISH_TEST_FLIGHT, Choice.YES)
+	show_popup(kind, default_button)
 	terminal.queue_redraw()
 
 
@@ -479,11 +480,7 @@ func ask_to_enter_workshop() -> void:
 	if hangar.test_flight:
 		ask_to_finish_test_flight()
 		return
-	place = clock.location
-	lander.hold()
-	visible = true
-	show_popup(PopupKind.ENTER_WORKSHOP, Choice.NO)
-	terminal.queue_redraw()
+	ask_over_flight(clock.location, PopupKind.ENTER_WORKSHOP, Choice.NO)
 
 
 # The pad's Workshop: the Terminal on the Landed ship's page, which sells fuel and repair. Unlike

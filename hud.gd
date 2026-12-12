@@ -41,6 +41,7 @@ const OVERDUE_TEXT := "%s OVERDUE SINCE %s"
 
 # A Test flight's label, top centre, clear of the Tester tag (top left) and the clock (top right).
 const TEST_FLIGHT_TEXT := "TEST FLIGHT — R ENDS IT"
+const TEST_FLIGHT_TOP := 40.0
 
 # Tester mode's tag in the top-left corner, in the Tester panel's colour.
 const TESTER_TAG_MARGIN := Vector2(24, 40)
@@ -140,7 +141,7 @@ func _draw() -> void:
 
 	var test_label := test_flight_text()
 	if test_label != "":
-		draw_string(font, Vector2(0.0, TESTER_TAG_MARGIN.y), test_label, HORIZONTAL_ALIGNMENT_CENTER, size.x,
+		draw_string(font, Vector2(0.0, TEST_FLIGHT_TOP), test_label, HORIZONTAL_ALIGNMENT_CENTER, size.x,
 			FONT_SIZE, TEXT_COLOR)
 
 	var hint := office_hint_text()
