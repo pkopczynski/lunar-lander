@@ -53,13 +53,13 @@ Main (Node2D)                  world.gd; draws the surface gradient behind every
 | System | Scripts | Owns |
 |---|---|---|
 | **Flight** | `lander.gd`, `camera.gd`, `station.gd`, `ship_type.gd`, `upgrade.gd` | The ship's state (Flying, Landed, Docked, Crashed, Stranded), position, mass and Load, burning the fuel in tank of the ship in service (and refuelling it for free on the pad), and wearing its Condition on hits and Hard landings; the station maze and parking spot; the ship type table and the upgrade table. |
-| **Hangar** | `hangar.gd`, `owned_ship.gd` | The owned ships (four berths), the ship in service, the per-type name counters (run state, ADR 0003) and the station's fuel pump. `OwnedShip` is data: its Ship type, name, fuel in tank, Condition, fitted upgrades and each fitted tier's wear (time flown and wrecks), its effective numbers (type + upgrades), fuel cap, fuel price, value, removal refunds and sale price. The Hangar also wears the ship in service's upgrades each frame it's Flying. |
+| **Hangar** | `hangar.gd`, `owned_ship.gd` | The owned ships (four berths), the ship in service, the per-type name counters (run state, ADR 0003) and the station's fuel pump. `OwnedShip` is data: its Ship type, name, fuel in tank, Condition, fitted upgrades and each fitted tier's wear (time flown and wrecks), its effective numbers (type + upgrades), fuel cap, fuel price, value, removal refunds and sale price. The Hangar also wears the ship in service's upgrades each frame it's Flying (not on a Test flight), and holds a Test flight's snapshot (`test_flight`). |
 | **Surface** | `world.gd`, `location.gd`, `mountain_look.gd` | Building the current location: ground, pad, terrain, the Mountains' look, and hosting the decor. The location table (pure data). |
 | **Planet clock and sky** | `planet_clock.gd`, `sky_look.gd` | Local time, the current location and the drift count (`PlanetClock`); time → sky look, a pure step (`SkyLook`). |
 | **Decor** | `backdrop.gd`, `skyline.gd`, `moons.gd`, `clouds.gd`, `foreground.gd`, `beacon.gd`, `city_lights.gd`, `activity.gd`, `vehicles.gd`, `anchored_parallax.gd`, `decor_kit.gd` | Collider-free scenery, built per location and tinted by the sky. |
 | **Economy** | `economy.gd`, `transport_offer.gd`, `transaction.gd` | Balance, transactions, offer pool, Contracts and the delivery phase. `TransportOffer` is pure data plus the offer generator; `Transaction` is one balance change and how it reads. |
 | **Office** | `office.gd`, `terminal_palette.gd`, `shipyard_screen.gd`, `hangar_screen.gd`, `upgrades_screen.gd`, `fuel_screen.gd`, `transport_offers_screen.gd`, `bank_account_screen.gd`, `expandable_list.gd`, `version.gd` | The Terminal UI: screens, popups, input while paused. Screens are `RefCounted` helpers the Office creates and draws on its one `Terminal` control. The same Office is every pad's **Workshop**: its `place` (the Landed pad's `Location`, null at the station) picks the `TerminalPalette` (green or orange), the header, the Ship page's actions (only FUEL and REPAIR, no UPGRADES) and the prices (the pad's place markup); there's no second Terminal. |
-| **HUD** | `hud.gd` | Fuel bar, mass, clock line, deadline and payout float, the Tester tag. Read-only. |
+| **HUD** | `hud.gd` | Fuel bar, mass, clock line, deadline and payout float, the Tester tag, the Test flight label. Read-only. |
 | **Tester** | `tester.gd` | Tester mode (on or off, for the page session only), the Tester panel and its Tester options (each switch's ON/OFF). It changes the game only through the owners' public operations: `Hangar.top_up()` and `repair()`, `Lander.immune`, `return_to_station()` and `reset_to_pad()`, `Economy.make_tester_adjustment()`. |
 
 ## Dependencies
@@ -70,7 +70,7 @@ Nodes find each other by fixed `NodePath`s (`$"../Lander"`); there is no autoloa
 Office ──► Lander, Hangar, Economy, PlanetClock
 Hangar ──► Lander
 Economy ─► Lander, Hangar, PlanetClock
-Hud ─────► Lander, Economy, PlanetClock, Office, Tester  (read only)
+Hud ─────► Lander, Economy, PlanetClock, Office, Tester, Hangar  (read only)
 Office ──► Tester  (read only: the header's tag)
 Tester ──► Lander, Hangar, Economy, Office
 World ───► PlanetClock, Lander, every decor script
@@ -90,8 +90,8 @@ Camera ──► Lander (its parent), World and Station constants
 | Signal | Emitted when | Handled by |
 |---|---|---|
 | `PlanetClock.location_changed` | `move_to()`: a mission starts, or drift moves on | `World.show_location()` rebuilds the surface |
-| `Lander.landed_on_pad` | Landed on the current pad (real landing or the Tester panel's Back to pad) | `Economy.start_unloading()` (ignored unless delivering), then `Office.ask_to_enter_workshop()` (holds the ship, asks "ENTER THE WORKSHOP?") |
-| `Lander.docked_at_station` | Docked and finished easing upright | `Office.ask_to_enter()` |
+| `Lander.landed_on_pad` | Landed on the current pad (real landing or the Tester panel's Back to pad) | `Economy.start_unloading()` (ignored unless delivering), then `Office.ask_to_enter_workshop()` (holds the ship, asks "ENTER THE WORKSHOP?", or "FINISH TEST FLIGHT?" during a Test flight) |
+| `Lander.docked_at_station` | Docked and finished easing upright | `Office.ask_to_enter()` ("FINISH TEST FLIGHT?" instead during a Test flight) |
 | `Lander.crashed` | Entered Crashed | `Hangar.wreck()` (the ship in service becomes a Wreck, which wears its fitted upgrades), then `Economy.settle_crash()` (Failed contracts, recovery fee) |
 | `Lander.stranded` | Entered Stranded | `Economy.settle_crash()` (Failed contracts, recovery fee); no Wreck |
 | `Lander.damaged` | A hit or a Hard landing took Condition without crashing | `show_loss()` in `hud.gd` (the `−6%` flash), then `Tester.repair_after_loss()` (Auto-repair) |
@@ -107,10 +107,10 @@ Camera ──► Lander (its parent), World and Station constants
 |---|---|---|
 | Current location | `PlanetClock.location` | `move_to()` (via `start_mission()` or drift). The World follows the signal; never set it elsewhere. |
 | Local time | `PlanetClock.minutes` | Its own tick, and `start_mission()` re-rolling it within a start period. See [ADR 0002](../adr/0002-one-planet-clock.md). |
-| Ship state | `Lander.state` | `Lander.enter()`. Held, loading, lift-off-blocked, the pump's time left and immune are flags beside the state, set by the Office, the Economy, the Hangar or the Tester. |
+| Ship state | `Lander.state` | `Lander.enter()`. Held, loading, lift-off-blocked, the pump's time left, immune and indestructible are flags beside the state, set by the Office, the Economy, the Hangar or the Tester. |
 | Delivery phase | `Economy.phase` | One function per transition, each checking the phase it leaves (see [domain-model.md](domain-model.md#mission-and-delivery-phase)). |
 | Money, offers, Contracts | `Economy` | `accept()`, `remove_contract()`, `finish_unloading()`, `cancel_mission()`, `settle_crash()`, `pay_for_ship()`, `get_paid_for_ship()`, `pay_for_upgrade()`, `get_refund_for_upgrade()`, `get_refund_for_replaced()`, `pay_for_repair()`, `pay_for_fuel()`, `make_tester_adjustment()` (also at `start_loading()`, selling back fuel above the cap); each balance change records exactly one Transaction per ship or Contract. |
-| Owned ships, the ship in service, name counters | `Hangar` | Its named operations: `buy()`, `sell()`, `put_in_service()` (the Ship swap), `add_ship()`, `wreck()` (on a crash), `recover()`, `repair()`, `fit()` (an upgrade already paid for, any it replaces already refunded) and `remove()` (an upgrade already refunded, its line stepping back a tier), each repainting the Lander for the ship in service, `fuel_above_cap_without()` (what removing an upgrade sells back), `refuel()` (fuel already paid for: at once into a berth, pumped into the ship in service), `top_up()` (Tester mode's free Auto-refuel). The Office's Shipyard, Hangar, upgrades and fuel screens call them (and the Economy's for the money) and never edit an `OwnedShip`. The Workshop calls the same operations for the Landed ship, passing its place to the Economy. The exceptions: the Lander burns the fuel in tank of the ship in service (it never adds any), and wears its Condition on hits and Hard landings; the Hangar itself wears the ship in service's upgrades while it's Flying. |
+| Owned ships, the ship in service, name counters | `Hangar` | Its named operations: `buy()`, `sell()`, `put_in_service()` (the Ship swap), `start_test_flight()` and `end_test_flight()` (a Test flight: the tested ship in service only for the test, its fuel, Condition and parachute pack and the ship in service put back at the end), `add_ship()`, `wreck()` (on a crash), `recover()`, `repair()`, `fit()` (an upgrade already paid for, any it replaces already refunded) and `remove()` (an upgrade already refunded, its line stepping back a tier), each repainting the Lander for the ship in service, `fuel_above_cap_without()` (what removing an upgrade sells back), `refuel()` (fuel already paid for: at once into a berth, pumped into the ship in service), `top_up()` (Tester mode's free Auto-refuel). The Office's Shipyard, Hangar, upgrades and fuel screens call them (and the Economy's for the money) and never edit an `OwnedShip`. The Workshop calls the same operations for the Landed ship, passing its place to the Economy. The exceptions: the Lander burns the fuel in tank of the ship in service (it never adds any), and wears its Condition on hits and Hard landings; the Hangar itself wears the ship in service's upgrades while it's Flying. |
 | Sky | none (derived) | The World pulls `SkyLook.at(minutes)` once per in-game minute and pushes it to every decor script's `show_sky()`. |
 
 ## Frame and pause model

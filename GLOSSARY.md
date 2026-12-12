@@ -177,6 +177,10 @@ _Avoid_: Offer (on its own), listing, card, product
 Putting another owned ship in service from its ship page: free and instant, and each ship keeps its own fuel. The ship swapped out stays in its berth. Not possible while the player has contracts.
 _Avoid_: Respawn, change ship
 
+**Test flight**:
+A free flight in any owned ship but a wreck, started from its ship page and from the station, to try it before relying on it. The ship can't be damaged, crash or be stranded, and its fuel, condition and parachute are put back as they were afterwards; it makes no transactions, delivers nothing, takes no offers and offers no workshop. R, landing on a pad or docking asks whether to finish it. Not possible while the player has contracts. The ship in service stays in service: a ship from a berth takes the parking spot only for the test.
+_Avoid_: Trial, practice flight, demo
+
 ## Transport
 
 **Transport offer**:

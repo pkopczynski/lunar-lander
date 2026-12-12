@@ -4,7 +4,8 @@ extends Control
 # Economy's, the green `+€X` payout that rises above the ship and fades, and the ship in service's
 # Condition under the weight (`CONDITION 87%`) with a brief red flash of each loss under it (`−6%`), its
 # parachute under that when one is fitted (`PARACHUTE PACKED`, or USED in red), and the bottom-left `O  ENTER THE OFFICE` (or `O  ENTER THE WORKSHOP` when Landed) hint while the Office's `can_open_by_key()` holds, and
-# Tester mode's `TESTER: FUEL · IMMUNE` tag top left while it's on (`tester_tag_text()`). Attached to `UI/Hud`.
+# Tester mode's `TESTER: FUEL · IMMUNE` tag top left while it's on (`tester_tag_text()`), and
+# `TEST FLIGHT — R ENDS IT` top centre throughout a Test flight (`test_flight_text()`, the Hangar's). Attached to `UI/Hud`.
 # Its static `format_kg()`, `format_litres()` (fuel, `2 000 l (1 600 kg)`) and `group_thousands()` (`1 234 567`) also write the Office's masses and
 # `Economy.eur()`'s euros.
 
@@ -37,6 +38,10 @@ const WORKSHOP_HINT_TEXT := "O  ENTER THE WORKSHOP"
 const OFFICE_HINT_MARGIN := Vector2(24, 24)
 const DELIVERY_TEXT := "%s BY %s"
 const OVERDUE_TEXT := "%s OVERDUE SINCE %s"
+
+# A Test flight's label, top centre, clear of the Tester tag (top left) and the clock (top right).
+const TEST_FLIGHT_TEXT := "TEST FLIGHT — R ENDS IT"
+const TEST_FLIGHT_TOP := 40.0
 
 # Tester mode's tag in the top-left corner, in the Tester panel's colour.
 const TESTER_TAG_MARGIN := Vector2(24, 40)
@@ -75,6 +80,7 @@ var loss_left := 0.0
 @onready var clock: PlanetClock = $"../../PlanetClock"
 @onready var office: Office = $"../../Office"
 @onready var tester: Tester = $"../../Tester"
+@onready var hangar: Hangar = $"../../Hangar"
 
 
 func _ready() -> void:
@@ -133,6 +139,11 @@ func _draw() -> void:
 	if tag != "":
 		draw_string(font, TESTER_TAG_MARGIN, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Tester.INK)
 
+	var test_label := test_flight_text()
+	if test_label != "":
+		draw_string(font, Vector2(0.0, TEST_FLIGHT_TOP), test_label, HORIZONTAL_ALIGNMENT_CENTER, size.x,
+			FONT_SIZE, TEXT_COLOR)
+
 	var hint := office_hint_text()
 	if hint != "":
 		draw_string(font, Vector2(OFFICE_HINT_MARGIN.x, size.y - OFFICE_HINT_MARGIN.y), hint,
@@ -180,6 +191,11 @@ func loss_text() -> String:
 # While Tester mode is on, TESTER and the switches that are on (TESTER: FUEL · IMMUNE), else "".
 func tester_tag_text() -> String:
 	return tester.tag_text()
+
+
+# TEST FLIGHT — R ENDS IT throughout a Test flight, else "".
+func test_flight_text() -> String:
+	return TEST_FLIGHT_TEXT if hangar.test_flight else ""
 
 
 # O  ENTER THE OFFICE (Docked) or O  ENTER THE WORKSHOP (Landed) while O would open it

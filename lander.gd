@@ -12,7 +12,7 @@ extends CharacterBody2D
 # the pad (`touch()`: damage by impact speed to the ship in service's Condition, `damaged` for each
 # loss; a crash above the crash speed or at 0%), resting on the ground (`rest_on_ground()`: Landed
 # once settled on the pad, tipped over, Stranded), the R key (only `recovery_requested`, after a crash or
-# while Stranded; it does nothing else and never restarts), `immune` (set by the Tester panel's Immune:
+# while Stranded; it does nothing else and never restarts; during a Test flight the Office answers R), `immune` (set by the Tester panel's Immune:
 # no hit, Hard landing, tip-over or crash counts), the Tester panel's teleports (`return_to_station()`,
 # `reset_to_pad()`), `landed_on_pad` (from a real landing and from `reset_to_pad()`) and `lift_off_blocked`
 # (keeps the ship resting but grounded, for unloading), `pump_time_left` (set by the
@@ -40,7 +40,8 @@ extends CharacterBody2D
 # `rest()` rewrites the message every frame (title, `status`, then Pumping fuel…), so
 # outside text such as the loading and unloading countdowns must go through `show_status()`, which also
 # shows it right away (keeping those lines) for a held ship (held ships don't rest). `lift_off_blocked`,
-# `pump_time_left` and `immune` are set from outside like `held`, but `enter()` doesn't clear them: a ship that
+# `pump_time_left`, `immune` and `indestructible` (the Hangar's, for a Test flight: as immune, and never
+# Stranded either; `unbreakable()` reads both) are set from outside like `held`, but `enter()` doesn't clear them: a ship that
 # settles back onto the pad while unloading stays grounded until the Economy clears `lift_off_blocked`,
 # and the Hangar's pump counts `pump_time_left` down to 0. `lift_off()` is
 # the only transition that looks at the state it leaves (the lift-off burn from the pad, no
@@ -246,6 +247,9 @@ var pump_time_left := 0.0
 # Set from outside (the Tester panel's Immune): no hit, Hard landing, tip-over or crash counts. Unlike
 # held, enter() leaves it.
 var immune := false
+# Set from outside (the Hangar, for a Test flight): indestructible as `immune` makes it, and never
+# Stranded either. Unlike held, enter() leaves it.
+var indestructible := false
 var since_liftoff := INF
 var level_tween: Tween
 var in_deep_space := false
@@ -726,10 +730,15 @@ func band_share(value: float, safe: float, crash_edge: float) -> float:
 	return inverse_lerp(safe, crash_edge, value)
 
 
+# No hit, Hard landing, tip-over or crash counts: the Tester panel's Immune, or a Test flight.
+func unbreakable() -> bool:
+	return immune or indestructible
+
+
 # Takes a loss from the ship in service's Condition: to 0% crashes it, else it emits `damaged`.
 # Returns whether the ship survived.
 func wear(loss: float) -> bool:
-	if immune:
+	if unbreakable():
 		return true
 	ship.condition = maxf(ship.condition - loss, 0.0)
 	if ship.condition <= 0.0:
@@ -869,7 +878,7 @@ func apply_impulse_at(impulse: Vector2, arm: Vector2) -> void:
 # costs the ship in service Condition (to 0% crashes it). The worst touchdown counts: a later,
 # gentler one costs nothing more. Returns whether the ship survived. It lands once it settles.
 func touch_down(impact_velocity: Vector2) -> bool:
-	if immune:
+	if unbreakable():
 		return true
 	var share := landing_band_share(impact_velocity)
 	if share > 1.0:
@@ -890,7 +899,7 @@ func touch(contacts: Array[Contact], centre: Vector2) -> bool:
 	var impact := 0.0
 	for contact in contacts:
 		impact = maxf(impact, -point_velocity(centre, contact.point).dot(contact.normal))
-	if impact > CRASH_SPEED and not immune:
+	if impact > CRASH_SPEED and not unbreakable():
 		crash()
 		return false
 	if impact < NO_DAMAGE_SPEED:
@@ -942,7 +951,7 @@ func rest_on_ground(on_pad: bool, firing: bool, delta: float) -> bool:
 		return true
 	# Rounded to the degree: a Mule that falls onto its side rests at about 89.7° (the contact
 	# margin), and it must count as 90°.
-	if roundf(rad_to_deg(tilt())) >= TIPPED_ANGLE_DEG and not immune:
+	if roundf(rad_to_deg(tilt())) >= TIPPED_ANGLE_DEG and not unbreakable():
 		settle_time = 0.0
 		tipped_time += delta
 		if tipped_time < TIPPED_TIME:
@@ -957,7 +966,7 @@ func rest_on_ground(on_pad: bool, firing: bool, delta: float) -> bool:
 		land(touchdown_loss)
 		return false
 	settle_time = 0.0
-	if fuel <= 0.0:
+	if fuel <= 0.0 and not indestructible:
 		enter(State.STRANDED)
 		stranded.emit()
 		return false
