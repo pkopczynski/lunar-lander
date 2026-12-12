@@ -16,6 +16,12 @@ extends CanvasLayer
 # every key so none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
 # releasing the ship. The question goes if the ship stops being Landed.
 #
+# A Test flight (TEST FLIGHT on a Ship page, `start_test_flight()`; the Hangar's `test_flight`) swaps
+# those questions for "FINISH TEST FLIGHT?" (Yes selected, `ask_to_finish_test_flight()`): docking,
+# landing on a pad, Return while Landed and R at any moment ask it, holding the ship. Yes
+# (`finish_test_flight()`) has the Hangar put everything back and opens the Terminal on the tested
+# ship's page; No releases the ship to fly on. O never opens anything during one.
+#
 # The Office: resetting the mission rows from the planet clock on every opening and starting the
 # mission at the chosen destination in the chosen start period at START LOADING (or START, a free
 # flight), the Terminal's colours (the `palette`; green, dim green and black, white and red for
@@ -33,7 +39,7 @@ extends CanvasLayer
 
 enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT }
 # CONFIRM is `ask()`'s: its question and price, and what Yes does.
-enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, ACCEPT_OFFER, REMOVE_CONTRACT, CANCEL_MISSION }
+enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT, ACCEPT_OFFER, REMOVE_CONTRACT, CANCEL_MISSION }
 enum Choice { YES, NO }
 
 const HEADER := "ORBITAL FREIGHT CO. // "
@@ -56,6 +62,7 @@ const ARROWS := "← →"
 const ARE_YOU_SURE_TEXT := "ARE YOU SURE?"
 const ENTER_OFFICE_TEXT := "ENTER THE OFFICE?"
 const ENTER_WORKSHOP_TEXT := "ENTER THE WORKSHOP?"
+const FINISH_TEST_FLIGHT_TEXT := "FINISH TEST FLIGHT?"
 const REMOVE_CONTRACT_TEXT := "REMOVE CONTRACT?"
 const CANCEL_MISSION_TEXT := "CANCEL MISSION?"
 const IN_SERVICE_TEXT := "IN SERVICE"
@@ -218,8 +225,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if popup != PopupKind.NONE:
 		handle_popup_input(event)
 	elif not showing:
+		# R ends a Test flight at any moment, after asking.
+		if event.is_action_pressed("restart") and hangar.test_flight:
+			ask_to_finish_test_flight()
+			handled()
 		# Return asks again while the ship stays Landed; SPACE, a default ui_accept key, is the parachute's.
-		if event.is_action_pressed("ui_accept") and not event.is_action("parachute") and lander.state == Lander.State.LANDED and not lander.held:
+		elif event.is_action_pressed("ui_accept") and not event.is_action("parachute") and lander.state == Lander.State.LANDED and not lander.held:
 			ask_to_enter_workshop()
 			handled()
 		elif event.is_action_pressed("office") and can_open_by_key():
@@ -372,6 +383,11 @@ func start_mission() -> void:
 			economy.start_loading())
 
 
+# Once the Terminal is off, a Test flight of this ship starts Docked at the station, free to undock.
+func start_test_flight(ship: OwnedShip) -> void:
+	power_off(hangar.start_test_flight.bind(ship))
+
+
 func power_to(target: float, done := Callable()) -> void:
 	powering = true
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
@@ -405,6 +421,9 @@ func drop_question() -> void:
 # until the ship is released: by No here, or by leaving the Office. A delivering ship is asked
 # too, so the mission can be cancelled.
 func ask_to_enter() -> void:
+	if hangar.test_flight:
+		ask_to_finish_test_flight()
+		return
 	if economy.phase != Economy.Phase.NONE and not economy.mission_under_way():
 		return
 	place = null
@@ -414,11 +433,29 @@ func ask_to_enter() -> void:
 	terminal.queue_redraw()
 
 
+# R, docking or landing on a pad during a Test flight asks whether to finish it, over the flight
+# view (Yes selected), instead of offering the Office or a Workshop. The ship is held until No.
+func ask_to_finish_test_flight() -> void:
+	place = null
+	lander.hold()
+	visible = true
+	show_popup(PopupKind.FINISH_TEST_FLIGHT, Choice.YES)
+	terminal.queue_redraw()
+
+
+# Yes on FINISH TEST FLIGHT?: everything goes back as it was before the test, with the ship in
+# service Docked in the parking spot, and the Terminal opens on the tested ship's page.
+func finish_test_flight() -> void:
+	var tested := hangar.end_test_flight()
+	open()
+	open_ship_page(tested, HangarScreen.Action.TEST_FLIGHT)
+
+
 # Whether O would open the Terminal now: the Office while the ship is Docked and free (not held, not
 # loading, not easing upright), the pad's Workshop while it's Landed and free, and only while the
 # Terminal shows nothing. The O key and the HUD's hint both read this.
 func can_open_by_key() -> bool:
-	return not showing and popup == PopupKind.NONE \
+	return not hangar.test_flight and not showing and popup == PopupKind.NONE \
 		and (lander.is_free_in_dock() or lander.is_free_on_pad())
 
 
@@ -438,6 +475,9 @@ func enter_by_key() -> void:
 # delivering too, since the Workshop doesn't stop unloading.
 func ask_to_enter_workshop() -> void:
 	if showing:
+		return
+	if hangar.test_flight:
+		ask_to_finish_test_flight()
 		return
 	place = clock.location
 	lander.hold()
@@ -478,8 +518,11 @@ func answer(choice: Choice) -> void:
 			open()
 		[PopupKind.ENTER_WORKSHOP, Choice.YES]:
 			open_workshop()
-		[PopupKind.ENTER_OFFICE, Choice.NO], [PopupKind.ENTER_WORKSHOP, Choice.NO]:
-			# Docked (or Landed) as before, free to leave.
+		[PopupKind.FINISH_TEST_FLIGHT, Choice.YES]:
+			finish_test_flight()
+		[PopupKind.ENTER_OFFICE, Choice.NO], [PopupKind.ENTER_WORKSHOP, Choice.NO], \
+				[PopupKind.FINISH_TEST_FLIGHT, Choice.NO]:
+			# Docked, Landed or Flying as before, free to fly on.
 			close()
 			lander.release()
 		[PopupKind.CONFIRM, Choice.YES]:
@@ -815,6 +858,8 @@ func popup_text() -> String:
 			return ENTER_OFFICE_TEXT
 		PopupKind.ENTER_WORKSHOP:
 			return ENTER_WORKSHOP_TEXT
+		PopupKind.FINISH_TEST_FLIGHT:
+			return FINISH_TEST_FLIGHT_TEXT
 		PopupKind.REMOVE_CONTRACT:
 			return REMOVE_CONTRACT_TEXT
 		PopupKind.CANCEL_MISSION:

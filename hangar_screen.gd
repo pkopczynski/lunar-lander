@@ -15,7 +15,8 @@ extends RefCounted
 # allowed with Contracts and on credit, its confirm warning in red when it ends below €0; blocked with
 # NO DAMAGE at 100%), REPACK PARACHUTE €x (shown only with a parachute fitted: a Parachute repack at
 # the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
-# ALREADY PACKED, and when the balance can't pay it) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
+# ALREADY PACKED, and when the balance can't pay it), TEST FLIGHT (a free Test flight of this ship from the
+# station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup;
 # Escape there leaves the Workshop. A Wreck's
 # Condition reads WRECKED in red. Every action asks first;
@@ -24,7 +25,7 @@ extends RefCounted
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, SELL }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, SELL }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
@@ -38,13 +39,14 @@ const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
 const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR]
 const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
-	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.SELL: "SELL "}
+	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT", Action.SELL: "SELL "}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
 const REPAIR_QUESTION := "REPAIR %s FOR %s?"
 const REPAIRED_NOTICE := "%s REPAIRED"
 const REPACK_QUESTION := "REPACK %s'S PARACHUTE FOR %s?"
 const REPACKED_NOTICE := "%s'S PARACHUTE REPACKED"
+const TEST_FLIGHT_QUESTION := "TEST-FLY %s?"
 # The confirm's red line when paying would take the balance below €0.
 const DEBT_WARNING := "THIS LEAVES YOU AT %s"
 const NO_DAMAGE := "NO DAMAGE"
@@ -61,6 +63,8 @@ const HEADING_RULE_GAP := 8.0
 const ACTION_SIZE := Vector2(300, 36)
 # From the top of one action's button to the next, leaving a line for its reason.
 const ACTION_STEP := 36.0 + 2.0 * Office.LINE_GAP + Office.TEXT_SIZE
+# Under a button, at least: its reason's line and a small gap before the next button.
+const REASON_SPACE := Office.LINE_GAP + Office.TEXT_SIZE + 4.0
 const STATUS_LABEL_WIDTH := 140.0
 
 var office: Office
@@ -149,6 +153,8 @@ func take_action() -> void:
 				economy.pay_for_repack(owned)
 				hangar.repack(owned)
 				office.show_notice(REPACKED_NOTICE % owned.name))
+		Action.TEST_FLIGHT:
+			office.ask(TEST_FLIGHT_QUESTION % owned.name, "", func() -> void: office.start_test_flight(owned))
 		Action.SELL:
 			office.ask(SELL_QUESTION % [owned.name, "%s"], Economy.eur(owned.sale_price()), func() -> void:
 				economy.get_paid_for_ship(owned)
@@ -269,6 +275,11 @@ func action_reason(which: Action) -> String:
 			var short := economy.shortfall(ship.repack_price())
 			if short > 0:
 				return ShipyardScreen.NOT_ENOUGH_MONEY % Economy.eur(short)
+		Action.TEST_FLIGHT:
+			if ship.is_wreck():
+				return WRECK_REASON
+			if not economy.contracts.is_empty():
+				return CONTRACTS_LOCK
 		Action.SELL:
 			if ship == hangar.in_service:
 				return IN_SERVICE_CANT_BE_SOLD
@@ -379,8 +390,13 @@ func draw_page(area: Rect2) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, office.palette.error if is_alarming(pair[1]) else office.palette.value)
 		y += Office.TEXT_SIZE + Office.LINE_GAP
 
-	var button := Rect2(Vector2(area.position.x + 2.0 * third, area.position.y), Vector2(third, ACTION_SIZE.y))
-	for each: Action in shown_actions():
+	# A long column (seven actions with a parachute fitted) is squeezed to fit, buttons lower, each
+	# keeping its reason's line.
+	var shown := shown_actions()
+	var step := minf(ACTION_STEP, area.size.y / shown.size())
+	var button := Rect2(Vector2(area.position.x + 2.0 * third, area.position.y),
+		Vector2(third, minf(ACTION_SIZE.y, step - REASON_SPACE)))
+	for each: Action in shown:
 		office.draw_action(button, ACTION_LABELS[each], action_price(each), each == action and office.popup == Office.PopupKind.NONE,
 			action_reason(each))
-		button.position.y += ACTION_STEP
+		button.position.y += step

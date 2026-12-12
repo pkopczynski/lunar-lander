@@ -18,6 +18,11 @@ extends Node
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
+#
+# A Test flight (`start_test_flight(ship)`, `end_test_flight()`, `test_flight` while one is under way)
+# puts the tested ship in service only for the test, after finishing any pumping, and makes the
+# Lander `indestructible`; it wears no upgrade. Its end puts the tested ship's fuel, Condition and
+# parachute pack back as they were at the start, and docks the ship in service from before it.
 # Money is the Economy's: the Office charges a purchase and pays a sale there.
 #
 # `refuel(ship, kg)` takes fuel already paid for: a ship in a berth gets it at once, the ship in
@@ -45,6 +50,18 @@ var last_numbers: Dictionary[ShipType, int] = {}
 # once done (all paid for already).
 var pumping := false
 var pumped_to := 0.0
+# The Test flight under way, or null.
+var test_flight: TestFlight = null
+
+
+# A Test flight: the ship tested, the ship in service to put back in the parking spot afterwards,
+# and the tested ship's fuel, Condition and parachute pack as they were before it.
+class TestFlight:
+	var ship: OwnedShip
+	var back_in_service: OwnedShip
+	var fuel: float
+	var condition: float
+	var parachute_packed: bool
 
 @onready var lander: Lander = $"../Lander"
 
@@ -78,9 +95,9 @@ func repair(ship: OwnedShip) -> void:
 
 
 # Pumping runs whether the Office shows or not (process mode Always). Only Flying wears the ship
-# in service's upgrades: never Docked, Landed, Crashed, Stranded or held.
+# in service's upgrades: never Docked, Landed, Crashed, Stranded, held or on a Test flight.
 func _physics_process(delta: float) -> void:
-	if lander.state == Lander.State.FLYING and not lander.held:
+	if lander.state == Lander.State.FLYING and not lander.held and not test_flight:
 		in_service.wear_for(delta)
 	if not pumping:
 		return
@@ -186,6 +203,38 @@ func put_in_service(ship: OwnedShip) -> void:
 	in_service = ship
 	lander.fly(ship)
 	lander.start_docked()
+
+
+# A Test flight: the ship goes Docked into the parking spot, in service only for the test, with any
+# pumping finished first. Its fuel, Condition and parachute pack are kept to put back at the end, and
+# the Lander makes it indestructible.
+func start_test_flight(ship: OwnedShip) -> void:
+	finish_pumping()
+	test_flight = TestFlight.new()
+	test_flight.ship = ship
+	test_flight.back_in_service = in_service
+	test_flight.fuel = ship.fuel
+	test_flight.condition = ship.condition
+	test_flight.parachute_packed = ship.parachute_packed
+	in_service = ship
+	lander.indestructible = true
+	lander.fly(ship)
+	lander.start_docked()
+
+
+# The end of a Test flight: the tested ship's fuel, Condition and parachute pack go back as they
+# were, and the ship in service before it goes Docked into the parking spot. Returns the tested ship.
+func end_test_flight() -> OwnedShip:
+	var tested := test_flight.ship
+	tested.fuel = test_flight.fuel
+	tested.condition = test_flight.condition
+	tested.parachute_packed = test_flight.parachute_packed
+	in_service = test_flight.back_in_service
+	test_flight = null
+	lander.indestructible = false
+	lander.fly(in_service)
+	lander.start_docked()
+	return tested
 
 
 func full() -> bool:
