@@ -24,6 +24,15 @@ func key(action: String) -> void:
 	p.screen_input(e) if p.popup.is_empty() else p.popup_input(e)
 
 
+func reset(v: int) -> void:
+	p.variant = v
+	p.row = 0
+	p.amount = 0
+	p.opened = {}
+	p.amounts = {}
+	p.list_scroll = 0.0
+
+
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(out)
@@ -32,66 +41,41 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	p = current_scene
-	p.fire_news()
-	await shot("00_station_main_news_marker")
 	p.open_market(p.Screen.TRADE)
-	for v in 3:
-		p.variant = v
-		p.row = 0
-		p.amount = 0
-		p.b_open = false
-		p.b_button = -1
-		await shot("%d%s_station_market" % [v + 1, p.VARIANTS[v]])
-		# Move to ORE (A, B) or the second row (C) and choose 5 Crates.
-		if v == 1:
-			p.row = 2
-			key("ui_accept")
-			key("ui_right")
-			for i in 5:
-				key("ui_right")
-		else:
-			p.row = 1
-			for i in 5:
-				key("ui_right")
-		await shot("%d%s_station_deal" % [v + 1, p.VARIANTS[v]])
-	p.variant = 0
-	p.row = 4
-	p.amount = 0
-	for i in 4:
-		key("ui_left")
-	await shot("1A_sell_damaged_electronics")
-	p.row = 3
-	p.amount = 0
-	for i in 12:
-		key("ui_right")
-	key("ui_accept")
-	await shot("1A_confirm_fuel_warning")
-	key("ui_accept")
-	await shot("1A_handling")
-	p.screen = p.Screen.MAIN
-	p.tile = 3
-	key("ui_accept")
-	await shot("05_bank_after_deal")
-	p.screen = p.Screen.MAIN
-	p.tab = 1
-	p.open_market(p.Screen.TRADE)
-	p.tab = 1
-	p.on_tabs = true
-	await shot("06_station_offers_tab")
-	p.move_place()
-	p.move_place()
-	p.fire_news()
-	await shot("07_mine_workshop_page_news")
-	p.open_market(p.Screen.MARKET)
 	p.hard_landing()
 	p.notice_left = 0.0
 	for v in 3:
-		p.variant = v
-		p.row = 4 if v == 1 else 0
-		p.amount = 0
-		p.b_open = v == 1
-		p.b_button = -1
-		p.c_target = 3
-		await shot("%d%s_mine_workshop_market" % [v + 1, p.VARIANTS[v]])
+		var name: String = p.VARIANTS[v]
+		reset(v)
+		# Open ORE and choose a buy of several Crates.
+		for i in 2:
+			key("ui_down")
+		key("ui_accept")
+		for i in 7:
+			key("ui_right")
+		await shot("%s_1_buy_ore" % name)
+		# Also open ELECTRONICS (damaged Crates) and sell some.
+		for i in 2:
+			key("ui_down")
+		key("ui_accept")
+		for i in 3:
+			key("ui_left")
+		await shot("%s_2_sell_electronics" % name)
+		# Then FOOD at the top, with ORE and ELECTRONICS still open (scrolls back up).
+		for i in 4:
+			key("ui_up")
+		key("ui_accept")
+		await shot("%s_3_three_open" % name)
+	# One Workshop view.
+	p.move_place()
+	p.move_place()
+	p.open_market(p.Screen.MARKET)
+	reset(0)
+	for i in 4:
+		key("ui_down")
+	key("ui_accept")
+	for i in 2:
+		key("ui_left")
+	await shot("B1_4_mine_workshop")
 	print("saved to ", out)
 	quit()

@@ -2,16 +2,19 @@ extends Control
 # PROTOTYPE: throwaway, never merge. Wayfinder ticket "The Market and Offers screens on the
 # Terminal" (#154, map #148). Run: Godot --path . prototype_market_screens.tscn
 #
-# Three variants of the Market screen, switchable with TAB. The station's TRADE tile (MARKET and
-# OFFERS tabs), the Workshop's MARKET entry, the YES/NO confirm and the Bank account are shared.
-#   A  PRICE BOARD  one grid: every Commodity against HERE (asks / pays) and the three other
-#                   Places' last-seen PAYS with their age; ← → sets the deal on the row, RETURN deals.
-#                   NEWS is a strip of the latest three under the deal bar.
-#   B  TRADE DESK   like Transport offers: Commodity rows on the left, RETURN opens one (roles and
-#                   last-seen prices at every Place, its Crates aboard, then AMOUNT / MAX / DEAL
-#                   buttons as on the FUEL screen). The right column is the HOLD and all the NEWS.
-#   C  ROUTES       pick where you'll sell (< STATION >, with its age): rows sorted by margin per
-#                   Crate, BUY HERE against SELL THERE; a narrow NEWS column on the right.
+# Round 2: three variants of the TRADE DESK (round 1's B), switchable with TAB. All share the
+# user's rules: RETURN opens a Commodity and any number stay open (ESC closes the one under the
+# cursor); UP/DOWN walk the rows, open or not; on an open row LEFT/RIGHT set its Crates and RETURN
+# deals (no MAX or DEAL buttons); in an open row this Place is on top, the others show only what
+# they PAY, bright when above what this Place asks; FRAGILE/DELICATE tags stay readable when
+# selected; the hold bar on the right previews the chosen deal live; no HOLD title; fewer News.
+# The variants differ in damaged Crates, Crates steps and News:
+#   B1  COUNTS        "8 INTACT  4 DAMAGED, SELL AT 62%"; 1 Crate per press, holding speeds up;
+#                     three News headlines, the newest with its direction.
+#   B2  PIPS          one pip per Crate, a damaged one red and filled to its condition; steps
+#                     1 2 3 4 5 10 15 20 30 ... plus the limits; two News items with direction.
+#   B3  VALUE         "WORTH €24 100 HERE  DAMAGE -€3 800"; 1 Crate, SHIFT for 10; the newest
+#                     News large, two older ones dim.
 # F1 moves to the next Place (station, then each pad's Workshop; the old Place's prices freeze),
 # F2 toggles Contracts aboard (less room), F3 fires a News item (unseen marker), F4 a Hard landing
 # (Delicate and Fragile Crates lose condition), F5 cycles the balance.
@@ -20,8 +23,8 @@ extends Control
 enum Screen { MAIN, TRADE, SHIP, MARKET, BANK }
 
 const FONT := preload("res://fonts/Silkscreen-Regular.ttf")
-const VARIANTS := ["A", "B", "C"]
-const VARIANT_NAMES := ["PRICE BOARD", "TRADE DESK", "ROUTES"]
+const VARIANTS := ["B1", "B2", "B3"]
+const VARIANT_NAMES := ["COUNTS, HOLD TO SPEED UP", "CRATE PIPS, ROUND STEPS", "VALUE, SHIFT FOR 10"]
 const GREEN := Color(0.25, 1.0, 0.4)
 const ORANGE := Color(1.0, 0.62, 0.15)
 const WHITE := Color(0.9, 1.0, 0.92)
@@ -74,11 +77,13 @@ var tab := 0
 var on_tabs := false
 var row := 0
 var amount := 0
-# B: whether the selected Commodity is open, and the cursor over its buttons (-1: on the row).
-var b_open := false
-var b_button := -1
-# C: the Place you'd sell at.
-var c_target := 2
+# The open Commodities (any number), each row's own Crates amount, the list's scroll.
+var opened := {}
+var amounts := {}
+var list_scroll := 0.0
+# B1: how long LEFT or RIGHT has been held, and the time to the next repeat.
+var held_time := 0.0
+var repeat_left := 0.0
 var balance_index := 0
 var balance := BALANCES[0]
 var contracts := true
@@ -139,7 +144,18 @@ func key(p: int, c: int) -> String:
 
 
 func _process(delta: float) -> void:
-	var redraw := false
+	var redraw := screen in [Screen.TRADE, Screen.MARKET]
+	# B1: holding LEFT or RIGHT repeats, faster the longer it's held.
+	var d := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
+	if variant == 0 and d != 0 and opened.has(row) and popup.is_empty():
+		held_time += delta
+		if held_time > 0.35:
+			repeat_left -= delta
+			if repeat_left <= 0.0:
+				step(d)
+				repeat_left = lerpf(0.12, 0.02, clampf((held_time - 0.35) / 2.0, 0.0, 1.0))
+	else:
+		held_time = 0.0
 	if notice_left > 0.0:
 		notice_left -= delta
 		redraw = true
@@ -263,12 +279,32 @@ func highest() -> int:
 	return maxi(room(), 0)
 
 
-func step(direction: int) -> void:
-	var size := 1 if absi(amount + direction) <= 5 and absi(amount) <= 5 else 5
-	var next := amount + direction * size
-	if size == 5:
-		next = int(round(float(next) / 5.0)) * 5
-	amount = clampi(next, lowest(), highest())
+const LADDER := [0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+
+# B1 and B3: 1 Crate (B3: 10 with SHIFT). B2: the next round amount on LADDER, stopping at the
+# limits (all aboard, all the room) too.
+func step(direction: int, shift := false) -> void:
+	if variant == 1:
+		var stops := [lowest(), highest()]
+		for v: int in LADDER:
+			stops.append(v)
+			stops.append(-v)
+		stops = stops.filter(func(v: int) -> bool: return v >= lowest() and v <= highest())
+		stops.sort()
+		var next := amount
+		for v: int in stops:
+			if direction > 0 and v > amount:
+				next = v
+				break
+		if direction < 0:
+			for i in range(stops.size() - 1, -1, -1):
+				if stops[i] < amount:
+					next = stops[i]
+					break
+		amount = next
+		return
+	amount = clampi(amount + direction * (10 if shift and variant == 2 else 1), lowest(), highest())
 
 
 func reason() -> String:
@@ -354,7 +390,7 @@ func do_deal(c: int, n: int, total: int, litres: int) -> void:
 			"details": [["BUY-BACK", "100%" if place == 0 else "90%"]]})
 	handling = absi(n) * 0.1 + litres / 500.0
 	amount = 0
-	b_button = 0 if b_open else -1
+	amounts.erase(c)
 	show_notice("%s: HANDLING %d S" % [deal_label_past(n, co.name), ceili(handling)])
 
 
@@ -377,9 +413,8 @@ func move_place() -> void:
 	seen[place].age = 0
 	screen = Screen.MAIN if place == 0 else Screen.SHIP
 	amount = 0
-	c_target = 0 if place != 0 else 2
-	b_open = false
-	b_button = -1
+	opened = {}
+	amounts = {}
 
 
 func fire_news() -> void:
@@ -411,25 +446,9 @@ func hard_landing() -> void:
 	show_notice("HARD LANDING: DELICATE AND FRAGILE CRATES DAMAGED", true)
 
 
-# The Commodity under the cursor (C sorts its rows).
+# The Commodity under the cursor.
 func row_commodity() -> int:
-	if variant == 2:
-		return c_order()[clampi(row, 0, 5)]
 	return clampi(row, 0, 5)
-
-
-func c_order() -> Array:
-	var order := range(COMMODITIES.size())
-	order.sort_custom(func(a: int, b: int) -> bool: return margin(a) > margin(b))
-	return order
-
-
-func margin(c: int) -> int:
-	return known_pay(c_target, c) - asks(place, c)
-
-
-func c_targets() -> Array:
-	return range(PLACES.size()).filter(func(p: int) -> bool: return p != place)
 
 
 # Input
@@ -443,8 +462,8 @@ func _unhandled_input(event_in: InputEvent) -> void:
 			variant = (variant + 1) % VARIANTS.size()
 			row = 0
 			amount = 0
-			b_open = false
-			b_button = -1
+			opened = {}
+			amounts = {}
 		KEY_F1:
 			move_place()
 		KEY_F2:
@@ -538,109 +557,38 @@ func leave_market() -> void:
 
 
 func market_input(e: InputEvent) -> void:
-	match variant:
-		0:
-			a_input(e)
-		1:
-			b_input(e)
-		2:
-			c_input(e)
-
-
-# A: UP/DOWN rows (UP from the top reaches the tabs), ← → the deal, RETURN deals.
-func a_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_up"):
 		if row == 0:
 			on_tabs = screen == Screen.TRADE
 		else:
-			row -= 1
-			amount = 0
+			select_row(row - 1)
 	elif e.is_action_pressed("ui_down"):
-		row = mini(row + 1, 5)
-		amount = 0
-	elif e.is_action_pressed("ui_left"):
-		step(-1)
-	elif e.is_action_pressed("ui_right"):
-		step(1)
+		select_row(mini(row + 1, 5))
+	elif (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")) and opened.has(row):
+		var d := -1 if e.is_action_pressed("ui_left") else 1
+		var shift: bool = e is InputEventKey and e.shift_pressed
+		step(d, shift)
+		held_time = 0.0
+		repeat_left = 0.0
 	elif e.is_action_pressed("ui_accept"):
-		ask_deal()
+		if opened.has(row):
+			ask_deal()
+		else:
+			opened[row] = true
 	elif e.is_action_pressed("ui_cancel"):
-		leave_market()
-
-
-# B: rows; RETURN opens one, its buttons AMOUNT / MAX / DEAL walked with UP/DOWN; ESC closes.
-func b_input(e: InputEvent) -> void:
-	if b_open and b_button >= 0:
-		if e.is_action_pressed("ui_up"):
-			b_button -= 1
-		elif e.is_action_pressed("ui_down"):
-			if b_button < 2:
-				b_button += 1
-			else:
-				b_button = -1
-				row = mini(row + 1, 5)
-				b_open = false
-		elif e.is_action_pressed("ui_left") and b_button == 0:
-			step(-1)
-		elif e.is_action_pressed("ui_right") and b_button == 0:
-			step(1)
-		elif e.is_action_pressed("ui_accept"):
-			if b_button == 1:
-				amount = highest() if amount >= 0 else lowest()
-				b_button = 2
-			elif b_button == 2:
-				ask_deal()
-		elif e.is_action_pressed("ui_cancel"):
-			b_open = false
-			b_button = -1
-		return
-	if e.is_action_pressed("ui_up"):
-		if b_open:
-			b_open = false
-		elif row == 0:
-			on_tabs = screen == Screen.TRADE
-		else:
-			row -= 1
-		amount = 0
-	elif e.is_action_pressed("ui_down"):
-		if b_open:
-			b_button = 0
-		else:
-			row = mini(row + 1, 5)
+		if opened.has(row):
+			amounts.erase(row)
 			amount = 0
-	elif e.is_action_pressed("ui_accept"):
-		b_open = not b_open
-		b_button = 0 if b_open else -1
-		amount = 0
-	elif e.is_action_pressed("ui_cancel"):
-		if b_open:
-			b_open = false
+			opened.erase(row)
 		else:
 			leave_market()
 
 
-# C: row -1 is the SELL AT selector (← → cycles the Place); rows below as in A.
-func c_input(e: InputEvent) -> void:
-	if e.is_action_pressed("ui_up"):
-		if row == -1:
-			on_tabs = screen == Screen.TRADE
-		else:
-			row -= 1
-			amount = 0
-	elif e.is_action_pressed("ui_down"):
-		row = mini(row + 1, 5)
-		amount = 0
-	elif e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"):
-		var d := -1 if e.is_action_pressed("ui_left") else 1
-		if row == -1:
-			var t := c_targets()
-			c_target = t[posmod(t.find(c_target) + d, t.size())]
-		else:
-			step(d)
-	elif e.is_action_pressed("ui_accept") and row >= 0:
-		ask_deal()
-	elif e.is_action_pressed("ui_cancel"):
-		leave_market()
+# The cursor moves to another row, which keeps its own amount.
+func select_row(next: int) -> void:
+	amounts[row] = amount
+	row = next
+	amount = amounts.get(row, 0)
 
 
 func dump() -> void:
@@ -728,29 +676,35 @@ func hint_text() -> String:
 			return "UP DOWN MOVE   RETURN OPEN   ESC BACK"
 	if on_tabs or tab == 1:
 		return "LEFT RIGHT TABS   DOWN MARKET   ESC BACK"
-	match variant:
-		0:
-			return "UP DOWN COMMODITY   LEFT RIGHT CRATES   RETURN DEAL   ESC BACK"
-		1:
-			return "UP DOWN MOVE   LEFT RIGHT CRATES   RETURN OPEN / SELECT   ESC BACK"
-	return "UP DOWN MOVE   LEFT RIGHT CRATES / PLACE   RETURN DEAL   ESC BACK"
+	if opened.has(row):
+		return "UP DOWN MOVE   LEFT RIGHT CRATES   RETURN DEAL   ESC CLOSE"
+	return "UP DOWN MOVE   RETURN OPEN   ESC BACK"
 
 
 func _draw() -> void:
 	var view := Rect2(Vector2.ZERO, size)
 	draw_rect(view, BLACK)
 	var frame := view.grow(-MARGIN)
-	draw_rect(frame, ink(), false, BORDER)
 	var inner := frame.grow(-PADDING)
+	var rule_y := inner.position.y + HEADER + GAP
+	var hint_rule := inner.end.y - TEXT - GAP
+	var body := Rect2(inner.position.x, rule_y + GAP, inner.size.x, hint_rule - rule_y - 2.0 * GAP)
+	var market := screen in [Screen.TRADE, Screen.MARKET] and not (screen == Screen.TRADE and tab == 1)
+	# The Market list scrolls: draw it first, black out everything outside its window, then the rest.
+	if market:
+		var area := body
+		if screen == Screen.TRADE:
+			area = Rect2(body.position.x, body.position.y + 42.0, body.size.x, body.size.y - 42.0)
+		draw_b(area)
+		draw_rect(Rect2(0, 0, size.x, area.position.y), BLACK)
+		draw_rect(Rect2(0, area.end.y, size.x, size.y - area.end.y), BLACK)
+	draw_rect(frame, ink(), false, BORDER)
 	t(header_text(), inner.position.x, inner.position.y + HEADER, HEADER)
 	t(eur(balance), inner.position.x, inner.position.y + HEADER, HEADER, RED if balance < 0 else val(), inner.size.x,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	var rule_y := inner.position.y + HEADER + GAP
 	draw_line(Vector2(frame.position.x, rule_y), Vector2(frame.end.x, rule_y), ink(), LINE)
-	var hint_rule := inner.end.y - TEXT - GAP
 	draw_line(Vector2(frame.position.x, hint_rule), Vector2(frame.end.x, hint_rule), ink(), LINE)
 	t(hint_text(), inner.position.x, inner.end.y, TEXT, Color(0, 0, 0, 0), inner.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-	var body := Rect2(inner.position.x, rule_y + GAP, inner.size.x, hint_rule - rule_y - 2.0 * GAP)
 	match screen:
 		Screen.MAIN:
 			draw_main(body)
@@ -762,10 +716,8 @@ func _draw() -> void:
 			var area := body
 			if screen == Screen.TRADE:
 				area = draw_tabs(body)
-			if tab == 1 and screen == Screen.TRADE:
+			if not market:
 				draw_offers(area)
-			else:
-				[draw_a, draw_b, draw_c][variant].call(area)
 	if notice_left > 0.0:
 		t(notice, body.position.x, body.end.y, TEXT, RED if notice_red else val())
 	if not popup.is_empty():
@@ -889,86 +841,6 @@ func draw_bank(area: Rect2) -> void:
 			break
 
 
-func frag_tag(c: int, x: float, y_top: float) -> float:
-	var f: String = COMMODITIES[c].frag
-	if f == "":
-		return 0.0
-	return tag(f, x, y_top, RED if f == "FRAGILE" else val())
-
-
-# A: one grid.
-func draw_a(area: Rect2) -> void:
-	var x0 := area.position.x
-	var cols := {"name": x0, "ask": x0 + 250.0, "pay": x0 + 350.0, "far": x0 + 470.0, "aboard": area.end.x - 150.0}
-	var far_w: float = (cols.aboard - cols.far - 10.0) / 3.0
-	var others: Array = range(PLACES.size()).filter(func(p: int) -> bool: return p != place)
-	var y := area.position.y
-	# Header: HERE spans ASKS and PAYS; each other Place its name and age.
-	t(PLACES[place] + "  NOW", cols.ask, y + TEXT, TEXT, val())
-	for i in others.size():
-		t(PLACES[others[i]], cols.far + i * far_w, y + TEXT, TEXT, val())
-	t("ABOARD", cols.aboard, y + TEXT)
-	y += TEXT + 6.0
-	t("COMMODITY", cols.name, y + SMALL, SMALL, dim())
-	t("ASKS", cols.ask, y + SMALL, SMALL, dim())
-	t("PAYS", cols.pay, y + SMALL, SMALL, dim())
-	for i in others.size():
-		t("PAYS  " + age_text(others[i]), cols.far + i * far_w, y + SMALL, SMALL, dim())
-	t("ROOM %d" % room(), cols.aboard, y + SMALL, SMALL, dim())
-	y += SMALL + 8.0
-	var rh := 40.0
-	for c in COMMODITIES.size():
-		var sel := c == row and not on_tabs
-		var r := Rect2(x0, y, area.size.x, rh)
-		draw_rect(r, ink() if sel else Color(ink(), 0.08 if c % 2 == 0 else 0.04))
-		var fg := BLACK if sel else ink()
-		var fv := BLACK if sel else val()
-		var co: Dictionary = COMMODITIES[c]
-		t(co.name, cols.name + 6.0, y + 20.0, TEXT, fg)
-		if co.frag != "":
-			t(co.frag, cols.name + 6.0, y + 34.0, SMALL, BLACK if sel else (RED if co.frag == "FRAGILE" else dim()))
-		t(eur(asks(place, c)), cols.ask, y + 20.0, TEXT, fv)
-		t(eur(pays(place, c)), cols.pay, y + 20.0, TEXT, fv)
-		t(ROLE_TEXT[co.roles[place]], cols.ask, y + 34.0, SMALL, BLACK if sel else dim())
-		for i in others.size():
-			var p: int = others[i]
-			var better := known_pay(p, c) > asks(place, c)
-			t(eur(known_pay(p, c)), cols.far + i * far_w, y + 20.0, TEXT, BLACK if sel else (val() if better else dim()))
-			t(ROLE_TEXT[co.roles[p]], cols.far + i * far_w, y + 34.0, SMALL, BLACK if sel else dim())
-		var n := aboard(c)
-		t(str(n) if n > 0 else "-", cols.aboard, y + 20.0, TEXT, fv if n > 0 else (BLACK if sel else dim()))
-		if damaged(c):
-			t(groups_text(c), cols.aboard, y + 34.0, SMALL, BLACK if sel else RED)
-		y += rh
-	# Deal bar.
-	y += 10.0
-	var amt := Rect2(x0, y, 220.0, 34.0)
-	box(amt, not on_tabs)
-	t(amount_text(), amt.position.x, amt.get_center().y + TEXT / 2.0, TEXT, BLACK if not on_tabs else ink(), amt.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER)
-	var info := ""
-	if amount != 0:
-		info = "%s  %s %s" % [deal_label(), "TOTAL" if amount > 0 else "YOU GET", eur(deal_total(row_commodity(), amount))]
-	t(info, amt.end.x + 16.0, amt.get_center().y + TEXT / 2.0, TEXT, val())
-	var why := reason() if amount != 0 or handling > 0.0 else ""
-	if why == "" and fuel_sold(amount) > 0:
-		why = "SELLS %s L FUEL" % group(fuel_sold(amount))
-	t(why, amt.end.x + 16.0, amt.get_center().y + TEXT / 2.0, TEXT, RED, area.end.x - amt.end.x - 16.0,
-		HORIZONTAL_ALIGNMENT_RIGHT)
-	# NEWS strip: the latest three.
-	y += 34.0 + 12.0
-	draw_line(Vector2(x0, y), Vector2(area.end.x, y), dim(), 1.0)
-	y += 4.0
-	for i in mini(3, news.size()):
-		y += SMALL + 6.0
-		var n: Dictionary = news[i]
-		if i == 0:
-			t("NEWS", x0, y, SMALL)
-		var line: String = n.head + ("  " + n.dir if n.dir != "" else "")
-		t(line, x0 + 70.0, y, SMALL, val() if n.get("new", false) else ink(), area.size.x - 170.0)
-		t(news_age(n), x0, y, SMALL, dim(), area.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
-
-
 func news_age(n: Dictionary) -> String:
 	var h: int = n.age
 	if h == 0:
@@ -976,184 +848,322 @@ func news_age(n: Dictionary) -> String:
 	return "%d D AGO" % (h / 24) if h >= 24 else "%d H AGO" % h
 
 
-# B: list on the left, hold and news on the right.
+# A Fragility tag. On the selected (inverted) row it turns black with coloured text.
+func frag_tag(c: int, x: float, y_top: float, selected: bool) -> float:
+	var f: String = COMMODITIES[c].frag
+	if f == "":
+		return 0.0
+	var color := RED if f == "FRAGILE" else val()
+	if selected:
+		return tag(f, x, y_top, BLACK, SMALL, color)
+	return tag(f, x, y_top, color)
+
+
+func pulse() -> float:
+	return lerpf(0.15, 0.6, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5))
+
+
+# The list on the left: closed rows and any number of open ones, scrolled to keep the cursor's
+# row in view. The ship, its live hold bar and the News on the right.
 func draw_b(area: Rect2) -> void:
-	var lw := area.size.x * 0.6
+	var lw := area.size.x * 0.63
 	var x0 := area.position.x
-	var y := area.position.y
-	t("COMMODITY", x0 + 6.0, y + SMALL, SMALL, dim())
-	t("ASKS", x0 + 300.0, y + SMALL, SMALL, dim())
-	t("PAYS", x0 + 410.0, y + SMALL, SMALL, dim())
-	t("ABOARD", x0 + 6.0, y + SMALL, SMALL, dim(), lw - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
-	y += SMALL + 6.0
+	var top := area.position.y
+	var list_top := top + SMALL + 6.0
+	var list_bottom := area.end.y - 22.0
+	# Heights, then a scroll that keeps the cursor's whole block in view.
+	var heights := []
 	for c in COMMODITIES.size():
-		var co: Dictionary = COMMODITIES[c]
-		var sel := c == row and not on_tabs and b_button < 0
-		var r := Rect2(x0, y, lw, ROW_H)
-		draw_rect(r, ink() if sel else Color(ink(), 0.08 if c % 2 == 0 else 0.04))
-		var fg := BLACK if sel else ink()
-		t(co.name, x0 + 6.0, y + ROW_H - 7.0, TEXT, fg)
-		if co.frag != "":
-			tag(co.frag, x0 + 6.0 + tw(co.name) + 10.0, y + 6.0, BLACK if sel else (RED if co.frag == "FRAGILE" else val()))
-		t(eur(asks(place, c)), x0 + 300.0, y + ROW_H - 7.0, TEXT, BLACK if sel else val())
-		t(eur(pays(place, c)), x0 + 410.0, y + ROW_H - 7.0, TEXT, BLACK if sel else val())
-		var n := aboard(c)
-		t(str(n) if n > 0 else "-", x0, y + ROW_H - 7.0, TEXT, fg, lw - 6.0, HORIZONTAL_ALIGNMENT_RIGHT)
-		y += ROW_H
-		if c == row and b_open:
-			y = draw_b_details(c, Rect2(x0, y, lw, 0.0))
-	# Right column.
-	var rx := x0 + lw + 28.0
-	var rw := area.end.x - rx
-	y = area.position.y + SMALL
-	t("HOLD  SPARROW 1", rx, y, TEXT)
-	y += TEXT + 10.0
-	t("LOAD", rx, y, SMALL, dim())
-	t(load_text(), rx + 70.0, y, SMALL, val())
-	y += SMALL + 8.0
-	t("GOODS", rx, y, SMALL, dim())
-	t("%d CRATES" % goods_crates(), rx + 70.0, y, SMALL, val())
-	y += SMALL + 8.0
-	t("ROOM", rx, y, SMALL, dim())
-	t("%d CRATES  (FUEL CAP AFTER %d)" % [room(), maxi(FUEL_FREE - goods_crates() - cargo_crates(), 0)], rx + 70.0, y,
-		SMALL, val())
-	# Hold bar: Cargo, Goods, room; the fuel cap line.
-	y += 12.0
-	var bar := Rect2(rx, y, rw, 14.0)
-	var per := bar.size.x / HOLD_CRATES
-	draw_rect(Rect2(bar.position, Vector2(cargo_crates() * per, bar.size.y)), dim())
-	draw_rect(Rect2(bar.position + Vector2(cargo_crates() * per, 0), Vector2(goods_crates() * per, bar.size.y)), ink())
-	draw_rect(bar, ink(), false, LINE)
-	draw_line(Vector2(bar.position.x + FUEL_FREE * per, bar.position.y - 4.0), Vector2(bar.position.x + FUEL_FREE * per,
-		bar.end.y + 4.0), val(), LINE)
-	y += 30.0
-	draw_line(Vector2(rx, y), Vector2(area.end.x, y), dim(), 1.0)
-	y += SMALL + 10.0
-	t("NEWS", rx, y, TEXT)
-	for n: Dictionary in news:
-		if y > area.end.y - 30.0:
-			break
-		y += SMALL + 10.0
-		var fresh: bool = n.get("new", false)
-		var w := 0.0
-		if fresh:
-			w = tag("NEW", rx, y - SMALL - 2.0, val()) + 6.0
-		t(fit(n.head, SMALL, rw - 80.0 - w), rx + w, y, SMALL, val() if fresh else ink())
-		t(news_age(n), rx, y, SMALL, dim(), rw, HORIZONTAL_ALIGNMENT_RIGHT)
-		if n.dir != "":
-			y += SMALL + 4.0
-			t(fit(n.dir, SMALL, rw), rx, y, SMALL, dim())
+		heights.append(ROW_H + (details_height(c) if opened.has(c) else 0.0))
+	var start := 0.0
+	for c in row:
+		start += heights[c]
+	var end: float = start + heights[row]
+	if end - list_scroll > list_bottom - list_top:
+		list_scroll = end - (list_bottom - list_top)
+	if start < list_scroll:
+		list_scroll = start
+	var y := list_top - list_scroll
+	for c in COMMODITIES.size():
+		var h: float = heights[c]
+		if y + h > list_top and y < list_bottom:
+			draw_row(c, Rect2(x0, y, lw, ROW_H))
+			if opened.has(c):
+				draw_details(c, Rect2(x0, y + ROW_H, lw, h - ROW_H))
+		y += h
+	# Clip: black over what scrolled out, then the column heads on top.
+	draw_rect(Rect2(x0 - 2.0, top - 2.0, lw + 4.0, list_top - top + 2.0), BLACK)
+	draw_rect(Rect2(x0 - 2.0, list_bottom, lw + 4.0, area.end.y - list_bottom + 2.0), BLACK)
+	t("COMMODITY", x0 + 6.0, top + SMALL, SMALL, dim())
+	t("ASKS", x0 + 300.0, top + SMALL, SMALL, dim())
+	t("PAYS", x0 + 430.0, top + SMALL, SMALL, dim())
+	t("ABOARD", x0 + 6.0, top + SMALL, SMALL, dim(), lw - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var more := PackedStringArray()
+	if list_scroll > 0.5:
+		more.append("MORE ABOVE")
+	if y > list_bottom + 0.5:
+		more.append("MORE BELOW")
+	t("   ".join(more), x0, list_bottom + SMALL + 6.0, SMALL, dim(), lw, HORIZONTAL_ALIGNMENT_CENTER)
+	draw_side(Rect2(x0 + lw + 28.0, top, area.end.x - x0 - lw - 28.0, area.size.y))
 
 
-# An open Commodity: every Place's role and last-seen prices, its Crates aboard, then the buttons.
-func draw_b_details(c: int, r: Rect2) -> float:
+func draw_row(c: int, r: Rect2) -> void:
 	var co: Dictionary = COMMODITIES[c]
-	var y := r.position.y
-	var h := 8.0 + 4 * (SMALL + 8.0) + 14.0 + (SMALL + 8.0 if aboard(c) > 0 else 0.0) + 40.0 + SMALL + 8.0
-	draw_rect(Rect2(r.position.x, y, r.size.x, h), Color(ink(), 0.14))
-	y += 4.0
-	for p in PLACES.size():
-		y += SMALL + 8.0
-		t(PLACES[p], r.position.x + 16.0, y, SMALL, val() if p == place else ink())
-		t(ROLE_TEXT[co.roles[p]], r.position.x + 150.0, y, SMALL, dim())
-		t("ASKS " + eur(known_ask(p, c)), r.position.x + 250.0, y, SMALL, val())
-		t("PAYS " + eur(known_pay(p, c)), r.position.x + 380.0, y, SMALL, val())
-		t(age_text(p), r.position.x, y, SMALL, dim(), r.size.x - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
-	if aboard(c) > 0:
-		y += SMALL + 8.0
-		t("ABOARD  " + groups_text(c), r.position.x + 16.0, y, SMALL, RED if damaged(c) else val())
-	y += 14.0
-	var labels := [amount_text(), "MAX", deal_label() + ("  " + eur(deal_total(c, amount)) if amount != 0 else "")]
-	var widths := [170.0, 70.0, r.size.x - 32.0 - 170.0 - 70.0 - 16.0]
-	var bx := r.position.x + 16.0
-	for i in 3:
-		var b := Rect2(bx, y, widths[i], 32.0)
-		bx += widths[i] + 8.0
-		var blocked := i == 2 and reason() != ""
-		var col := dim() if blocked else ink()
-		var sel := i == b_button
-		if sel:
-			draw_rect(b, col)
-		else:
-			draw_rect(b, col, false, LINE)
-		t(labels[i], b.position.x, b.get_center().y + TEXT / 2.0, TEXT, BLACK if sel else col, b.size.x,
-			HORIZONTAL_ALIGNMENT_CENTER)
-		if i == 2:
-			var why := reason()
-			if why == "" and fuel_sold(amount) > 0:
-				why = "SELLS %s L FUEL" % group(fuel_sold(amount))
-			t(why, r.position.x + 16.0, b.end.y + SMALL + 6.0, SMALL, RED)
-	return r.position.y + h + 4.0
-
-
-# C: routes. SELL AT picks the other Place; rows sorted by margin per Crate.
-func draw_c(area: Rect2) -> void:
-	var lw := area.size.x * 0.7
-	var x0 := area.position.x
-	var y := area.position.y
-	var sel_target := row == -1 and not on_tabs
-	t("SELL AT", x0, y + 22.0, TEXT)
-	var r := Rect2(x0 + 110.0, y, 240.0, 32.0)
-	box(r, sel_target)
-	t("< %s >" % PLACES[c_target], r.position.x, r.get_center().y + TEXT / 2.0, TEXT, BLACK if sel_target else ink(),
-		r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-	t("SEEN " + age_text(c_target), r.end.x + 16.0, y + 22.0, TEXT, dim())
-	y += 44.0
-	var cols := [x0 + 6.0, x0 + 230.0, x0 + 360.0, x0 + 500.0, x0 + 640.0]
-	var heads := ["COMMODITY", "BUY HERE", "SELL THERE", "MARGIN", "ABOARD"]
-	for i in heads.size():
-		t(heads[i], cols[i], y + SMALL, SMALL, dim())
-	y += SMALL + 6.0
-	var order := c_order()
-	for i in order.size():
-		var c: int = order[i]
-		var co: Dictionary = COMMODITIES[c]
-		var sel := i == row and not on_tabs
-		var rr := Rect2(x0, y, lw, 34.0)
-		draw_rect(rr, ink() if sel else Color(ink(), 0.08 if i % 2 == 0 else 0.04))
-		var fg := BLACK if sel else ink()
-		t(co.name, cols[0], y + 22.0, TEXT, fg)
-		if co.frag != "":
-			t(co.frag[0], cols[0] + tw(co.name) + 8.0, y + 22.0, SMALL, BLACK if sel else RED)
-		t(eur(asks(place, c)), cols[1], y + 22.0, TEXT, BLACK if sel else val())
-		t(eur(known_pay(c_target, c)), cols[2], y + 22.0, TEXT, BLACK if sel else val())
-		var m := margin(c)
-		t(("+" if m > 0 else "") + eur(m), cols[3], y + 22.0, TEXT, BLACK if sel else (val() if m > 0 else RED))
-		var n := aboard(c)
-		t("-" if n == 0 else str(n), cols[4], y + 22.0, TEXT, fg)
-		y += 34.0
-	y += 10.0
-	var amt := Rect2(x0, y, 220.0, 34.0)
-	var on_rows := row >= 0 and not on_tabs
-	box(amt, on_rows)
-	t(amount_text(), amt.position.x, amt.get_center().y + TEXT / 2.0, TEXT, BLACK if on_rows else ink(), amt.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER)
-	if row >= 0 and amount != 0:
-		t("%s %s" % ["TOTAL" if amount > 0 else "YOU GET", eur(deal_total(row_commodity(), amount))], amt.end.x + 16.0,
-			amt.get_center().y + TEXT / 2.0, TEXT, val())
-	var why := reason() if amount != 0 or handling > 0.0 else ""
-	if why == "" and fuel_sold(amount) > 0:
-		why = "SELLS %s L FUEL" % group(fuel_sold(amount))
-	t(why, amt.position.x, amt.end.y + SMALL + 8.0, SMALL, RED)
-	t("ROOM %d CRATES" % room(), amt.position.x, amt.get_center().y + TEXT / 2.0, TEXT, dim(), lw,
+	var sel := c == row and not on_tabs
+	draw_rect(r, ink() if sel else Color(ink(), 0.08 if c % 2 == 0 else 0.04))
+	var fg := BLACK if sel else ink()
+	t(co.name, r.position.x + 6.0, r.position.y + ROW_H - 7.0, TEXT, fg)
+	frag_tag(c, r.position.x + 6.0 + tw(co.name) + 10.0, r.position.y + 6.0, sel)
+	t(eur(asks(place, c)), r.position.x + 300.0, r.position.y + ROW_H - 7.0, TEXT, BLACK if sel else val())
+	t(eur(pays(place, c)), r.position.x + 430.0, r.position.y + ROW_H - 7.0, TEXT, BLACK if sel else val())
+	var n := aboard(c)
+	var right := r.end.x - 6.0
+	t(str(n) if n > 0 else "-", r.position.x, r.position.y + ROW_H - 7.0, TEXT, fg, right - r.position.x,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	if row >= 0 and damaged(row_commodity()):
-		t("ABOARD " + groups_text(row_commodity()), amt.end.x + 16.0, amt.end.y + SMALL + 8.0, SMALL, RED)
-	# NEWS column.
-	var nx := x0 + lw + 24.0
-	var nw := area.end.x - nx
-	draw_line(Vector2(nx - 12.0, area.position.y), Vector2(nx - 12.0, area.end.y - 24.0), dim(), 1.0)
-	y = area.position.y + TEXT
-	t("NEWS", nx, y, TEXT)
-	for n: Dictionary in news:
-		if y > area.end.y - 50.0:
-			break
-		y += SMALL + 16.0
-		t(fit(n.head, SMALL, nw - 70.0), nx, y, SMALL, val() if n.get("new", false) else ink())
-		t(news_age(n), nx, y, SMALL, dim(), nw, HORIZONTAL_ALIGNMENT_RIGHT)
-		if n.dir != "":
-			y += SMALL + 4.0
-			t(fit(n.dir, SMALL - 2, nw), nx, y, SMALL - 2, dim())
+	if damaged(c):
+		var mark := damage_mark(c)
+		t(mark, r.position.x, r.position.y + ROW_H - 8.0, SMALL, BLACK if sel else RED,
+			right - r.position.x - tw(str(n)) - 10.0, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+# The closed row's hint that some Crates aboard are damaged.
+func damage_mark(c: int) -> String:
+	match variant:
+		0:
+			return "%d DAMAGED" % damaged_count(c)
+		1:
+			return "•"
+	return "-" + eur(damage_value(c))
+
+
+func damaged_count(c: int) -> int:
+	var n := 0
+	for g: Array in goods.get(c, []):
+		if g[1] < 100:
+			n += g[0]
+	return n
+
+
+# What the damage costs if every Crate were sold here now.
+func damage_value(c: int) -> int:
+	var lost := 0.0
+	for g: Array in goods.get(c, []):
+		lost += g[0] * pays(place, c) * (100 - g[1]) / 100.0
+	return int(round(lost))
+
+
+func worth(c: int) -> int:
+	var total := 0.0
+	for g: Array in goods.get(c, []):
+		total += g[0] * pays(place, c) * g[1] / 100.0
+	return int(round(total))
+
+
+const PLACE_LINE := 22.0
+const CONTROL_H := 32.0
+
+
+func details_height(c: int) -> float:
+	return 6.0 + PLACES.size() * PLACE_LINE + (condition_height(c) if aboard(c) > 0 else 0.0) + 10.0 + CONTROL_H \
+		+ SMALL + 14.0
+
+
+func condition_height(c: int) -> float:
+	return 24.0 if variant == 1 else PLACE_LINE
+
+
+# Every Place, this one on top: its role, ASKS and PAYS here, the others' last-seen PAYS (bright
+# when above what this Place asks); then the Crates aboard and the Crates control.
+func draw_details(c: int, r: Rect2) -> void:
+	var co: Dictionary = COMMODITIES[c]
+	var sel := c == row and not on_tabs
+	draw_rect(r, Color(ink(), 0.14))
+	var x := r.position.x + 16.0
+	var y := r.position.y + 6.0
+	var order := [place]
+	for p in PLACES.size():
+		if p != place:
+			order.append(p)
+	for p: int in order:
+		y += PLACE_LINE
+		var here := p == place
+		t(PLACES[p], x, y - 4.0, TEXT, val() if here else ink())
+		t(ROLE_TEXT[co.roles[p]], x + 150.0, y - 5.0, SMALL, dim())
+		if here:
+			t("ASKS", x + 250.0, y - 5.0, SMALL, dim())
+			t(eur(asks(p, c)), x + 250.0 + tw("ASKS ", SMALL), y - 4.0, TEXT, val())
+		var pay := known_pay(p, c)
+		var bright := here or pay > asks(place, c)
+		t("PAYS", x + 400.0, y - 5.0, SMALL, dim())
+		t(eur(pay), x + 400.0 + tw("PAYS ", SMALL), y - 4.0, TEXT, val() if bright else dim())
+		t(age_text(p), r.position.x, y - 5.0, SMALL, dim(), r.size.x - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	if aboard(c) > 0:
+		y = draw_condition(c, x, y, r.end.x - 12.0 - x)
+	y += 10.0
+	var amt := Rect2(x, y, 220.0, CONTROL_H)
+	box(amt, sel)
+	var a: int = amount if sel else amounts.get(c, 0)
+	t(amount_text_for(a), amt.position.x, amt.get_center().y + TEXT / 2.0, TEXT, BLACK if sel else ink(), amt.size.x,
+		HORIZONTAL_ALIGNMENT_CENTER)
+	if a != 0:
+		t("%s %s" % ["TOTAL" if a > 0 else "YOU GET", eur(deal_total(c, a))], amt.end.x + 16.0,
+			amt.get_center().y + TEXT / 2.0, TEXT, val())
+	var why := ""
+	if sel:
+		why = reason() if a != 0 or handling > 0.0 else ""
+		if why == "" and fuel_sold(a) > 0:
+			why = "SELLS %s L FUEL" % group(fuel_sold(a))
+	t(why, x, amt.end.y + SMALL + 6.0, SMALL, RED)
+	if sel and a == 0 and handling <= 0.0:
+		t(step_hint(), x, amt.end.y + SMALL + 6.0, SMALL, dim())
+
+
+func amount_text_for(a: int) -> String:
+	if a > 0:
+		return "< BUY +%d >" % a
+	if a < 0:
+		return "< SELL -%d >" % -a
+	return "< 0 CRATES >"
+
+
+func step_hint() -> String:
+	match variant:
+		0:
+			return "LEFT RIGHT 1 CRATE, HOLD TO SPEED UP"
+		1:
+			return "LEFT RIGHT 1 2 3 4 5 10 15 20 30 40 50 CRATES, AND THE LIMIT"
+	return "LEFT RIGHT 1 CRATE, SHIFT 10"
+
+
+# The Crates aboard, three ways. Returns the new y.
+func draw_condition(c: int, x: float, y: float, w: float) -> float:
+	var n := aboard(c)
+	match variant:
+		0:
+			y += PLACE_LINE
+			var bad := damaged_count(c)
+			t("ABOARD %d" % n, x, y - 4.0, TEXT, val())
+			if bad > 0:
+				var worst := 100
+				var best := 0
+				for g: Array in goods[c]:
+					if g[1] < 100:
+						worst = mini(worst, g[1])
+						best = maxi(best, g[1])
+				var range_text := "%d%%" % worst if worst == best else "%d-%d%%" % [worst, best]
+				t("%d INTACT   %d DAMAGED, SELL AT %s" % [n - bad, bad, range_text], x + 150.0, y - 5.0, SMALL, RED)
+		1:
+			y += 24.0
+			t("ABOARD %d" % n, x, y - 6.0, TEXT, val())
+			var px := x + 150.0
+			var pip := Vector2(8.0, 14.0)
+			for g: Array in goods[c]:
+				for i in g[0]:
+					if px + pip.x > x + w:
+						break
+					var cell := Rect2(px, y - 6.0 - pip.y, pip.x, pip.y)
+					if g[1] >= 100:
+						draw_rect(cell, val())
+					else:
+						var fill: float = pip.y * g[1] / 100.0
+						draw_rect(Rect2(cell.position.x, cell.end.y - fill, pip.x, fill), RED)
+						draw_rect(cell, RED, false, 1.0)
+					px += pip.x + 3.0
+			if damaged(c):
+				t("RED: DAMAGED, FILL = VALUE LEFT", px + 8.0, y - 6.0, SMALL, dim())
+		_:
+			y += PLACE_LINE
+			t("ABOARD %d" % n, x, y - 4.0, TEXT, val())
+			t("WORTH %s HERE" % eur(worth(c)), x + 150.0, y - 5.0, SMALL, val())
+			if damaged(c):
+				t("DAMAGE -%s" % eur(damage_value(c)), x + 360.0, y - 5.0, SMALL, RED)
+	return y
+
+
+# Right column: the ship, its Load and a hold bar that previews the chosen deal; then the News.
+func draw_side(r: Rect2) -> void:
+	var x := r.position.x
+	var y := r.position.y + TEXT
+	t("SPARROW 1", x, y, TEXT, val())
+	var a := amount if opened.has(row) else 0
+	var lines := [["LOAD", load_text()], ["GOODS", "%d CRATES" % goods_crates()],
+		["ROOM", "%d CRATES" % room() + ("" if a == 0 else ", AFTER %d" % (room() - a))]]
+	for l: Array in lines:
+		y += SMALL + 9.0
+		t(l[0], x, y, SMALL, dim())
+		t(l[1], x + 70.0, y, SMALL, val())
+	y += 14.0
+	var bar := Rect2(x, y, r.size.x, 16.0)
+	var per := bar.size.x / HOLD_CRATES
+	var cargo := cargo_crates()
+	var g := goods_crates()
+	var seg := func(from: float, count: float, color: Color) -> void:
+		if count > 0.0:
+			draw_rect(Rect2(bar.position.x + from * per, bar.position.y, count * per, bar.size.y), color)
+	seg.call(0.0, cargo, dim())
+	if a < 0:
+		seg.call(cargo, g + a, ink())
+		seg.call(cargo + g + a, -a, Color(ink(), pulse()))
+	else:
+		seg.call(cargo, g, ink())
+		var free_left := maxi(FUEL_FREE - cargo - g, 0)
+		seg.call(cargo + g, mini(a, free_left), Color(val(), pulse()))
+		seg.call(cargo + g + free_left, maxi(a - free_left, 0), Color(RED, pulse()))
+	draw_rect(bar, ink(), false, LINE)
+	var cap_x := bar.position.x + FUEL_FREE * per
+	draw_line(Vector2(cap_x, bar.position.y - 4.0), Vector2(cap_x, bar.end.y + 4.0), val(), LINE)
+	y = bar.end.y + SMALL + 4.0
+	t("CARGO", x, y, SMALL - 2, dim())
+	t("FUEL CAP", cap_x - tw("FUEL CAP", SMALL - 2) / 2.0, y, SMALL - 2, val())
+	if a > 0 and fuel_sold(a) > 0:
+		t("RED: SELLS FUEL", x, y, SMALL - 2, RED, r.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 16.0
+	draw_line(Vector2(x, y), Vector2(r.end.x, y), dim(), 1.0)
+	draw_news(Rect2(x, y + 8.0, r.size.x, r.end.y - y - 8.0))
+
+
+# The News, three ways: fewer items than before.
+func draw_news(r: Rect2) -> void:
+	var x := r.position.x
+	var y := r.position.y + TEXT
+	t("NEWS", x, y, TEXT)
+	match variant:
+		0:
+			# Three headlines, one line each; the newest also gets its direction.
+			for i in mini(3, news.size()):
+				var n: Dictionary = news[i]
+				y += SMALL + 12.0
+				t(fit(n.head, SMALL, r.size.x - 80.0), x, y, SMALL, val() if i == 0 else ink())
+				t(news_age(n), x, y, SMALL, dim(), r.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
+				if i == 0 and n.dir != "":
+					y += SMALL + 5.0
+					t(fit(n.dir, SMALL, r.size.x), x, y, SMALL, dim())
+		1:
+			# Two items, headline and direction.
+			for i in mini(2, news.size()):
+				var n: Dictionary = news[i]
+				y += SMALL + 14.0
+				t(fit(n.head, SMALL, r.size.x - 80.0), x, y, SMALL, val())
+				t(news_age(n), x, y, SMALL, dim(), r.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
+				y += SMALL + 5.0
+				t(fit(n.dir if n.dir != "" else "RUMOUR", SMALL, r.size.x), x, y, SMALL, ink() if n.dir != "" else dim())
+		_:
+			# The newest large, with its direction; two older ones dim underneath.
+			if news.is_empty():
+				return
+			var n: Dictionary = news[0]
+			t(news_age(n), x, y, SMALL, dim(), r.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
+			y += TEXT + 12.0
+			t(fit(n.head, TEXT, r.size.x), x, y, TEXT, val())
+			if n.dir != "":
+				y += SMALL + 8.0
+				t(fit(n.dir, SMALL, r.size.x), x, y, SMALL, ink())
+			y += 8.0
+			for i in range(1, mini(3, news.size())):
+				var o: Dictionary = news[i]
+				y += SMALL + 10.0
+				t(fit(o.head, SMALL, r.size.x - 80.0), x, y, SMALL, dim())
+				t(news_age(o), x, y, SMALL, dim(), r.size.x, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func draw_popup(view: Rect2) -> void:
