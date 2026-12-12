@@ -66,16 +66,40 @@ func run() -> void:
 			key("ui_up")
 		key("ui_accept")
 		await shot("%s_3_three_open" % name)
+	# B4: the row's name and its control are separate stops.
+	reset(3)
+	p.on_control = false
+	for i in 2:
+		key("ui_down")
+	key("ui_accept")
+	await shot("B4_1_ore_open_name_selected")
+	key("ui_down")
+	for i in 7:
+		key("ui_right")
+	await shot("B4_2_ore_control_buy")
+	key("ui_down")
+	key("ui_down")
+	key("ui_accept")
+	key("ui_down")
+	for i in 3:
+		key("ui_left")
+	await shot("B4_3_electronics_sell")
+	key("ui_up")
+	await shot("B4_4_electronics_name_return_closes")
+	key("ui_accept")
+	await shot("B4_5_electronics_closed")
 	# One Workshop view.
 	p.move_place()
 	p.move_place()
 	p.open_market(p.Screen.MARKET)
-	reset(0)
+	reset(3)
+	p.on_control = false
 	for i in 4:
 		key("ui_down")
 	key("ui_accept")
+	key("ui_down")
 	for i in 2:
 		key("ui_left")
-	await shot("B1_4_mine_workshop")
+	await shot("B4_6_mine_workshop")
 	print("saved to ", out)
 	quit()

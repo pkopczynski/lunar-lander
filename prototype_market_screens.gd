@@ -13,6 +13,9 @@ extends Control
 #                     three News headlines, the newest with its direction.
 #   B2  PIPS          one pip per Crate, a damaged one red and filled to its condition; steps
 #                     1 2 3 4 5 10 15 20 30 ... plus the limits; two News items with direction.
+#   B4  COMBINED      round 3, the user's pick: B3's News, B2's pips with B1's words, B1's steps,
+#                     and two cursor stops per open row: its name (RETURN opens or closes it) and
+#                     its Crates control (LEFT/RIGHT Crates, RETURN deals).
 #   B3  VALUE         "WORTH €24 100 HERE  DAMAGE -€3 800"; 1 Crate, SHIFT for 10; the newest
 #                     News large, two older ones dim.
 # F1 moves to the next Place (station, then each pad's Workshop; the old Place's prices freeze),
@@ -23,8 +26,9 @@ extends Control
 enum Screen { MAIN, TRADE, SHIP, MARKET, BANK }
 
 const FONT := preload("res://fonts/Silkscreen-Regular.ttf")
-const VARIANTS := ["B1", "B2", "B3"]
-const VARIANT_NAMES := ["COUNTS, HOLD TO SPEED UP", "CRATE PIPS, ROUND STEPS", "VALUE, SHIFT FOR 10"]
+const VARIANTS := ["B1", "B2", "B3", "B4"]
+const VARIANT_NAMES := ["COUNTS, HOLD TO SPEED UP", "CRATE PIPS, ROUND STEPS", "VALUE, SHIFT FOR 10",
+	"COMBINED"]
 const GREEN := Color(0.25, 1.0, 0.4)
 const ORANGE := Color(1.0, 0.62, 0.15)
 const WHITE := Color(0.9, 1.0, 0.92)
@@ -68,7 +72,9 @@ const NEWS_POOL := [
 	["SOLAR STORM", "ELECTRONICS PRICES RISING EVERYWHERE"],
 ]
 
-var variant := 0
+var variant := 3
+# B4: whether the cursor is on the open row's Crates control rather than its name.
+var on_control := false
 var place := 0
 var screen := Screen.MAIN
 var tile := 2
@@ -147,7 +153,8 @@ func _process(delta: float) -> void:
 	var redraw := screen in [Screen.TRADE, Screen.MARKET]
 	# B1: holding LEFT or RIGHT repeats, faster the longer it's held.
 	var d := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
-	if variant == 0 and d != 0 and opened.has(row) and popup.is_empty():
+	var on_crates := opened.has(row) and (variant == 0 or variant == 3 and on_control)
+	if d != 0 and on_crates and popup.is_empty():
 		held_time += delta
 		if held_time > 0.35:
 			repeat_left -= delta
@@ -557,6 +564,9 @@ func leave_market() -> void:
 
 
 func market_input(e: InputEvent) -> void:
+	if variant == 3:
+		b4_input(e)
+		return
 	if e.is_action_pressed("ui_up"):
 		if row == 0:
 			on_tabs = screen == Screen.TRADE
@@ -582,6 +592,39 @@ func market_input(e: InputEvent) -> void:
 			opened.erase(row)
 		else:
 			leave_market()
+
+
+# B4: an open row has two stops, its name and its Crates control.
+func b4_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_up"):
+		if on_control:
+			on_control = false
+		elif row == 0:
+			on_tabs = screen == Screen.TRADE
+		else:
+			select_row(row - 1)
+			on_control = opened.has(row)
+	elif e.is_action_pressed("ui_down"):
+		if not on_control and opened.has(row):
+			on_control = true
+		elif row < 5:
+			select_row(row + 1)
+			on_control = false
+	elif (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")) and on_control:
+		step(-1 if e.is_action_pressed("ui_left") else 1)
+		held_time = 0.0
+		repeat_left = 0.0
+	elif e.is_action_pressed("ui_accept"):
+		if on_control:
+			ask_deal()
+		elif opened.has(row):
+			opened.erase(row)
+			amounts.erase(row)
+			amount = 0
+		else:
+			opened[row] = true
+	elif e.is_action_pressed("ui_cancel"):
+		leave_market()
 
 
 # The cursor moves to another row, which keeps its own amount.
@@ -676,6 +719,10 @@ func hint_text() -> String:
 			return "UP DOWN MOVE   RETURN OPEN   ESC BACK"
 	if on_tabs or tab == 1:
 		return "LEFT RIGHT TABS   DOWN MARKET   ESC BACK"
+	if variant == 3:
+		if on_control:
+			return "UP DOWN MOVE   LEFT RIGHT CRATES   RETURN DEAL   ESC BACK"
+		return "UP DOWN MOVE   RETURN %s   ESC BACK" % ("CLOSE" if opened.has(row) else "OPEN")
 	if opened.has(row):
 		return "UP DOWN MOVE   LEFT RIGHT CRATES   RETURN DEAL   ESC CLOSE"
 	return "UP DOWN MOVE   RETURN OPEN   ESC BACK"
@@ -909,7 +956,7 @@ func draw_b(area: Rect2) -> void:
 
 func draw_row(c: int, r: Rect2) -> void:
 	var co: Dictionary = COMMODITIES[c]
-	var sel := c == row and not on_tabs
+	var sel := c == row and not on_tabs and not (variant == 3 and on_control)
 	draw_rect(r, ink() if sel else Color(ink(), 0.08 if c % 2 == 0 else 0.04))
 	var fg := BLACK if sel else ink()
 	t(co.name, r.position.x + 6.0, r.position.y + ROW_H - 7.0, TEXT, fg)
@@ -929,7 +976,7 @@ func draw_row(c: int, r: Rect2) -> void:
 # The closed row's hint that some Crates aboard are damaged.
 func damage_mark(c: int) -> String:
 	match variant:
-		0:
+		0, 3:
 			return "%d DAMAGED" % damaged_count(c)
 		1:
 			return "•"
@@ -969,14 +1016,14 @@ func details_height(c: int) -> float:
 
 
 func condition_height(c: int) -> float:
-	return 24.0 if variant == 1 else PLACE_LINE
+	return [PLACE_LINE, 24.0, PLACE_LINE, 24.0 + PLACE_LINE][variant]
 
 
 # Every Place, this one on top: its role, ASKS and PAYS here, the others' last-seen PAYS (bright
 # when above what this Place asks); then the Crates aboard and the Crates control.
 func draw_details(c: int, r: Rect2) -> void:
 	var co: Dictionary = COMMODITIES[c]
-	var sel := c == row and not on_tabs
+	var sel := c == row and not on_tabs and (variant != 3 or on_control)
 	draw_rect(r, Color(ink(), 0.14))
 	var x := r.position.x + 16.0
 	var y := r.position.y + 6.0
@@ -1028,55 +1075,71 @@ func amount_text_for(a: int) -> String:
 
 func step_hint() -> String:
 	match variant:
-		0:
+		0, 3:
 			return "LEFT RIGHT 1 CRATE, HOLD TO SPEED UP"
 		1:
 			return "LEFT RIGHT 1 2 3 4 5 10 15 20 30 40 50 CRATES, AND THE LIMIT"
 	return "LEFT RIGHT 1 CRATE, SHIFT 10"
 
 
-# The Crates aboard, three ways. Returns the new y.
+# The Crates aboard: B1 words, B2 pips, B3 value, B4 pips then words. Returns the new y.
 func draw_condition(c: int, x: float, y: float, w: float) -> float:
-	var n := aboard(c)
 	match variant:
 		0:
 			y += PLACE_LINE
-			var bad := damaged_count(c)
-			t("ABOARD %d" % n, x, y - 4.0, TEXT, val())
-			if bad > 0:
-				var worst := 100
-				var best := 0
-				for g: Array in goods[c]:
-					if g[1] < 100:
-						worst = mini(worst, g[1])
-						best = maxi(best, g[1])
-				var range_text := "%d%%" % worst if worst == best else "%d-%d%%" % [worst, best]
-				t("%d INTACT   %d DAMAGED, SELL AT %s" % [n - bad, bad, range_text], x + 150.0, y - 5.0, SMALL, RED)
+			t("ABOARD %d" % aboard(c), x, y - 4.0, TEXT, val())
+			draw_condition_words(c, x + 150.0, y)
 		1:
-			y += 24.0
-			t("ABOARD %d" % n, x, y - 6.0, TEXT, val())
-			var px := x + 150.0
-			var pip := Vector2(8.0, 14.0)
-			for g: Array in goods[c]:
-				for i in g[0]:
-					if px + pip.x > x + w:
-						break
-					var cell := Rect2(px, y - 6.0 - pip.y, pip.x, pip.y)
-					if g[1] >= 100:
-						draw_rect(cell, val())
-					else:
-						var fill: float = pip.y * g[1] / 100.0
-						draw_rect(Rect2(cell.position.x, cell.end.y - fill, pip.x, fill), RED)
-						draw_rect(cell, RED, false, 1.0)
-					px += pip.x + 3.0
-			if damaged(c):
-				t("RED: DAMAGED, FILL = VALUE LEFT", px + 8.0, y - 6.0, SMALL, dim())
-		_:
+			y = draw_pips(c, x, y, w, true)
+		2:
 			y += PLACE_LINE
-			t("ABOARD %d" % n, x, y - 4.0, TEXT, val())
+			t("ABOARD %d" % aboard(c), x, y - 4.0, TEXT, val())
 			t("WORTH %s HERE" % eur(worth(c)), x + 150.0, y - 5.0, SMALL, val())
 			if damaged(c):
 				t("DAMAGE -%s" % eur(damage_value(c)), x + 360.0, y - 5.0, SMALL, RED)
+		3:
+			y = draw_pips(c, x, y, w, false)
+			y += PLACE_LINE
+			draw_condition_words(c, x + 150.0, y)
+	return y
+
+
+# "8 INTACT   4 DAMAGED, SELL AT 38-76%" on the line at y.
+func draw_condition_words(c: int, x: float, y: float) -> void:
+	var bad := damaged_count(c)
+	if bad == 0:
+		t("%d INTACT" % aboard(c), x, y - 5.0, SMALL, dim())
+		return
+	var worst := 100
+	var best := 0
+	for g: Array in goods[c]:
+		if g[1] < 100:
+			worst = mini(worst, g[1])
+			best = maxi(best, g[1])
+	var range_text := "%d%%" % worst if worst == best else "%d-%d%%" % [worst, best]
+	t("%d INTACT   %d DAMAGED, SELL AT %s" % [aboard(c) - bad, bad, range_text], x, y - 5.0, SMALL, RED)
+
+
+# One pip per Crate: a full one intact, a red one filled to its condition.
+func draw_pips(c: int, x: float, y: float, w: float, legend: bool) -> float:
+	y += 24.0
+	t("ABOARD %d" % aboard(c), x, y - 6.0, TEXT, val())
+	var px := x + 150.0
+	var pip := Vector2(8.0, 14.0)
+	for g: Array in goods[c]:
+		for i in g[0]:
+			if px + pip.x > x + w:
+				break
+			var cell := Rect2(px, y - 6.0 - pip.y, pip.x, pip.y)
+			if g[1] >= 100:
+				draw_rect(cell, val())
+			else:
+				var fill: float = pip.y * g[1] / 100.0
+				draw_rect(Rect2(cell.position.x, cell.end.y - fill, pip.x, fill), RED)
+				draw_rect(cell, RED, false, 1.0)
+			px += pip.x + 3.0
+	if legend and damaged(c):
+		t("RED: DAMAGED, FILL = VALUE LEFT", px + 8.0, y - 6.0, SMALL, dim())
 	return y
 
 
