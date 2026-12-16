@@ -107,7 +107,7 @@ Camera ──► Lander (its parent), World and Station constants
 | `Lander.recovery_requested` | R while Crashed or Stranded | `Office.recover()`: `Hangar.recover()` docks the ship, the Office opens |
 | `Economy.changed`, `Hangar.changed` | A Career change: a Transaction, accepting or removing a Contract, the start of loading; a purchase, sale, Ship swap, fitting, removal, repair or repack | `CareerSave.request()`: one write at the end of the frame (none during a Test flight) |
 | `Lander.undocked` | Lifted off out of the parking spot | `CareerSave.start_flight()`: sets the flight-under-way marker (not during a Test flight) and requests a write; `landed_on_pad`, `docked_at_station`, `crashed` and `stranded` go to `CareerSave.end_flight()`, after their other handlers: it clears the marker and requests a write |
-| `Economy.paid_out` | Unloading finished and Contracts were settled | `show_payout()` in `hud.gd` |
+| `Economy.paid_out` | Unloading finished and Contracts were settled | `show_payout()` in `hud.gd`, and `show_payout()` in `office.gd` (only while a Workshop shows) |
 | `Economy.offer_expired` | An offer timed out | `TransportOffersScreen.on_offer_expired()` |
 
 ## Who may change what

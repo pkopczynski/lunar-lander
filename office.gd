@@ -18,7 +18,12 @@ extends CanvasLayer
 # WORKSHOP` (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE`
 # (`palette`). It doesn't pause the world: the ship stays held instead, and the Workshop swallows
 # every key so none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
-# releasing the ship. The question goes if the ship stops being Landed.
+# releasing the ship. The question goes if the ship stops being Landed. Unloading that finishes
+# while it shows (`Economy.paid_out`, `show_payout()`) floats the payout above the balance in
+# `Hud.PAYOUT_COLOR`: it pulses, holds, then counts into the balance (`payout_text()`,
+# `payout_left()`). The balance is credited at once; only the header lags (`shown_balance()`, which
+# `balance_text()` and `balance_red()` read), so purchase checks must read `economy.balance`, never
+# the header. Closing the Terminal drops the float.
 #
 # A Test flight (TEST FLIGHT on a Ship page, `start_test_flight()`; the Hangar's `test_flight`) swaps
 # those questions for "FINISH TEST FLIGHT?" (Yes selected, `ask_to_finish_test_flight()`): docking,
@@ -92,6 +97,17 @@ const SCREEN_TITLES := {
 const RATING_BLOCKS := 5
 # Seconds the notice line shows.
 const NOTICE_TIME := 2.5
+# The payout float above a Workshop's balance, in the HUD's payout green: it pulses (shrinks to
+# PAYOUT_PULSE_SCALE and back), holds, then counts down into the balance, fading out at the end.
+const PAYOUT_PULSE_TIME := 0.2
+const PAYOUT_PULSE_SCALE := 0.85
+const PAYOUT_HOLD_TIME := 0.3
+const PAYOUT_TRANSFER_TIME := 1.5
+const PAYOUT_FADE_TIME := 0.3
+# ease() curve for the transfer: fast start, slow finish.
+const PAYOUT_TRANSFER_EASE := 0.4
+# Between the float's baseline and the top of the balance's capitals.
+const PAYOUT_GAP := 6.0
 
 const FONT := preload("res://fonts/Silkscreen-Regular.ttf")
 const Hud := preload("res://hud.gd")
@@ -178,12 +194,17 @@ var question_warning := ""
 var notice_text := ""
 var notice_red := false
 var notice_left := 0.0
+# The payout float's total, and the seconds since it appeared (-1 with none showing).
+var payout_total := 0
+var payout_age := -1.0
 # The Career was restored from an Abandoned flight: the main screen says so until the Office closes.
 var flight_abandoned := false
 # Whether the Terminal is powering on or off. Office input is ignored meanwhile.
 var powering := false
 # How far the Terminal's picture is powered on: 0 is off, 1 fully on.
 var power := 1.0
+# The power effect's squash of the picture, which anything drawn with its own transform composes with.
+var picture_transform := Transform2D.IDENTITY
 var shipyard: ShipyardScreen
 var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
@@ -212,6 +233,7 @@ func _ready() -> void:
 	lander.docked_at_station.connect(ask_to_enter)
 	lander.landed_on_pad.connect(ask_to_enter_workshop)
 	lander.recovery_requested.connect(recover)
+	economy.paid_out.connect(show_payout)
 
 
 # The Transport offers' countdowns tick every second; open details grow open.
@@ -223,6 +245,11 @@ func _process(delta: float) -> void:
 	bank_account.tick(delta)
 	if notice_left > 0.0:
 		notice_left = maxf(notice_left - delta, 0.0)
+		terminal.queue_redraw()
+	if payout_age >= 0.0:
+		payout_age += delta
+		if payout_age >= payout_duration():
+			payout_age = -1.0
 		terminal.queue_redraw()
 	# The FUEL screen's bar pulses, and fuel being pumped changes the Hangar's readouts.
 	if showing and (screen in [Screen.TRANSPORT_OFFERS, Screen.BANK_ACCOUNT, Screen.FUEL] or hangar.pumping):
@@ -346,6 +373,18 @@ func show_notice(text: String, red := false) -> void:
 	notice_left = NOTICE_TIME
 
 
+# Unloading paid out: only the Workshop's Terminal, while showing, floats the total above its balance.
+# The money is in the balance already; the header lags behind it until the float has counted in.
+func show_payout(total: int) -> void:
+	if showing and in_workshop():
+		payout_total = total
+		payout_age = 0.0
+
+
+static func payout_duration() -> float:
+	return PAYOUT_PULSE_TIME + PAYOUT_HOLD_TIME + PAYOUT_TRANSFER_TIME
+
+
 func handle_popup_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_left"):
 		selected_button = Choice.YES
@@ -433,6 +472,7 @@ func close() -> void:
 	visible = false
 	popup = PopupKind.NONE
 	flight_abandoned = false
+	payout_age = -1.0
 	get_tree().paused = false
 
 
@@ -621,12 +661,31 @@ func header_tag_text() -> String:
 	return tester.tag_text()
 
 
+# The header's balance: the real one, less what the payout float hasn't counted in yet.
+func shown_balance() -> int:
+	return economy.balance - payout_left()
+
+
 func balance_text() -> String:
-	return Economy.eur(economy.balance)
+	return Economy.eur(shown_balance())
 
 
 func balance_red() -> bool:
-	return economy.balance < 0
+	return shown_balance() < 0
+
+
+# What the payout float still holds: the whole total through the pulse and hold, then counting
+# down to 0 through the transfer; 0 with no float.
+func payout_left() -> int:
+	if payout_age < 0.0:
+		return 0
+	var transferred := clampf((payout_age - PAYOUT_PULSE_TIME - PAYOUT_HOLD_TIME) / PAYOUT_TRANSFER_TIME, 0.0, 1.0)
+	return roundi(payout_total * (1.0 - ease(transferred, PAYOUT_TRANSFER_EASE)))
+
+
+# The payout float over a Workshop's balance (+€30 000, counting down), or "" with none.
+func payout_text() -> String:
+	return "" if payout_age < 0.0 else "+" + Economy.eur(payout_left())
 
 
 # The notice line showing, or "".
@@ -679,10 +738,12 @@ func draw_terminal() -> void:
 	var picture_scale := maxf(ease((power - LINE_SHARE) / (1.0 - LINE_SHARE), POWER_EASE), MIN_PICTURE_SCALE)
 	var centre := view.get_center()
 	var scale := Vector2(1.0, picture_scale)
-	terminal.draw_set_transform(centre - centre * scale, 0.0, scale)
+	picture_transform = Transform2D(0.0, scale, 0.0, centre - centre * scale)
+	terminal.draw_set_transform_matrix(picture_transform)
 	draw_screen(view)
 	if picture_scale < 1.0:
 		terminal.draw_rect(view, Color(palette.glow, GLOW_ALPHA * (1.0 - picture_scale)))
+	picture_transform = Transform2D.IDENTITY
 	terminal.draw_set_transform(Vector2.ZERO)
 	draw_scanlines(view)
 
@@ -712,6 +773,8 @@ func draw_screen(view: Rect2) -> void:
 			-HEADER_SIZE / 2.0 - TEXT_SIZE / 2.0 - TAG_PADDING.y), Tester.INK)
 	draw_text(balance_text(), header_baseline, HEADER_SIZE, inner.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
 		palette.error if balance_red() else palette.value)
+	if payout_text() != "":
+		draw_payout(Vector2(inner.end.x, inner.position.y - PAYOUT_GAP))
 	var rule_y := inner.position.y + HEADER_SIZE + LINE_GAP
 	terminal.draw_line(Vector2(frame.position.x, rule_y), Vector2(frame.end.x, rule_y), palette.ink, LINE_WIDTH)
 
@@ -745,6 +808,21 @@ func draw_screen(view: Rect2) -> void:
 			palette.error if notice_red else palette.value)
 	if popup != PopupKind.NONE:
 		draw_popup(view)
+
+
+# The payout float, its baseline ending at baseline_right (in the padding above the balance), in
+# the HUD's payout green: shrinking and growing back through the pulse, fading out at the end.
+func draw_payout(baseline_right: Vector2) -> void:
+	var text := payout_text()
+	var width := text_width(text, HEADER_SIZE)
+	var pulse := sin(PI * minf(payout_age / PAYOUT_PULSE_TIME, 1.0))
+	var scale := lerpf(1.0, PAYOUT_PULSE_SCALE, pulse)
+	var pivot := baseline_right - Vector2(width / 2.0, HEADER_SIZE / 2.0)
+	terminal.draw_set_transform_matrix(picture_transform * Transform2D(0.0, Vector2(scale, scale), 0.0, pivot - pivot * scale))
+	var fade := clampf((payout_duration() - payout_age) / PAYOUT_FADE_TIME, 0.0, 1.0)
+	draw_text(text, baseline_right - Vector2(width, 0.0), HEADER_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT,
+		Color(Hud.PAYOUT_COLOR, fade))
+	terminal.draw_set_transform_matrix(picture_transform)
 
 
 # The area between the header's and the key hint's rules, where the current screen draws.

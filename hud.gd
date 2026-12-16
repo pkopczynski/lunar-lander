@@ -46,7 +46,7 @@ const TEST_FLIGHT_TOP := 40.0
 # Tester mode's tag in the top-left corner, in the Tester panel's colour.
 const TESTER_TAG_MARGIN := Vector2(24, 40)
 
-# The payout that rises above the ship and fades.
+# The payout that rises above the ship and fades. A Workshop's payout float uses the same green.
 const PAYOUT_COLOR := Color(0.3, 1.0, 0.4)
 const PAYOUT_FONT_SIZE := 20
 const PAYOUT_WIDTH := 200.0
