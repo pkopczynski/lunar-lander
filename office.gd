@@ -4,7 +4,9 @@ extends CanvasLayer
 # the Hangar (and each owned ship's Ship page and its UPGRADES and FUEL screens), Transport offers and the Bank account. It pauses
 # the world while showing. O while the ship is Docked and free opens it, and while it's Landed and free the pad's
 # Workshop (`can_open_by_key()`, which the HUD's hint reads too), holding the ship as Yes on "ENTER THE OFFICE?" does. R after a crash or while Stranded opens it by Recovery (`recover()`), and it can't be left
-# while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. Buying, selling and the Ship swap go through the Hangar's and the
+# while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. After
+# an Abandoned flight the CareerSave sets `flight_abandoned`, and the main screen says
+# FLIGHT_ABANDONED_TEXT (`main_notice()`) until the Office closes. Buying, selling and the Ship swap go through the Hangar's and the
 # Economy's named operations; it never edits an owned ship itself. It never opens by itself: the
 # Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
 # `house_selected`; Down goes back) powers it off and opens the Title screen.
@@ -72,6 +74,8 @@ const REMOVE_CONTRACT_TEXT := "REMOVE CONTRACT?"
 const CANCEL_MISSION_TEXT := "CANCEL MISSION?"
 const IN_SERVICE_TEXT := "IN SERVICE"
 const WRECKED_TEXT := "WRECKED"
+# The main screen's line after an Abandoned flight, until the Office closes.
+const FLIGHT_ABANDONED_TEXT := "FLIGHT ABANDONED — CONTRACTS CANCELLED"
 # Why the Office can't be left: the ship in service can't fly.
 const WRECK_IN_SERVICE := "WRECK IN SERVICE: REPAIR IT OR PUT ANOTHER SHIP IN SERVICE"
 const VERSION_PREFIX := "V"
@@ -174,6 +178,8 @@ var question_warning := ""
 var notice_text := ""
 var notice_red := false
 var notice_left := 0.0
+# The Career was restored from an Abandoned flight: the main screen says so until the Office closes.
+var flight_abandoned := false
 # Whether the Terminal is powering on or off. Office input is ignored meanwhile.
 var powering := false
 # How far the Terminal's picture is powered on: 0 is off, 1 fully on.
@@ -426,6 +432,7 @@ func close() -> void:
 	showing = false
 	visible = false
 	popup = PopupKind.NONE
+	flight_abandoned = false
 	get_tree().paused = false
 
 
@@ -579,6 +586,12 @@ func main_lines() -> PackedStringArray:
 	if not hangar.in_service.is_wreck():
 		return PackedStringArray()
 	return PackedStringArray([hangar.in_service.name, WRECKED_TEXT])
+
+
+# The main screen's notice under its lines: FLIGHT ABANDONED — CONTRACTS CANCELLED after an
+# Abandoned flight, until the Office closes; "" otherwise.
+func main_notice() -> String:
+	return FLIGHT_ABANDONED_TEXT if flight_abandoned else ""
 
 
 func selected_tile() -> String:
@@ -766,18 +779,23 @@ func draw_tiles(area: Rect2) -> void:
 		x += tile_width + TILE_GAP
 
 
-# Under the tiles, centred: the ship in service's name in white and its red WRECKED tag.
+# Under the tiles, centred: the ship in service's name in white and its red WRECKED tag, then the
+# main screen's notice in white.
 func draw_main_lines(area: Rect2) -> void:
 	var lines := main_lines()
-	if lines.is_empty():
-		return
-	var name_text := lines[0] + " "
-	var tag_size := FONT.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE) + 2.0 * TAG_PADDING
-	var width := text_width(name_text, STAT_SIZE) + tag_size.x
-	var baseline := Vector2(area.get_center().x - width / 2.0,
-		area.get_center().y + TILE_SIZE.y / 2.0 + TILE_GAP + STAT_SIZE)
-	draw_text(name_text, baseline, STAT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.value)
-	draw_tag(lines[1], baseline + Vector2(text_width(name_text, STAT_SIZE), -STAT_SIZE / 2.0 - tag_size.y / 2.0), palette.error)
+	var notice_line := main_notice()
+	var top := area.get_center().y + TILE_SIZE.y / 2.0 + TILE_GAP
+	if not lines.is_empty():
+		var name_text := lines[0] + " "
+		var tag_size := FONT.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE) + 2.0 * TAG_PADDING
+		var width := text_width(name_text, STAT_SIZE) + tag_size.x
+		var baseline := Vector2(area.get_center().x - width / 2.0, top + STAT_SIZE)
+		draw_text(name_text, baseline, STAT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.value)
+		draw_tag(lines[1], baseline + Vector2(text_width(name_text, STAT_SIZE), -STAT_SIZE / 2.0 - tag_size.y / 2.0), palette.error)
+		top += STAT_SIZE + LINE_GAP
+	if notice_line != "":
+		draw_text(notice_line, Vector2(area.position.x, top + TEXT_SIZE), TEXT_SIZE, area.size.x,
+			HORIZONTAL_ALIGNMENT_CENTER, palette.value)
 
 
 # A button the player may not be able to take: its label and a price, inverted while selected.

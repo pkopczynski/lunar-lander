@@ -11,7 +11,7 @@ extends Node
 # destination included; removing one before loading puts it back in the pool in number order, even
 # past 7, with the time left it had when accepted; `offer_expired` when an offer expires), the
 # delivery `phase` (`Economy.Phase`: NONE → LOADING → DELIVERING → UNLOADING → NONE, or DELIVERING →
-# NONE by `cancel_mission()`; each change in one function that checks the phase it leaves;
+# NONE by `cancel_mission()`, or `cancel_mission(true)` for an Abandoned flight; each change in one function that checks the phase it leaves;
 # `mission_under_way()` while DELIVERING, when no offer fits: `MISSION UNDER WAY`) with the loading
 # and unloading countdowns, the delivery clock, the local time when loading finished (`loaded_at`)
 # and of landing on the pad (`landed_at`, counted on from `loaded_at`'s midnight, with the location
@@ -297,13 +297,15 @@ func mission_under_way() -> bool:
 
 # DELIVERING → NONE, at the station: every Contract is settled as cancelled for its fee and
 # paid from the Bank account (which may go negative), the Load comes off and the Contracts are
-# gone for good, which unlocks accepting offers and ship swap.
-func cancel_mission() -> void:
+# gone for good, which unlocks accepting offers and ship swap. After an Abandoned flight (only the
+# CareerSave says so) each Transaction is marked `abandoned`.
+func cancel_mission(abandoned := false) -> void:
 	if phase != Phase.DELIVERING:
 		return
 	phase = Phase.NONE
 	for contract in contracts:
 		var transaction := contract.cancellation()
+		transaction.abandoned = abandoned
 		transaction.ship = lander.ship_type.name
 		record(transaction)
 	contracts.clear()
