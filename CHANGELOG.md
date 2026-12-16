@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/pkopczynski/lunar-lander/compare/v0.18.0...v0.19.0) (2026-12-16)
+
+
+### Features
+
+* your Career is saved in the browser and continued from a new Title screen; the game is now One Small Delivery ([#185](https://github.com/pkopczynski/lunar-lander/issues/185)) ([2cd4453](https://github.com/pkopczynski/lunar-lander/commit/2cd44535fc25e9cd24bd96b8c07075ce5d766fd2))
+
 ## [0.18.0](https://github.com/pkopczynski/lunar-lander/compare/v0.17.1...v0.18.0) (2026-12-12)
 
 
