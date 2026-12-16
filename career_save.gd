@@ -133,7 +133,7 @@ func build() -> Dictionary:
 
 
 func build_economy() -> Dictionary:
-	var transactions := []
+	var transactions: Array[Dictionary] = []
 	for transaction in economy.transactions.slice(0, MAX_TRANSACTIONS):
 		transactions.append(build_transaction(transaction))
 	var data := {
@@ -166,7 +166,7 @@ static func build_transaction(transaction: Transaction) -> Dictionary:
 
 
 func build_hangar() -> Dictionary:
-	var ships := []
+	var ships: Array[Dictionary] = []
 	for ship in hangar.ships:
 		var wear := {}
 		for tier: Upgrade in ship.wear:

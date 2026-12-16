@@ -44,7 +44,7 @@ var starts_new_career := false
 # No Career has started in this scene yet, so NEW CAREER can start one here without a reload.
 var fresh := true
 # The process modes of the nodes it stops while showing.
-var stopped := {}
+var stopped: Dictionary[Node, Node.ProcessMode] = {}
 
 @onready var screen: Control = $Screen
 @onready var office: Office = $"../Office"
