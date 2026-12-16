@@ -25,7 +25,7 @@ Where each kind of project knowledge lives. Start here when you need more than t
 |---|---|
 | [0001](adr/0001-bundled-pixel-font.md) | Bundle the Silkscreen font despite the no-external-assets rule |
 | [0002](adr/0002-one-planet-clock.md) | One planet clock with drifting locations |
-| [0003](adr/0003-run-state-in-scene-nodes.md) | Run state lives in scene nodes, and restart reloads the scene (amended by 0008) |
+| [0003](adr/0003-run-state-in-scene-nodes.md) | Run state lives in scene nodes, and restart reloads the scene (amended by 0008 and 0011) |
 | [0004](adr/0004-one-test-seam-the-main-scene.md) | Tests drive the whole main scene and check only what a player could observe |
 | [0005](adr/0005-solid-terrain-vs-decor.md) | Solid terrain and decor are kept strictly apart (amended by 0009) |
 | [0006](adr/0006-decor-tinted-never-rebuilt.md) | Decor is built once per location, then only tinted and moved |
@@ -33,6 +33,7 @@ Where each kind of project knowledge lives. Start here when you need more than t
 | [0008](adr/0008-career-replaces-the-run.md) | The Career replaces the run: crash Recovery happens in place, only a New career reloads the scene |
 | [0009](adr/0009-contact-damages-and-bounces.md) | Touching a solid damages the ship by impact speed and it bounces, instead of crashing (amends 0005) |
 | [0010](adr/0010-parachute-canopy-is-its-own-body.md) | The parachute's canopy is its own body on a line, in the Lander's own physics |
+| [0011](adr/0011-career-saved-as-one-versioned-json-file.md) | The Career persists as one versioned JSON file, built and restored by a `CareerSave` node, in a pinned custom user dir (supersedes 0003's "nothing persists") |
 
 An ADR records a decision that is hard to reverse, surprising without context, and the result of a real trade-off. Number it after the highest one in `adr/`. Keep it to a short title and a paragraph, adding Why and Consequences only when they help. Mark rationale reconstructed after the fact as such. To change a decision, amend its ADR (as 0002 does) or supersede it with a new one.
 

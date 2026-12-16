@@ -1,0 +1,315 @@
+class_name CareerSave
+extends Node
+# Saves the Career to one JSON file, `career.json` in `folder`, and restores it when the main scene
+# is ready (ADR 0011). It owns the save file and its folder: nothing else reads or writes them. It
+# only reads the Career's owners and restores them; it never decides gameplay.
+#
+# Saved: the balance, the newest `MAX_TRANSACTIONS` Transactions (the balance is stored on its own,
+# so trimming never changes it), every owned ship (Ship type, name, fuel in tank (once any pumping is
+# done), Condition, fitted upgrades by name, each fitted tier's wear, its parachute's pack), the
+# per-type name counters, the ship in service, the offer pool with each offer's time left, the next
+# offer number, the Contracts and the delivery phase, and the planet clock (location, local time,
+# drift count). Never flight physics: a restored ship in service is Docked at the station. Loading
+# isn't kept: a save during it restores the Contracts not yet loaded (the fuel sold back stays sold).
+# Tester mode is never saved.
+#
+# When: `request()` on every Career change (`Economy.changed`, `Hangar.changed`), undocking, landing,
+# docking, a crash and Stranded (settled already, so with Recovery applied). Requests in one frame
+# make one write, at the end of it (`write()`), to a temporary file then renamed, so a failed write
+# never corrupts the last good save. A Test flight writes nothing. `save_now()` writes at once (a New
+# career), `delete()` removes the save. Money is read back with `int()` (JSON numbers come back as floats).
+#
+# Versions: the file carries `version` (`VERSION`); a save from an older version is brought up to
+# date by `migrate()`, one step per version, before it's restored. Every release that changes the
+# format bumps `VERSION` and adds its step there.
+#
+# `folder` is injectable before the scene is ready: tests point it at a throwaway folder, and "" turns
+# saving off (the capture tool). Must stay below `Lander`, `Hangar`, `Economy`, `Office` and `Tester`
+# in `main.tscn` (it restores them once they're ready) and above `TitleScreen` (which reads `has_save()`).
+# Attached to `CareerSave`; process mode Always.
+
+const FILE := "career.json"
+const TEMP_FILE := "career.json.tmp"
+const DEFAULT_FOLDER := "user://"
+# The save format's version; bump it, and add a step to migrate(), whenever the format changes.
+const VERSION := 1
+const MAX_TRANSACTIONS := 200
+
+const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passengers", &"cargo_mass",
+	&"deadline", &"time_left", &"passenger_reward", &"cargo_reward"]
+const TRANSACTION_FIELDS: Array[StringName] = [&"payout", &"reward", &"penalty", &"deadline",
+	&"delivery_time", &"deadline_at", &"landed_at", &"delivered_to", &"destination", &"ship", &"cancelled",
+	&"failed", &"upgrade_name", &"upgrade_multiplier", &"value", &"upgrade_refunds", &"repair_cost",
+	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"place", &"place_markup"]
+const DELIVERY_FIELDS: Array[StringName] = [&"delivery_time", &"loaded_at", &"landed_at", &"unloading_left"]
+
+# Where the save lives; "" turns saving off. Set it before the scene is ready.
+var folder := DEFAULT_FOLDER
+var write_pending := false
+
+@onready var lander: Lander = $"../Lander"
+@onready var hangar: Hangar = $"../Hangar"
+@onready var economy: Economy = $"../Economy"
+@onready var clock: PlanetClock = $"../PlanetClock"
+
+
+func _ready() -> void:
+	var data := read()
+	if not data.is_empty():
+		restore(data)
+	economy.changed.connect(request)
+	hangar.changed.connect(request)
+	for event: Signal in [lander.undocked, lander.landed_on_pad, lander.docked_at_station, lander.crashed,
+			lander.stranded]:
+		event.connect(request)
+
+
+func path() -> String:
+	return folder.path_join(FILE)
+
+
+func has_save() -> bool:
+	return folder != "" and FileAccess.file_exists(path())
+
+
+# A Career change: the Career is written once, at the end of this frame.
+func request() -> void:
+	if write_pending:
+		return
+	write_pending = true
+	write.call_deferred()
+
+
+func write() -> void:
+	write_pending = false
+	if folder == "" or hangar.test_flight:
+		return
+	DirAccess.make_dir_recursive_absolute(folder)
+	var temp := folder.path_join(TEMP_FILE)
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify(build(), "\t", false, true))
+	file.close()
+	DirAccess.rename_absolute(temp, path())
+
+
+func save_now() -> void:
+	write()
+
+
+func delete() -> void:
+	if has_save():
+		DirAccess.remove_absolute(path())
+
+
+# The save as a Dictionary, or an empty one without a readable save.
+func read() -> Dictionary:
+	if not has_save():
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path()))
+	if not data is Dictionary or not data.has("version") or int(data.version) > VERSION:
+		return {}
+	return migrate(data)
+
+
+# Brings a save from an older version up to VERSION, one step per version (none yet: version 1 is
+# the first). A new step goes here as `if version == 1: ...` then `version = 2`.
+static func migrate(data: Dictionary) -> Dictionary:
+	var version := int(data.version)
+	data.version = version
+	return data
+
+
+# Building the save
+
+func build() -> Dictionary:
+	return {
+		"version": VERSION,
+		"economy": build_economy(),
+		"hangar": build_hangar(),
+		"clock": {"location": clock.location.name, "minutes": clock.minutes, "drift": clock.drift},
+	}
+
+
+func build_economy() -> Dictionary:
+	var transactions: Array[Dictionary] = []
+	for transaction in economy.transactions.slice(0, MAX_TRANSACTIONS):
+		transactions.append(build_transaction(transaction))
+	var data := {
+		"balance": economy.balance,
+		"transactions": transactions,
+		"offers": economy.offers.map(build_offer),
+		"contracts": economy.contracts.map(build_offer),
+		"last_offer_number": economy.last_offer_number,
+		"next_offer_left": economy.next_offer_left,
+		# Loading isn't kept: its Contracts come back not yet loaded.
+		"phase": Economy.Phase.find_key(Economy.Phase.NONE if economy.phase == Economy.Phase.LOADING else economy.phase),
+		"landed_location": economy.landed_location.name if economy.landed_location else "",
+	}
+	data.merge(fields_of(economy, DELIVERY_FIELDS))
+	return data
+
+
+static func build_offer(offer: TransportOffer) -> Dictionary:
+	var data := fields_of(offer, OFFER_FIELDS)
+	data.destination = offer.destination.name
+	return data
+
+
+static func build_transaction(transaction: Transaction) -> Dictionary:
+	var data := fields_of(transaction, TRANSACTION_FIELDS)
+	data.kind = Transaction.Kind.find_key(transaction.kind)
+	if transaction.contract:
+		data.contract = build_offer(transaction.contract)
+	return data
+
+
+func build_hangar() -> Dictionary:
+	var ships: Array[Dictionary] = []
+	for ship in hangar.ships:
+		var wear := {}
+		for tier: Upgrade in ship.wear:
+			wear[tier.name] = {"seconds_flown": ship.wear[tier].seconds_flown, "wrecks": ship.wear[tier].wrecks}
+		ships.append({
+			"type": ship.ship_type.name,
+			"name": ship.name,
+			"fuel": hangar.fuel_after_pumping(ship),
+			"condition": ship.condition,
+			"upgrades": ship.upgrades.map(func(upgrade: Upgrade) -> String: return upgrade.name),
+			"wear": wear,
+			"parachute_packed": ship.parachute_packed,
+		})
+	var last_numbers := {}
+	for type: ShipType in hangar.last_numbers:
+		last_numbers[type.name] = hangar.last_numbers[type]
+	return {"ships": ships, "in_service": hangar.ships.find(hangar.in_service), "last_numbers": last_numbers}
+
+
+static func fields_of(object: Object, names: Array[StringName]) -> Dictionary:
+	var data := {}
+	for name in names:
+		data[name] = object.get(name)
+	return data
+
+
+# Restoring
+
+func restore(data: Dictionary) -> void:
+	var clock_data: Dictionary = data.get("clock", {})
+	clock.minutes = float(clock_data.get("minutes", clock.minutes))
+	clock.move_to(location_named(clock_data.get("location", ""), Location.VALLEY))
+	clock.drift = float(clock_data.get("drift", 0.0))
+	restore_hangar(data.get("hangar", {}))
+	restore_economy(data.get("economy", {}))
+
+
+func restore_hangar(data: Dictionary) -> void:
+	var ships: Array[OwnedShip] = []
+	for ship_data: Dictionary in data.get("ships", []):
+		var type := ship_type_named(ship_data.get("type", ""))
+		if type == null:
+			continue
+		var ship := OwnedShip.new(type, 0)
+		ship.name = ship_data.get("name", ship.name)
+		var fitted: Array[Upgrade] = []
+		for upgrade_name: String in ship_data.get("upgrades", []):
+			var upgrade := upgrade_named(upgrade_name)
+			if upgrade:
+				fitted.append(upgrade)
+		ship.refit(fitted)
+		var wear: Dictionary = ship_data.get("wear", {})
+		for tier_name: String in wear:
+			var tier := upgrade_named(tier_name)
+			if tier:
+				ship.wear_of(tier).seconds_flown = float(wear[tier_name].get("seconds_flown", 0.0))
+				ship.wear_of(tier).wrecks = int(wear[tier_name].get("wrecks", 0))
+		ship.fuel = float(ship_data.get("fuel", ship.fuel))
+		ship.condition = float(ship_data.get("condition", 1.0))
+		ship.parachute_packed = bool(ship_data.get("parachute_packed", true))
+		ships.append(ship)
+	if ships.is_empty():
+		return
+	var last_numbers: Dictionary[ShipType, int] = {}
+	var numbers: Dictionary = data.get("last_numbers", {})
+	for type_name: String in numbers:
+		var type := ship_type_named(type_name)
+		if type:
+			last_numbers[type] = int(numbers[type_name])
+	hangar.restore(ships, ships[clampi(int(data.get("in_service", 0)), 0, ships.size() - 1)], last_numbers)
+
+
+func restore_economy(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	var transactions: Array[Transaction] = []
+	for transaction_data: Dictionary in data.get("transactions", []):
+		transactions.append(restore_transaction(transaction_data))
+	var offers: Array[TransportOffer] = []
+	for offer_data: Dictionary in data.get("offers", []):
+		offers.append(restore_offer(offer_data))
+	var contracts: Array[TransportOffer] = []
+	for offer_data: Dictionary in data.get("contracts", []):
+		contracts.append(restore_offer(offer_data))
+	economy.balance = int(data.get("balance", economy.balance))
+	economy.transactions = transactions
+	economy.offers = offers
+	economy.contracts = contracts
+	economy.last_offer_number = int(data.get("last_offer_number", offers.size()))
+	economy.next_offer_left = float(data.get("next_offer_left", 0.0))
+	set_fields(economy, data, DELIVERY_FIELDS)
+	economy.landed_location = location_named(data.get("landed_location", ""), null)
+	var phase: Variant = Economy.Phase.get(data.get("phase", "NONE"))
+	economy.resume(phase if phase != null else Economy.Phase.NONE)
+
+
+static func restore_offer(data: Dictionary) -> TransportOffer:
+	var offer := TransportOffer.new()
+	set_fields(offer, data, OFFER_FIELDS)
+	offer.destination = location_named(data.get("destination", ""), Location.VALLEY)
+	return offer
+
+
+static func restore_transaction(data: Dictionary) -> Transaction:
+	var transaction := Transaction.new()
+	set_fields(transaction, data, TRANSACTION_FIELDS)
+	var kind: Variant = Transaction.Kind.get(data.get("kind", ""))
+	transaction.kind = kind if kind != null else Transaction.Kind.CONTRACT
+	if data.get("contract") is Dictionary:
+		transaction.contract = restore_offer(data.contract)
+	return transaction
+
+
+# Sets each field the save holds, as the field's own type: JSON gives every number back as a float.
+static func set_fields(object: Object, data: Dictionary, names: Array[StringName]) -> void:
+	for name in names:
+		if not data.has(name):
+			continue
+		var value: Variant = data[name]
+		match typeof(object.get(name)):
+			TYPE_INT:
+				value = int(value)
+			TYPE_FLOAT:
+				value = float(value)
+		object.set(name, value)
+
+
+static func location_named(name: String, otherwise: Location) -> Location:
+	for location in Location.ALL:
+		if location.name == name:
+			return location
+	return otherwise
+
+
+static func ship_type_named(name: String) -> ShipType:
+	for type in ShipType.ALL:
+		if type.name == name:
+			return type
+	return null
+
+
+static func upgrade_named(name: String) -> Upgrade:
+	for upgrade in Upgrade.ALL:
+		if upgrade.name == name:
+			return upgrade
+	return null

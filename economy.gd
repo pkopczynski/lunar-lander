@@ -26,12 +26,16 @@ extends Node
 # €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
-# (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0. Attached to `Economy`.
+# (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.
+# `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
 # An offer ran out of time and left the pool without being accepted.
 signal offer_expired(offer: TransportOffer)
 # Unloading finished and the Contracts paid this much in total.
 signal paid_out(total: int)
+# A Career change: a Transaction, accepting or removing a Contract, or the start of loading. The
+# CareerSave writes the Career.
+signal changed
 
 const Hud := preload("res://hud.gd")
 
@@ -148,6 +152,7 @@ func start_loading() -> void:
 		+ contract_cargo() / 1000.0 * LOADING_TIME_PER_TONNE
 	lander.start_loading(contract_load_mass())
 	lander.show_status(LOADING_TEXT % ceili(loading_left))
+	changed.emit()
 
 
 # LOADING → DELIVERING: the Load joins the ship's mass and the delivery clock starts.
@@ -268,11 +273,21 @@ func get_paid_for_ship(ship: OwnedShip) -> void:
 func record(transaction: Transaction) -> void:
 	transactions.push_front(transaction)
 	balance += transaction.payout
+	changed.emit()
 
 
 # How many euros short the balance is of paying this price without going below €0; 0 when it can.
 func shortfall(price: int) -> int:
 	return maxi(price - balance, 0)
+
+
+# A restored Career's delivery picks up where it was saved, with the ship Docked at the station: the
+# Load is aboard while delivering or unloading, and unloading finishes there. Only the CareerSave calls it.
+func resume(saved_phase: Phase) -> void:
+	phase = saved_phase
+	if phase == Phase.DELIVERING or phase == Phase.UNLOADING:
+		lander.load_mass = contract_load_mass()
+	lander.lift_off_blocked = phase == Phase.UNLOADING
 
 
 # A loaded mission is under way from the end of loading until it's unloaded or cancelled.
@@ -351,6 +366,7 @@ func accept(offer: TransportOffer) -> bool:
 		return false
 	offers.erase(offer)
 	contracts.append(offer)
+	changed.emit()
 	return true
 
 
@@ -367,6 +383,7 @@ func remove_contract(contract: TransportOffer) -> void:
 			at = i
 			break
 	offers.insert(at, contract)
+	changed.emit()
 
 
 # Generated up to the largest ship type, so some won't fit a smaller one.

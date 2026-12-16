@@ -51,7 +51,7 @@ extends CharacterBody2D
 # `move_to()` stop it); docking still eases the ship upright with a tween, landing doesn't.
 # `touching` is last frame's contact: the controls turn the ship by torque while it's set, and
 # coming down onto the pad is judged when it wasn't.
-# R is handled in `_unhandled_input`. Entering Crashed emits `crashed` and entering Stranded
+# R is handled in `_unhandled_input`. Lifting off out of the parking spot emits `undocked`. Entering Crashed emits `crashed` and entering Stranded
 # `stranded`; the Lander still flies a Wreck like any ship, since only the Office keeps one docked.
 #
 # It has no ship until the Hangar's `_ready()` hands it SPARROW 1 and docks it behind the Office;
@@ -188,6 +188,8 @@ signal landed_on_pad
 signal crashed
 # Entered Stranded: the Economy settles it like a crash, but the ship isn't wrecked.
 signal stranded
+# Lifted off out of the parking spot: a flight has started.
+signal undocked
 # R while Crashed or Stranded: the Office performs Recovery. The Lander doesn't know who answers.
 signal recovery_requested
 # SPACE opened the ship in service's packed parachute, whether it opened or tore: the Hangar uses
@@ -1076,6 +1078,7 @@ func lift_off() -> void:
 	# Undocking mustn't dock again before the ship has left the spot.
 	if from == State.DOCKED:
 		can_dock = false
+		undocked.emit()
 
 
 func crash() -> void:

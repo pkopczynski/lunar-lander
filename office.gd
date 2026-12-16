@@ -5,7 +5,9 @@ extends CanvasLayer
 # the world while showing. O while the ship is Docked and free opens it, and while it's Landed and free the pad's
 # Workshop (`can_open_by_key()`, which the HUD's hint reads too), holding the ship as Yes on "ENTER THE OFFICE?" does. R after a crash or while Stranded opens it by Recovery (`recover()`), and it can't be left
 # while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. Buying, selling and the Ship swap go through the Hangar's and the
-# Economy's named operations; it never edits an owned ship itself.
+# Economy's named operations; it never edits an owned ship itself. It never opens by itself: the
+# Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
+# `house_selected`; Down goes back) powers it off and opens the Title screen.
 #
 # The same Terminal is every pad's Workshop (`place` is the pad's location, null in the Office):
 # landing on a pad (`landed_on_pad`) asks "ENTER THE WORKSHOP?" (No selected) over the flight view,
@@ -43,9 +45,9 @@ enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT
 enum Choice { YES, NO }
 
 const HEADER := "ORBITAL FREIGHT CO. // "
-# A hint starting with ← → gets its arrows drawn: Silkscreen has no arrow glyphs.
+# A hint's arrows (← → ↑ ↓) are drawn as triangles: Silkscreen has no arrow glyphs.
 const KEY_HINTS := {
-	Screen.MAIN: "← → MOVE   RETURN OPEN   ESC LEAVE",
+	Screen.MAIN: "← → MOVE   ↑ TITLE   RETURN OPEN   ESC LEAVE",
 	Screen.SHIPYARD: "← → BROWSE   RETURN BUY   ESC BACK",
 	Screen.HANGAR: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 	Screen.SHIP_PAGE: "UP DOWN MOVE   RETURN SELECT   ESC BACK",
@@ -58,7 +60,10 @@ const KEY_HINTS := {
 const WORKSHOP_PAGE_HINT := "UP DOWN MOVE   RETURN SELECT   ESC LEAVE"
 # The Workshop's header: the pad's location, as MINE PAD // WORKSHOP.
 const WORKSHOP_TITLE := "%s PAD // WORKSHOP"
-const ARROWS := "← →"
+const ARROWS := "←→↑↓"
+# The house icon on the main screen, which opens the Title screen; selected_tile() names it so.
+const TITLE_TEXT := "TITLE"
+const HOUSE_SIZE := Vector2(56, 48)
 const ARE_YOU_SURE_TEXT := "ARE YOU SURE?"
 const ENTER_OFFICE_TEXT := "ENTER THE OFFICE?"
 const ENTER_WORKSHOP_TEXT := "ENTER THE WORKSHOP?"
@@ -156,6 +161,8 @@ var palette: TerminalPalette:
 		return TerminalPalette.WORKSHOP if place else TerminalPalette.OFFICE
 var screen := Screen.MAIN
 var tile_index := 0
+# The main screen's house icon is selected (Up from any tile); tile_index keeps the tile to go back to.
+var house_selected := false
 var popup := PopupKind.NONE
 var selected_button := Choice.YES
 # A CONFIRM popup's question (with %s where its price goes, white), price, and what Yes does.
@@ -184,6 +191,7 @@ var bank_account: BankAccountScreen
 @onready var clock: PlanetClock = $"../PlanetClock"
 @onready var terminal: Control = $Terminal
 @onready var tester: Tester = $"../Tester"
+@onready var title: TitleScreen = $"../TitleScreen"
 
 
 func _ready() -> void:
@@ -198,7 +206,6 @@ func _ready() -> void:
 	lander.docked_at_station.connect(ask_to_enter)
 	lander.landed_on_pad.connect(ask_to_enter_workshop)
 	lander.recovery_requested.connect(recover)
-	open()
 
 
 # The Transport offers' countdowns tick every second; open details grow open.
@@ -257,11 +264,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		handled()
 
 
+# Left/Right move between the tiles; Up selects the house icon and Down goes back to the tile.
 func handle_main_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"):
+	if event.is_action_pressed("ui_up"):
+		house_selected = true
+	elif event.is_action_pressed("ui_down"):
+		house_selected = false
+	elif house_selected and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+		pass
+	elif event.is_action_pressed("ui_left"):
 		tile_index = maxi(tile_index - 1, 0)
-	elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
+	elif event.is_action_pressed("ui_right"):
 		tile_index = mini(tile_index + 1, TILES.size() - 1)
+	elif event.is_action_pressed("ui_accept") and house_selected:
+		# The Career is saved already, so it asks nothing.
+		house_selected = false
+		power_off(title.open)
 	elif event.is_action_pressed("ui_accept"):
 		open_screen(TILES[tile_index])
 	elif event.is_action_pressed("ui_cancel"):
@@ -341,6 +359,7 @@ func open() -> void:
 	showing = true
 	visible = true
 	screen = Screen.MAIN
+	house_selected = false
 	popup = PopupKind.NONE
 	notice_left = 0.0
 	transport_offers.reset_mission_rows(clock)
@@ -563,7 +582,7 @@ func main_lines() -> PackedStringArray:
 
 
 func selected_tile() -> String:
-	return SCREEN_TITLES[TILES[tile_index]]
+	return TITLE_TEXT if house_selected else SCREEN_TITLES[TILES[tile_index]]
 
 
 func screen_title() -> String:
@@ -695,6 +714,7 @@ func draw_screen(view: Rect2) -> void:
 		Screen.MAIN:
 			draw_tiles(body)
 			draw_main_lines(body)
+			draw_house(body)
 		Screen.SHIPYARD:
 			shipyard.draw(body)
 		Screen.HANGAR, Screen.SHIP_PAGE:
@@ -821,26 +841,69 @@ func draw_tag(text: String, top_left: Vector2, color: Color) -> void:
 	draw_text(text, top_left + TAG_PADDING + Vector2(0, TEXT_SIZE), TEXT_SIZE, -1, HORIZONTAL_ALIGNMENT_LEFT, BLACK)
 
 
-# Silkscreen has no arrow glyphs, so the hint's arrows are drawn as triangles.
+# The key hint of the screen showing.
+func key_hint() -> String:
+	return WORKSHOP_PAGE_HINT if in_workshop() and screen == Screen.SHIP_PAGE else KEY_HINTS[screen]
+
+
+# Centred under the screen. Silkscreen has no arrow glyphs, so each arrow is drawn as a triangle.
 func draw_key_hint(baseline_left: Vector2) -> void:
-	var hint: String = WORKSHOP_PAGE_HINT if in_workshop() and screen == Screen.SHIP_PAGE else KEY_HINTS[screen]
-	var words := hint.trim_prefix(ARROWS).strip_edges()
-	var has_arrows := hint.begins_with(ARROWS)
-	var arrows_width := HINT_ARROW_SIZE * 3.0 + LINE_GAP if has_arrows else 0.0
-	var x := baseline_left.x + (terminal.size.x - 2.0 * (MARGIN + PADDING) - arrows_width
-		- text_width(words, HINT_SIZE)) / 2.0
-	if not has_arrows:
-		draw_text(words, Vector2(x, baseline_left.y), HINT_SIZE)
-		return
+	var hint := key_hint()
+	var width := 0.0
+	for part in hint_parts(hint):
+		width += HINT_ARROW_SIZE * 1.5 if part in ARROWS else text_width(part, HINT_SIZE)
+	var x := baseline_left.x + (terminal.size.x - 2.0 * (MARGIN + PADDING) - width) / 2.0
 	var mid_y := baseline_left.y - HINT_SIZE / 2.0
 	var h := HINT_ARROW_SIZE / 2.0
-	terminal.draw_colored_polygon(PackedVector2Array([
-		Vector2(x, mid_y), Vector2(x + HINT_ARROW_SIZE, mid_y - h), Vector2(x + HINT_ARROW_SIZE, mid_y + h)]), palette.ink)
-	x += HINT_ARROW_SIZE * 1.5
-	terminal.draw_colored_polygon(PackedVector2Array([
-		Vector2(x + HINT_ARROW_SIZE, mid_y), Vector2(x, mid_y - h), Vector2(x, mid_y + h)]), palette.ink)
-	x += HINT_ARROW_SIZE * 1.5 + LINE_GAP
-	draw_text(words, Vector2(x, baseline_left.y), HINT_SIZE)
+	for part in hint_parts(hint):
+		if not part in ARROWS:
+			draw_text(part, Vector2(x, baseline_left.y), HINT_SIZE)
+			x += text_width(part, HINT_SIZE)
+			continue
+		var c := Vector2(x + h, mid_y)
+		var tip: Vector2 = {"←": Vector2.LEFT, "→": Vector2.RIGHT, "↑": Vector2.UP, "↓": Vector2.DOWN}[part]
+		var side := tip.orthogonal()
+		terminal.draw_colored_polygon(PackedVector2Array([c + tip * h, c - tip * h + side * h, c - tip * h - side * h]),
+			palette.ink)
+		x += HINT_ARROW_SIZE * 1.5
+
+
+# A hint split into its arrows and the runs of text between them.
+static func hint_parts(hint: String) -> PackedStringArray:
+	var parts := PackedStringArray()
+	var run := ""
+	for character in hint:
+		if character in ARROWS:
+			if run != "":
+				parts.append(run)
+			parts.append(character)
+			run = ""
+		else:
+			run += character
+	if run != "":
+		parts.append(run)
+	return parts
+
+
+# The house icon top right of the main screen, which opens the Title screen: inverted while selected.
+func draw_house(area: Rect2) -> void:
+	var box := Rect2(Vector2(area.end.x - HOUSE_SIZE.x, area.position.y), HOUSE_SIZE)
+	var ink := palette.ink
+	if house_selected:
+		terminal.draw_rect(box, ink)
+		ink = BLACK
+	else:
+		terminal.draw_rect(box, ink, false, LINE_WIDTH)
+	var inset := box.grow(-10.0)
+	var roof_y := inset.position.y + inset.size.y * 0.45
+	var wall_left := inset.position.x + inset.size.x * 0.15
+	var wall_right := inset.end.x - inset.size.x * 0.15
+	terminal.draw_polyline(PackedVector2Array([Vector2(inset.position.x, roof_y), Vector2(inset.get_center().x, inset.position.y),
+		Vector2(inset.end.x, roof_y)]), ink, LINE_WIDTH)
+	terminal.draw_polyline(PackedVector2Array([Vector2(wall_left, roof_y - 2.0), Vector2(wall_left, inset.end.y),
+		Vector2(wall_right, inset.end.y), Vector2(wall_right, roof_y - 2.0)]), ink, LINE_WIDTH)
+	var door := Rect2(Vector2(inset.get_center().x - 4.0, inset.end.y - 12.0), Vector2(8.0, 12.0))
+	terminal.draw_rect(door, ink)
 
 
 func version_text() -> String:

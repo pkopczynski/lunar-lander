@@ -12,17 +12,16 @@ func test_run_starts_on_the_office_main_screen_with_the_world_paused() -> void:
 	check(tree.paused, "the world should be paused while the Office is showing")
 
 
-func test_left_right_up_and_down_move_between_the_tiles() -> void:
+func test_left_and_right_move_between_the_tiles() -> void:
 	await press(&"ui_right")
 	check(office().selected_tile() == "HANGAR", "Right should select HANGAR, got %s" % office().selected_tile())
-	await press(&"ui_down")
-	check(office().selected_tile() == "TRANSPORT OFFERS", "Down should select TRANSPORT OFFERS, got %s" % office().selected_tile())
+	await press(&"ui_right")
 	await press(&"ui_right")
 	await press(&"ui_right")
 	check(office().selected_tile() == "BANK ACCOUNT", "Right on the last tile should keep it, got %s" % office().selected_tile())
 	for i in 3:
-		await press(&"ui_up")
-	check(office().selected_tile() == "SHIPYARD", "Up should go back to SHIPYARD, got %s" % office().selected_tile())
+		await press(&"ui_left")
+	check(office().selected_tile() == "SHIPYARD", "Left should go back to SHIPYARD, got %s" % office().selected_tile())
 	await press(&"ui_left")
 	check(office().selected_tile() == "SHIPYARD", "Left on the first tile should keep it, got %s" % office().selected_tile())
 
