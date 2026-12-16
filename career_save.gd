@@ -2,16 +2,28 @@ class_name CareerSave
 extends Node
 # Saves the Career to one JSON file, `career.json` in `folder`, and restores it when the main scene
 # is ready (ADR 0011). It owns the save file and its folder: nothing else reads or writes them. It
-# only reads the Career's owners and restores them; it never decides gameplay.
+# only reads the Career's owners and restores them; it never decides gameplay (an Abandoned flight's
+# fees are the Economy's `cancel_mission(true)`).
 #
 # Saved: the balance, the newest `MAX_TRANSACTIONS` Transactions (the balance is stored on its own,
 # so trimming never changes it), every owned ship (Ship type, name, fuel in tank (once any pumping is
 # done), Condition, fitted upgrades by name, each fitted tier's wear, its parachute's pack), the
 # per-type name counters, the ship in service, the offer pool with each offer's time left, the next
-# offer number, the Contracts and the delivery phase, and the planet clock (location, local time,
-# drift count). Never flight physics: a restored ship in service is Docked at the station. Loading
-# isn't kept: a save during it restores the Contracts not yet loaded (the fuel sold back stays sold).
-# Tester mode is never saved.
+# offer number, the Contracts and the delivery phase, the planet clock (location, local time,
+# drift count), and the flight-under-way marker (`flight_under_way`). Never flight physics: a
+# restored ship in service is Docked at the station. Loading isn't kept: a save during it restores
+# the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
+#
+# Abandoned flight: undocking sets the marker, holding the ship in service's fuel and Condition then;
+# landing, docking, a crash and Stranded clear it. A save restored with it set was closed mid-flight:
+# the ship gets that fuel and Condition back (it's Docked at the station anyway), each Contract
+# aboard is cancelled for its fee marked ABANDONED (`Economy.cancel_mission(true)`) and the Office's
+# main screen says so (`Office.flight_abandoned`); the settled Career is saved at once. A free flight
+# costs nothing and shows nothing. A Test flight never sets it (it writes nothing).
+#
+# Unreadable saves: a corrupt `career.json` is renamed `BAD_FILE` (`corrupt`), and the Career starts
+# fresh. A save with a newer `version` is never touched (`newer`): nothing is restored, written or
+# deleted, so a stale tab can't destroy it. `has_save()` is false for both: CONTINUE is dimmed.
 #
 # When: `request()` on every Career change (`Economy.changed`, `Hangar.changed`), undocking, landing,
 # docking, a crash and Stranded (settled already, so with Recovery applied). Requests in one frame
@@ -30,27 +42,36 @@ extends Node
 
 const FILE := "career.json"
 const TEMP_FILE := "career.json.tmp"
+const BAD_FILE := "career.bad.json"
 const DEFAULT_FOLDER := "user://"
 # The save format's version; bump it, and add a step to migrate(), whenever the format changes.
-const VERSION := 1
+const VERSION := 2
 const MAX_TRANSACTIONS := 200
 
 const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passengers", &"cargo_mass",
 	&"deadline", &"time_left", &"passenger_reward", &"cargo_reward"]
 const TRANSACTION_FIELDS: Array[StringName] = [&"payout", &"reward", &"penalty", &"deadline",
 	&"delivery_time", &"deadline_at", &"landed_at", &"delivered_to", &"destination", &"ship", &"cancelled",
-	&"failed", &"upgrade_name", &"upgrade_multiplier", &"value", &"upgrade_refunds", &"repair_cost",
+	&"failed", &"abandoned", &"upgrade_name", &"upgrade_multiplier", &"value", &"upgrade_refunds", &"repair_cost",
 	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"place", &"place_markup"]
 const DELIVERY_FIELDS: Array[StringName] = [&"delivery_time", &"loaded_at", &"landed_at", &"unloading_left"]
 
 # Where the save lives; "" turns saving off. Set it before the scene is ready.
 var folder := DEFAULT_FOLDER
 var write_pending := false
+# The flight-under-way marker: the ship in service's fuel and Condition at undocking, while a flight
+# from the station is under way; empty otherwise.
+var flight_under_way := {}
+# The save couldn't be read and was set aside as BAD_FILE.
+var corrupt := false
+# The save was written by a newer version: it's never written over or deleted.
+var newer := false
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
 @onready var economy: Economy = $"../Economy"
 @onready var clock: PlanetClock = $"../PlanetClock"
+@onready var office: Office = $"../Office"
 
 
 func _ready() -> void:
@@ -59,17 +80,32 @@ func _ready() -> void:
 		restore(data)
 	economy.changed.connect(request)
 	hangar.changed.connect(request)
-	for event: Signal in [lander.undocked, lander.landed_on_pad, lander.docked_at_station, lander.crashed,
-			lander.stranded]:
-		event.connect(request)
+	lander.undocked.connect(start_flight)
+	for event: Signal in [lander.landed_on_pad, lander.docked_at_station, lander.crashed, lander.stranded]:
+		event.connect(end_flight)
 
 
 func path() -> String:
 	return folder.path_join(FILE)
 
 
+# A save this version can CONTINUE: not a newer version's, and not set aside as corrupt.
 func has_save() -> bool:
-	return folder != "" and FileAccess.file_exists(path())
+	return folder != "" and not newer and FileAccess.file_exists(path())
+
+
+# Undocking: a flight is under way, from the ship's fuel and Condition now. A Test flight's never is.
+func start_flight() -> void:
+	if hangar.test_flight:
+		return
+	flight_under_way = {"fuel": hangar.in_service.fuel, "condition": hangar.in_service.condition}
+	request()
+
+
+# Landing, docking, a crash or Stranded: no flight is under way any more.
+func end_flight() -> void:
+	flight_under_way = {}
+	request()
 
 
 # A Career change: the Career is written once, at the end of this frame.
@@ -82,7 +118,7 @@ func request() -> void:
 
 func write() -> void:
 	write_pending = false
-	if folder == "" or hangar.test_flight:
+	if folder == "" or newer or hangar.test_flight:
 		return
 	DirAccess.make_dir_recursive_absolute(folder)
 	var temp := folder.path_join(TEMP_FILE)
@@ -103,20 +139,49 @@ func delete() -> void:
 		DirAccess.remove_absolute(path())
 
 
-# The save as a Dictionary, or an empty one without a readable save.
+# The save as a Dictionary, brought up to VERSION, or an empty one without a readable save. A
+# corrupt one is set aside as BAD_FILE (`corrupt`); a newer version's is left alone (`newer`).
 func read() -> Dictionary:
 	if not has_save():
 		return {}
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path()))
-	if not data is Dictionary or not data.has("version") or int(data.version) > VERSION:
+	# A JSON instance reports a parse error without logging it.
+	var json := JSON.new()
+	var data: Variant = json.data if json.parse(FileAccess.get_file_as_string(path())) == OK else null
+	if not readable(data):
+		set_aside()
+		return {}
+	if int(data.version) > VERSION:
+		newer = true
 		return {}
 	return migrate(data)
 
 
-# Brings a save from an older version up to VERSION, one step per version (none yet: version 1 is
-# the first). A new step goes here as `if version == 1: ...` then `version = 2`.
+# A Dictionary with a numeric `version` whose sections, where present, are Dictionaries.
+static func readable(data: Variant) -> bool:
+	if not data is Dictionary or not (data.get("version") is float or data.get("version") is int):
+		return false
+	for section: String in ["economy", "hangar", "clock", "flight_under_way"]:
+		if data.has(section) and not data[section] is Dictionary:
+			return false
+	return true
+
+
+func set_aside() -> void:
+	corrupt = true
+	var bad := folder.path_join(BAD_FILE)
+	if FileAccess.file_exists(bad):
+		DirAccess.remove_absolute(bad)
+	DirAccess.rename_absolute(path(), bad)
+
+
+# Brings a save from an older version up to VERSION, one step per version. A new step goes at the
+# end as `if version == 2: ...` then `version = 3`.
 static func migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.version)
+	# 1 → 2: the flight-under-way marker. A version 1 save had none, so no flight was under way.
+	if version == 1:
+		data.flight_under_way = {}
+		version = 2
 	data.version = version
 	return data
 
@@ -129,6 +194,7 @@ func build() -> Dictionary:
 		"economy": build_economy(),
 		"hangar": build_hangar(),
 		"clock": {"location": clock.location.name, "minutes": clock.minutes, "drift": clock.drift},
+		"flight_under_way": flight_under_way,
 	}
 
 
@@ -202,6 +268,21 @@ func restore(data: Dictionary) -> void:
 	clock.drift = float(clock_data.get("drift", 0.0))
 	restore_hangar(data.get("hangar", {}))
 	restore_economy(data.get("economy", {}))
+	var flight: Variant = data.get("flight_under_way", {})
+	if flight is Dictionary and not flight.is_empty():
+		abandon_flight(flight)
+
+
+# The game closed mid-flight: an Abandoned flight. The ship is back as it undocked, its Contracts
+# are cancelled, marked ABANDONED, and the settled Career is saved so it's settled only once.
+func abandon_flight(flight: Dictionary) -> void:
+	var ship := hangar.in_service
+	ship.fuel = float(flight.get("fuel", ship.fuel))
+	ship.condition = float(flight.get("condition", ship.condition))
+	if economy.mission_under_way():
+		economy.cancel_mission(true)
+		office.flight_abandoned = true
+	request()
 
 
 func restore_hangar(data: Dictionary) -> void:

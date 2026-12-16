@@ -20,6 +20,10 @@ _Avoid_: Load game, resume
 Starting over from the title screen: the saved career is deleted and a fresh one begins with SPARROW 1 and €20 000. It asks first when a career is saved.
 _Avoid_: Restart, new game, reset
 
+**Abandoned flight**:
+A flight under way when the game closed. On the next load the ship is back Docked at the station, undamaged, with the fuel it had at undocking, and each contract aboard is cancelled for the cancellation fee, marked ABANDONED. An abandoned free flight costs nothing.
+_Avoid_: Interrupted flight, disconnect
+
 **Recovery**:
 Bringing the ship back to the station after a crash or when Stranded, for a recovery fee of 5% of its ship type's price: R after a crash or while Stranded. It happens in place: the ship (a wreck after a crash, keeping its condition when Stranded) is Docked at the station, still in service, and the office opens; the clock, location and transport offers carry on.
 _Avoid_: Respawn, retry, restart, towing

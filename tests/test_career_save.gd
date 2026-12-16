@@ -124,20 +124,85 @@ func test_a_crash_is_saved_at_once_with_the_wreck_the_fee_and_the_failed_contrac
 	check(economy().contracts.is_empty() and economy().phase == Economy.Phase.NONE, "no Contract should be left aboard")
 
 
-func test_a_delivery_under_way_comes_back_with_its_load_aboard() -> void:
+func test_closing_the_tab_mid_flight_is_an_abandoned_flight() -> void:
 	var offer := known_offer(2, 500.0)
 	await start_loading([offer])
 	await seconds(6.0)
 	check(economy().mission_under_way(), "the Contract should be loaded")
-	var mass := lander().total_mass()
-	hold(&"ui_up")
-	await seconds(0.5)
-	release(&"ui_up")
-	check(lander().state == Lander.State.FLYING, "Up should undock")
+	var balance := economy().balance
+	var fuel := lander().fuel
+	await undock()
+	check(lander().fuel < fuel - 1.0, "the burn should use some fuel")
+	# A Career change mid-flight saves the ship as it flies: damaged, with less fuel.
+	hangar().in_service.condition = 0.4
+	career_save().request()
 	await reload_and_continue()
-	check(economy().mission_under_way(), "the delivery should still be under way")
-	check_near(lander().load_mass, offer.load_mass(), 0.01, "the Load aboard")
-	check(lander().total_mass() <= mass + 0.01, "the ship should weigh no more than at undocking")
+	check(lander().state == Lander.State.DOCKED and lander().is_inside_spot(), "the ship should be back Docked at the station")
+	check_near(hangar().in_service.condition, 1.0, 0.0001, "the ship should be undamaged")
+	check_near(lander().fuel, fuel, 1.0, "the ship should have the fuel it had at undocking")
+	check(not economy().mission_under_way() and economy().contracts.is_empty(), "the Contract should be cancelled")
+	check_near(lander().load_mass, 0.0, 0.01, "no Load should be aboard")
+	var fee := roundi(offer.reward() * 0.25)
+	check(economy().balance == balance - fee, "the cancellation fee should be taken: %d not %d" % [economy().balance, balance - fee])
+	var settled := economy().transactions[0]
+	check(settled.cancelled and settled.abandoned and settled.payout == -fee, "the Contract should be settled as an abandoned cancellation")
+	check([Transaction.ABANDONED_LABEL, ""] in settled.detail_pairs(), "its details should read ABANDONED, %s" % [settled.detail_pairs()])
+	check(not [Transaction.CANCELLED_LABEL, ""] in settled.detail_pairs(), "its details should not read CANCELLED")
+	check(office().main_notice() == Office.FLIGHT_ABANDONED_TEXT, "the main screen should say %s, got %s" % [Office.FLIGHT_ABANDONED_TEXT, office().main_notice()])
+	check(Office.FLIGHT_ABANDONED_TEXT == "FLIGHT ABANDONED — CONTRACTS CANCELLED", "the notice's wording")
+	# Settled once: the save no longer holds a flight under way.
+	await frames(1)
+	await reload_and_continue()
+	check(economy().balance == balance - fee, "an Abandoned flight should be settled only once")
+	check(office().main_notice() == "", "the notice should not come back")
+
+
+func test_an_abandoned_free_flight_costs_nothing() -> void:
+	var balance := economy().balance
+	var count := economy().transactions.size()
+	await leave_office()
+	await frames(10)
+	var fuel := lander().fuel
+	await undock()
+	await reload_and_continue()
+	check(lander().state == Lander.State.DOCKED, "the ship should be back Docked at the station")
+	check_near(lander().fuel, fuel, 1.0, "the ship should have the fuel it had at undocking")
+	check(economy().balance == balance and economy().transactions.size() == count, "an abandoned free flight should cost nothing")
+	check(office().main_notice() == "", "no Contracts were cancelled, so the main screen should say nothing")
+
+
+func test_landing_or_docking_ends_the_flight_under_way() -> void:
+	await leave_office()
+	await frames(10)
+	await undock()
+	await frames(1)
+	check(not read_save().get("flight_under_way", {}).is_empty(), "undocking should save a flight under way")
+	lander().dock()
+	await seconds(2.0)
+	check(read_save().get("flight_under_way", {}).is_empty(), "docking should clear the flight under way")
+
+
+func test_leaving_the_office_for_the_title_screen_is_never_an_abandoned_flight() -> void:
+	var offer := known_offer(1, 0.0)
+	economy().put_offer(offer)
+	await open_transport_offers()
+	await accept(offer)
+	await press(&"ui_cancel")
+	var balance := economy().balance
+	await press(&"ui_up")
+	await press(&"ui_accept")
+	await wait_for_terminal()
+	check(title().showing, "the house icon should open the Title screen")
+	await reload_and_continue()
+	check(economy().contracts.size() == 1 and economy().balance == balance, "the Contract should stay, uncharged")
+	check(office().main_notice() == "", "no flight was abandoned")
+
+
+func test_an_older_save_without_the_marker_comes_back() -> void:
+	await plant_save(JSON.stringify({"version": 1, "economy": {"balance": 31000}}))
+	await reload_and_continue()
+	check(economy().balance == 31000, "a version 1 save should load, balance %d" % economy().balance)
+	check(office().main_notice() == "", "a version 1 save has no flight under way")
 
 
 func test_the_save_carries_a_version_and_lives_in_the_test_folder() -> void:

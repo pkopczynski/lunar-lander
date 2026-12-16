@@ -70,6 +70,15 @@ func read_save() -> Dictionary:
 	return data if data is Dictionary else {}
 
 
+# Writes this text as the save in the emptied test folder, as a broken, older or newer game would
+# have left it; open_title() then loads it.
+func plant_save(text: String) -> void:
+	await clear_saves()
+	var file := FileAccess.open(save_path(), FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
 func title() -> TitleScreen:
 	return main().get_node("TitleScreen")
 
@@ -186,6 +195,14 @@ func swap_to(type: ShipType) -> void:
 	await press(&"ui_cancel")
 	await press(&"ui_cancel")
 	check(office().screen == Office.Screen.MAIN, "Escape twice from a Ship page should reach the main screen")
+
+
+# Undocks the ship in service with a short burn: Up from the parking spot.
+func undock() -> void:
+	hold(&"ui_up")
+	await seconds(0.5)
+	release(&"ui_up")
+	check(lander().state == Lander.State.FLYING, "Up should undock")
 
 
 # Escape until the Office closes, from any of its screens.

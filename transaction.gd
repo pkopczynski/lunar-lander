@@ -16,6 +16,7 @@ enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVE
 const KIND_SHIP := "SHIP"
 const CANCELLED_LABEL := "CANCELLED"
 const FAILED_LABEL := "FAILED"
+const ABANDONED_LABEL := "ABANDONED"
 const PURCHASE_LABEL := "SHIP PURCHASE — %s"
 const SALE_LABEL := "SHIP SALE — %s"
 const RECOVERY_LABEL := "RECOVERY — %s"
@@ -52,6 +53,8 @@ var destination: String
 var ship: String
 # Given up with its mission: the penalty is the cancellation fee, and nothing was delivered.
 var cancelled := false
+# Cancelled because its flight was abandoned (the game closed mid-flight): marked ABANDONED, not CANCELLED.
+var abandoned := false
 # A Failed contract, lost in a crash: the penalty is the failure fee, and nothing was delivered.
 var failed := false
 # Upgrades and removal refunds: its name. Upgrades only: its base price (held in `value`) and the
@@ -246,7 +249,7 @@ func kind_label() -> String:
 # How the payout was worked out, as [label, text] pairs, times local. The deadline is the
 # flight's, which the penalty was counted against. A wrong destination replaces the penalty
 # and names the destination after where it was delivered. A cancelled Contract shows its fee
-# and CANCELLED (a label without a value) in place of the delivery. A ship purchase shows its
+# and CANCELLED (a label without a value; ABANDONED after an Abandoned flight) in place of the delivery. A ship purchase shows its
 # price; a sale its Ship type's price, the share paid for that, its upgrades' removal refunds and the
 # repair cost taken off; an upgrade its name, base price and the Ship type's factor when it isn't 1; a
 # removed upgrade only its name (never its wear); a recovery fee the
@@ -295,7 +298,7 @@ func detail_pairs() -> Array[Array]:
 			return pairs
 	if cancelled:
 		return [["BASE VALUE", Economy.eur(reward)], ["CANCELLATION FEE", Economy.eur(-penalty)],
-			["PAYOUT", Economy.eur(payout)], [CANCELLED_LABEL, ""], ["SHIP", ship.to_upper()]]
+			["PAYOUT", Economy.eur(payout)], [ABANDONED_LABEL if abandoned else CANCELLED_LABEL, ""], ["SHIP", ship.to_upper()]]
 	if failed:
 		return [["BASE VALUE", Economy.eur(reward)], ["FAILURE FEE", Economy.eur(-penalty)],
 			["PAYOUT", Economy.eur(payout)], [FAILED_LABEL, ""], ["SHIP", ship.to_upper()]]

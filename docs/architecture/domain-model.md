@@ -28,7 +28,7 @@ Location table: Valley → Mine → Metropolis (also the drift order)
 - **Current location and Destination are different things.** The current location is the clock's (`PlanetClock.location`); the destination is the Contracts' (`Economy.destination()`) or, on a free flight, the Office's choice. Drift can separate them mid-delivery.
 - **The ship in service is an Owned ship, not a Ship type.** The Lander flies it; its numbers are the owned ship's effective numbers: its Ship type's with every fitted upgrade's factors (Tank, thrust, burn) and dry-mass changes, and the flight-aid jets its fitted SIDE THRUSTERS or REVERSE THRUST give it (`Upgrade.jet_thrust_share`, `jet_burn_share`; the Lander fires them) (`OwnedShip.dry_mass()`, `tank()`, `thrust()`, `burn_rate()`). An Upgrade is read-only data like a Ship type (`Upgrade.ALL`); a fitted upgrade belongs to one owned ship until it's removed or replaced, and each fitted tier carries its own wear (`OwnedShip.wear`). Owned ships live in the Hangar's berths (four); the Shipyard adds one (full tank, not in service), selling takes one away, and a Ship swap puts another owned ship in service, each keeping its own fuel. Only the ship in service is in the world (the parking spot); the others exist only as Hangar state.
 - **A crash doesn't end the Career.** It makes the ship in service a Wreck (Condition 0%) and is settled at once; R is Recovery, in place, with no scene reload ([ADR 0008](../adr/0008-career-replaces-the-run.md)).
-- **The Career is saved, never decided, by the `CareerSave`.** It reads the Career's owners (Economy, Hangar, planet clock) into `career.json` on every Career change and restores them when the scene is ready; the ship in service always comes back Docked at the station ([ADR 0011](../adr/0011-career-saved-as-one-versioned-json-file.md)).
+- **The Career is saved, never decided, by the `CareerSave`.** It reads the Career's owners (Economy, Hangar, planet clock) into `career.json` on every Career change and restores them when the scene is ready; the ship in service always comes back Docked at the station ([ADR 0011](../adr/0011-career-saved-as-one-versioned-json-file.md)). A save closed mid-flight is an Abandoned flight: the `CareerSave` restores the ship as it undocked and hands the Contracts to `Economy.cancel_mission(true)`, which settles them, once (see "Flight under way" below). A corrupt save is set aside as `career.bad.json`; a newer version's is never written over or deleted.
 - **A Mission has no single object in code.** It's the Office's `start_mission()` (destination and start period applied to the clock), the Economy's phase, and the Lander's Load together.
 
 ## Where each concept lives
@@ -53,6 +53,7 @@ Location table: Valley → Mine → Metropolis (also the drift order)
 | Load | `Lander.load_mass` (once loading finishes); `Economy.contract_load_mass()` before that |
 | Sky look | `SkyLook` |
 | Career save, Title screen, Continue, New career | `CareerSave` (`career.json`, `VERSION`, `migrate()`), `TitleScreen` |
+| Abandoned flight | `CareerSave.flight_under_way` (the marker), `abandon_flight()`; `Economy.cancel_mission(true)`; `Office.flight_abandoned` |
 
 ## Lifecycles
 
@@ -71,6 +72,21 @@ NONE ──start_loading()──► LOADING ──finish_loading()──► DELI
 - A free flight never leaves NONE: the Office releases the ship and nothing is loaded.
 - Contracts can be accepted and removed only in NONE. Nothing can be accepted while DELIVERING (`MISSION UNDER WAY`).
 - `start_unloading()` fires on the first landing on any current pad while DELIVERING; later landings are ignored.
+
+### Flight under way
+
+The `CareerSave`'s marker, saved with the Career (`flight_under_way`, from save version 2):
+
+```
+none ──undocked (not a Test flight)──► under way {fuel, condition at undocking}
+ ▲                                          │
+ └── landed_on_pad, docked_at_station, ─────┤
+     crashed, stranded                      │
+ └── restored with it set: Abandoned flight ┘
+```
+
+- Restored with it set: the ship in service gets the marker's fuel and Condition back (Docked at the station, as every restore), `Economy.cancel_mission(true)` cancels a DELIVERING mission's Contracts for the cancellation fee, each Transaction `abandoned`, and the Office's main screen shows `FLIGHT ABANDONED — CONTRACTS CANCELLED` until it closes (a free flight: no fee, no line); and the settled Career is saved at once, so it's settled only once.
+- Lifting off a pad doesn't set it: only undocking does. While the Office is open the ship is Docked, so leaving it for the Title screen is never an Abandoned flight.
 
 ### Transport offer
 

@@ -3,9 +3,11 @@ extends CanvasLayer
 # The Title screen every start opens on, and the Office's house icon leads back to: ONE SMALL
 # DELIVERY over the paused flight scenery of the Career's Location at its local time (its own camera,
 # `TitleCamera`, looks at the Location's pad; the HUD hides), CONTINUE and NEW CAREER, the dim notice
-# `SAVED_IN_BROWSER` under them and the version dimly bottom right.
+# under them (`notice()`: `SAVED_IN_BROWSER`, or why a save couldn't be continued) and the version
+# dimly bottom right.
 #
-# With no save CONTINUE is dimmed and skipped, and NEW CAREER is selected; with one, CONTINUE is
+# With no save CONTINUE is dimmed and skipped, and NEW CAREER is selected (so too with a corrupt save,
+# set aside, or a newer version's, which NEW CAREER never replaces: that Career isn't saved); with one, CONTINUE is
 # selected and opens the Office main screen with the Career the CareerSave restored. NEW CAREER with a
 # save asks "ARE YOU SURE?" with `REPLACES_CAREER` (No selected); Yes deletes the save and loads a
 # fresh main scene (`start_over()`), which skips the Title screen (`starts_new_career`) and opens its
@@ -22,6 +24,8 @@ enum Option { CONTINUE, NEW_CAREER }
 const TITLE := "ONE SMALL DELIVERY"
 const BUTTON_LABELS: Array[String] = ["CONTINUE", "NEW CAREER"]
 const SAVED_IN_BROWSER := "PROGRESS IS SAVED IN THIS BROWSER"
+const SAVE_UNREADABLE := "SAVE COULD NOT BE READ — NEW CAREER STARTED"
+const SAVED_BY_NEWER := "SAVED BY A NEWER VERSION — RELOAD THE PAGE"
 const REPLACES_CAREER := "THIS REPLACES YOUR CAREER"
 
 const TITLE_SIZE := 56
@@ -171,7 +175,13 @@ func buttons() -> PackedStringArray:
 	return PackedStringArray(BUTTON_LABELS)
 
 
+# SAVED_BY_NEWER while a newer version's save is kept, SAVE_UNREADABLE once a corrupt save was set
+# aside until a New career is saved, SAVED_IN_BROWSER otherwise.
 func notice() -> String:
+	if career_save.newer:
+		return SAVED_BY_NEWER
+	if career_save.corrupt and not career_save.has_save():
+		return SAVE_UNREADABLE
 	return SAVED_IN_BROWSER
 
 
