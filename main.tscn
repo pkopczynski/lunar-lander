@@ -11,6 +11,8 @@
 [ext_resource type="Script" path="res://hangar.gd" id="9_hangar"]
 [ext_resource type="Script" path="res://tester.gd" id="10_tester"]
 [ext_resource type="Script" path="res://parachute.gd" id="11_parachute"]
+[ext_resource type="Script" path="res://career_save.gd" id="12_career_save"]
+[ext_resource type="Script" path="res://title_screen.gd" id="13_title_screen"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
 size = Vector2(4000, 40)
@@ -125,6 +127,27 @@ layer = 20
 script = ExtResource("10_tester")
 
 [node name="Panel" type="Control" parent="Tester"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CareerSave" type="Node" parent="."]
+process_mode = 3
+script = ExtResource("12_career_save")
+
+[node name="TitleCamera" type="Camera2D" parent="."]
+process_mode = 3
+
+[node name="TitleScreen" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 15
+script = ExtResource("13_title_screen")
+
+[node name="Screen" type="Control" parent="TitleScreen"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

@@ -45,6 +45,10 @@ Main (Node2D)                  world.gd; draws the surface gradient behind every
 │   └── Terminal (Control)     full-rect; office.gd draws the Terminal and popups on it
 ├── Tester (CanvasLayer)       tester.gd; layer 20 (above the Office), process mode Always; Tester mode and the Tester panel
 │   └── Panel (Control)        full-rect, ignores the mouse; tester.gd draws the Tester panel on it while it's open
+├── CareerSave (Node)          career_save.gd; process mode Always; restores the saved Career in _ready() and writes career.json on every Career change
+├── TitleCamera (Camera2D)     process mode Always; the Title screen's view of the Location's pad, current only while it shows
+├── TitleScreen (CanvasLayer)  title_screen.gd; layer 15, process mode Always; every start opens on it; pauses the tree while showing
+│   └── Screen (Control)       full-rect, ignores the mouse; title_screen.gd draws the Title screen on it
 └── (Foreground)               foreground.gd; world.gd adds it at runtime, last, so it's drawn over the ship; an AnchoredParallax holding a Polygon2D per silhouette
 ```
 
@@ -60,6 +64,7 @@ Main (Node2D)                  world.gd; draws the surface gradient behind every
 | **Economy** | `economy.gd`, `transport_offer.gd`, `transaction.gd` | Balance, transactions, offer pool, Contracts and the delivery phase. `TransportOffer` is pure data plus the offer generator; `Transaction` is one balance change and how it reads. |
 | **Office** | `office.gd`, `terminal_palette.gd`, `shipyard_screen.gd`, `hangar_screen.gd`, `upgrades_screen.gd`, `fuel_screen.gd`, `transport_offers_screen.gd`, `bank_account_screen.gd`, `expandable_list.gd`, `version.gd` | The Terminal UI: screens, popups, input while paused. Screens are `RefCounted` helpers the Office creates and draws on its one `Terminal` control. The same Office is every pad's **Workshop**: its `place` (the Landed pad's `Location`, null at the station) picks the `TerminalPalette` (green or orange), the header, the Ship page's actions (only FUEL and REPAIR, no UPGRADES) and the prices (the pad's place markup); there's no second Terminal. |
 | **HUD** | `hud.gd` | Fuel bar, mass, clock line, deadline and payout float, the Tester tag, the Test flight label. Read-only. |
+| **Career save and Title screen** | `career_save.gd`, `title_screen.gd` | The save file `career.json` and its folder (`CareerSave`, the only reader and writer of `user://`; [ADR 0011](../adr/0011-career-saved-as-one-versioned-json-file.md)): it builds the save from the Economy, the Hangar and the planet clock and restores them when the scene is ready, never deciding gameplay. The Title screen (`TitleScreen`): CONTINUE, NEW CAREER and its confirmation, and starting a New career (a fresh main scene that keeps the save folder). |
 | **Tester** | `tester.gd` | Tester mode (on or off, for the page session only), the Tester panel and its Tester options (each switch's ON/OFF). It changes the game only through the owners' public operations: `Hangar.top_up()` and `repair()`, `Lander.immune`, `return_to_station()` and `reset_to_pad()`, `Economy.make_tester_adjustment()`. |
 
 ## Dependencies
@@ -71,7 +76,9 @@ Office ──► Lander, Hangar, Economy, PlanetClock
 Hangar ──► Lander
 Economy ─► Lander, Hangar, PlanetClock
 Hud ─────► Lander, Economy, PlanetClock, Office, Tester, Hangar  (read only)
-Office ──► Tester  (read only: the header's tag)
+Office ──► Tester  (read only: the header's tag), TitleScreen (the house icon opens it)
+CareerSave ► Economy, Hangar, PlanetClock, Lander  (reads them; restores them once, when the scene is ready)
+TitleScreen ► Office, CareerSave, Economy, Hangar, Tester, Lander, PlanetClock, UI
 Tester ──► Lander, Hangar, Economy, Office
 World ───► PlanetClock, Lander, every decor script
 Lander ──► World (current pad, World constants), Station, Ground
@@ -98,6 +105,8 @@ Camera ──► Lander (its parent), World and Station constants
 | `Lander.parachute_used` | SPACE opened the ship in service's packed parachute (opened or torn) | `Hangar` (the ship in service's parachute is used until a Parachute repack) |
 | `Tester.changed` | Tester mode, a switch or the panel changed | The HUD and the Office's Terminal redraw their tag |
 | `Lander.recovery_requested` | R while Crashed or Stranded | `Office.recover()`: `Hangar.recover()` docks the ship, the Office opens |
+| `Economy.changed`, `Hangar.changed` | A Career change: a Transaction, accepting or removing a Contract, the start of loading; a purchase, sale, Ship swap, fitting, removal, repair or repack | `CareerSave.request()`: one write at the end of the frame (none during a Test flight) |
+| `Lander.undocked` | Lifted off out of the parking spot | `CareerSave.request()` (so do `landed_on_pad`, `docked_at_station`, `crashed` and `stranded`, after their other handlers) |
 | `Economy.paid_out` | Unloading finished and Contracts were settled | `show_payout()` in `hud.gd` |
 | `Economy.offer_expired` | An offer timed out | `TransportOffersScreen.on_offer_expired()` |
 
@@ -111,6 +120,7 @@ Camera ──► Lander (its parent), World and Station constants
 | Delivery phase | `Economy.phase` | One function per transition, each checking the phase it leaves (see [domain-model.md](domain-model.md#mission-and-delivery-phase)). |
 | Money, offers, Contracts | `Economy` | `accept()`, `remove_contract()`, `finish_unloading()`, `cancel_mission()`, `settle_crash()`, `pay_for_ship()`, `get_paid_for_ship()`, `pay_for_upgrade()`, `get_refund_for_upgrade()`, `get_refund_for_replaced()`, `pay_for_repair()`, `pay_for_fuel()`, `make_tester_adjustment()` (also at `start_loading()`, selling back fuel above the cap); each balance change records exactly one Transaction per ship or Contract. |
 | Owned ships, the ship in service, name counters | `Hangar` | Its named operations: `buy()`, `sell()`, `put_in_service()` (the Ship swap), `start_test_flight()` and `end_test_flight()` (a Test flight: the tested ship in service only for the test, its fuel, Condition and parachute pack and the ship in service put back at the end), `add_ship()`, `wreck()` (on a crash), `recover()`, `repair()`, `fit()` (an upgrade already paid for, any it replaces already refunded) and `remove()` (an upgrade already refunded, its line stepping back a tier), each repainting the Lander for the ship in service, `fuel_above_cap_without()` (what removing an upgrade sells back), `refuel()` (fuel already paid for: at once into a berth, pumped into the ship in service), `top_up()` (Tester mode's free Auto-refuel). The Office's Shipyard, Hangar, upgrades and fuel screens call them (and the Economy's for the money) and never edit an `OwnedShip`. The Workshop calls the same operations for the Landed ship, passing its place to the Economy. The exceptions: the Lander burns the fuel in tank of the ship in service (it never adds any), and wears its Condition on hits and Hard landings; the Hangar itself wears the ship in service's upgrades while it's Flying. |
+| The save file `career.json` | `CareerSave` | `request()` / `write()` (temporary file, then renamed), `delete()` (a New career). It restores the owners above once, when the scene is ready, through `Hangar.restore()`, `Economy.resume()` and the clock's `move_to()`; that's the only time Career state is set from outside its owners' operations. |
 | Sky | none (derived) | The World pulls `SkyLook.at(minutes)` once per in-game minute and pushes it to every decor script's `show_sky()`. |
 
 ## Frame and pause model
@@ -119,8 +129,9 @@ Camera ──► Lander (its parent), World and Station constants
 - **The Office pauses the whole tree** while showing. The Economy runs with process mode Always (offer timers keep running), and so does the Hangar (fuel keeps pumping); the planet clock stays pausable (time stops). See [ADR 0003](../adr/0003-run-state-in-scene-nodes.md).
 - **A pad's Workshop doesn't pause anything:** the planet clock, the Economy (offers, unloading) and the pump run on. Instead the Office holds the Lander (`hold()`) from the "ENTER THE WORKSHOP?" question until No or leaving, and marks every input event handled while the Workshop shows, so no key (R) reaches the flight behind it. It drops the question if the ship stops being Landed.
 - **The Tester panel stops everything** while it's open: it pauses the tree (remembering whether the Office had), and also disables the Economy and the Hangar, the two nodes that run while paused, so the delivery clock, offer expiry, loading, unloading and the pump stop too; closing it puts their process modes and the pause back as they were. It takes every key in `_input`, before the Office's and the Lander's `_unhandled_input`, so nothing behind it reacts. Teleports done meanwhile take effect at once, but what follows them (the docking tween's "ENTER THE OFFICE?", the flight) waits for it to close. The Office's Workshop question drops itself without unpausing (`drop_question()`), so a teleport from it can't unpause the panel's stop.
-- **Only a fresh start reloads the scene;** a crash never does. Recovery resets only the ship's place and the view in place; see [ADR 0008](../adr/0008-career-replaces-the-run.md) (and ADR 0003 for why Career state lives in scene nodes).
-- **Ready order matters:** `Station` must stay above `Lander`, `Hangar` below `Lander` and above `UI`, `Economy` and `Office`, and `Tester` below `Lander` (Auto-refuel tops up after the Lander burns), in `main.tscn` (see the README's Gotchas).
+- **The Title screen pauses the tree** and, like the Tester panel, disables the Economy, the Hangar and the Tester while it shows, so no time passes and no key reaches anything behind it (it takes every key in `_input`). It makes `TitleCamera` current and hides `UI`; leaving it gives the view back to the Lander's camera.
+- **Only a New career reloads the scene;** a crash never does, and a page load continues the saved Career. Recovery resets only the ship's place and the view in place; see [ADR 0008](../adr/0008-career-replaces-the-run.md) (and ADR 0003 for why Career state lives in scene nodes).
+- **Ready order matters:** `Station` must stay above `Lander`, `Hangar` below `Lander` and above `UI`, `Economy` and `Office`, `Tester` below `Lander` (Auto-refuel tops up after the Lander burns), `CareerSave` below the Career's owners (it restores them in its `_ready()`, before the World, the parent, is ready) and `TitleScreen` below `CareerSave`, in `main.tscn` (see the README's Gotchas).
 
 ## Building a location
 

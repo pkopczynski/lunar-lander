@@ -18,6 +18,7 @@ extends Node
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
+# `changed` tells the CareerSave of each change to the owned ships; `restore()` takes a saved Career's.
 #
 # A Test flight (`start_test_flight(ship)`, `end_test_flight()`, `test_flight` while one is under way)
 # puts the tested ship in service only for the test, after finishing any pumping, and makes the
@@ -37,6 +38,10 @@ extends Node
 #
 # Must stay below `Lander` in `main.tscn` (its `_ready()` docks the first ship, so the Lander must
 # be ready) and above `UI`, `Economy` and `Office` (they read the ship in service from theirs).
+
+# A Career change to the owned ships or the ship in service (a purchase, sale, Ship swap, fitting,
+# removal, repair or repack): the CareerSave writes the Career.
+signal changed
 
 const BERTHS := 4
 # Litres a second the station pumps into (or out of) the ship in service.
@@ -87,11 +92,13 @@ func recover() -> void:
 # A Parachute repack already paid for: the ship's parachute is ready to open again.
 func repack(ship: OwnedShip) -> void:
 	ship.repack()
+	changed.emit()
 
 
 # A repair is always full.
 func repair(ship: OwnedShip) -> void:
 	ship.condition = 1.0
+	changed.emit()
 
 
 # Pumping runs whether the Office shows or not (process mode Always). Only Flying wears the ship
@@ -154,7 +161,9 @@ func fuel_cap(ship: OwnedShip) -> float:
 # A new owned ship of this type in a free berth, with a full tank; it doesn't go into service.
 func buy(type: ShipType) -> OwnedShip:
 	assert(not full(), "buying needs a free berth")
-	return add_ship(type)
+	var ship := add_ship(type)
+	changed.emit()
+	return ship
 
 
 # Fits an upgrade already paid for to an owned ship, unworn, until it's removed or replaced (what it
@@ -173,6 +182,7 @@ func refit(ship: OwnedShip, fitted: Array[Upgrade]) -> void:
 	ship.refit(fitted)
 	if ship == in_service:
 		lander.repaint()
+	changed.emit()
 
 
 # Kg of fuel above an owned ship's fuel cap once this upgrade is removed (once pumping is done),
@@ -186,6 +196,7 @@ func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
 func sell(ship: OwnedShip) -> void:
 	assert(ship != in_service, "the ship in service can't be sold")
 	ships.erase(ship)
+	changed.emit()
 
 
 func add_ship(type: ShipType) -> OwnedShip:
@@ -203,6 +214,17 @@ func put_in_service(ship: OwnedShip) -> void:
 	in_service = ship
 	lander.fly(ship)
 	lander.start_docked()
+	changed.emit()
+
+
+# A restored Career's owned ships, name counters and ship in service, which goes Docked into the
+# parking spot. Only the CareerSave calls it, before the Career starts.
+func restore(saved: Array[OwnedShip], saved_in_service: OwnedShip, saved_numbers: Dictionary[ShipType, int]) -> void:
+	ships = saved
+	last_numbers = saved_numbers
+	in_service = null
+	pumping = false
+	put_in_service(saved_in_service)
 
 
 # A Test flight: the ship goes Docked into the parking spot, in service only for the test, with any

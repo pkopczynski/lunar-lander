@@ -29,13 +29,17 @@ func run() -> void:
 	out_dir = output_dir()
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	DisplayServer.window_set_size(WINDOW_SIZE)
-	change_scene_to_file(MAIN_SCENE)
+	# Saving off: the capture tool never reads or writes a player's save.
+	var scene: Node = (load(MAIN_SCENE) as PackedScene).instantiate()
+	(scene.get_node("CareerSave") as CareerSave).folder = ""
+	change_scene_to_node(scene)
 	await process_frame
 	await process_frame
 	var main: Node = current_scene
-	var office: Office = main.get_node("Office")
+	var title: TitleScreen = main.get_node("TitleScreen")
 	await frames(SETTLE_FRAMES)
-	office.close()
+	title.close()
+	paused = false
 	var clock: PlanetClock = main.get_node("PlanetClock")
 	var lander: Lander = main.get_node("Lander")
 

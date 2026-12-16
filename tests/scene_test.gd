@@ -18,15 +18,64 @@ func start(scene_tree: SceneTree) -> void:
 	await start_over()
 
 
-# Loads a fresh main scene, as a fresh start of the game does: R no longer restarts anything.
-# Waits for the Terminal to power on unless wait_for_power is false.
+# Starts a New career, as a fresh start of the game does with no save: the throwaway save folder is
+# emptied, a fresh main scene loads, and NEW CAREER (selected without a save) is pressed on the Title
+# screen. R never restarts anything. Waits for the Terminal to power on unless wait_for_power is false.
 func start_over(wait_for_power := true) -> void:
-	tree.change_scene_to_file(MAIN_SCENE)
-	# The new scene is added on the next frame and becomes ready on the one after.
-	await tree.process_frame
-	await tree.process_frame
+	await clear_saves()
+	await open_title()
+	await press(&"ui_accept")
 	if wait_for_power:
 		await wait_for_terminal()
+
+
+# Loads a fresh main scene saving to the throwaway test folder (never a player's), as reloading the
+# page does: it restores any save there and stays on the Title screen.
+func open_title() -> void:
+	var scene: Node = (load(MAIN_SCENE) as PackedScene).instantiate()
+	(scene.get_node("CareerSave") as CareerSave).folder = save_folder()
+	tree.change_scene_to_node(scene)
+	# The new scene is added on the next frame and becomes ready then.
+	await tree.process_frame
+	await tree.process_frame
+
+
+# The throwaway folder every test saves to, outside the game's user folder.
+static func save_folder() -> String:
+	return OS.get_temp_dir().path_join("one-small-delivery-tests")
+
+
+# Deletes every file in the test save folder, waiting first for any save the scene still has to write.
+func clear_saves() -> void:
+	if tree.current_scene:
+		await tree.process_frame
+	DirAccess.make_dir_recursive_absolute(save_folder())
+	for file in DirAccess.get_files_at(save_folder()):
+		DirAccess.remove_absolute(save_folder().path_join(file))
+
+
+func save_path() -> String:
+	return save_folder().path_join(CareerSave.FILE)
+
+
+func save_exists() -> bool:
+	return FileAccess.file_exists(save_path())
+
+
+# The save file as written, or an empty Dictionary without one.
+func read_save() -> Dictionary:
+	if not save_exists():
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path()))
+	return data if data is Dictionary else {}
+
+
+func title() -> TitleScreen:
+	return main().get_node("TitleScreen")
+
+
+func career_save() -> CareerSave:
+	return main().get_node("CareerSave")
 
 
 func finish() -> void:

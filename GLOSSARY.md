@@ -1,12 +1,24 @@
-# Lunar Lander
+# One Small Delivery
 
 A 2D lander game: the ship lifts off a planet's surface, climbs into gravity-free deep space and parks at a space station.
 
 ## Career
 
 **Career**:
-The one continuing game: the bank account and its transactions, the owned ships, the transport offers and contracts, and the planet clock. A crash doesn't end it; only a fresh start begins a new one.
+The one continuing game: the bank account and its transactions, the owned ships, the transport offers and contracts, and the planet clock. It's saved in the browser on every change and survives closing the tab. A crash doesn't end it; only a new career begins a new one.
 _Avoid_: Run, save, game
+
+**Title screen**:
+The screen every start opens on, with CONTINUE and NEW CAREER over the paused scenery of the career's location; reached from the office through the house icon.
+_Avoid_: Main menu, start screen
+
+**Continue**:
+Resuming the saved career from the title screen.
+_Avoid_: Load game, resume
+
+**New career**:
+Starting over from the title screen: the saved career is deleted and a fresh one begins with SPARROW 1 and €20 000. It asks first when a career is saved.
+_Avoid_: Restart, new game, reset
 
 **Recovery**:
 Bringing the ship back to the station after a crash or when Stranded, for a recovery fee of 5% of its ship type's price: R after a crash or while Stranded. It happens in place: the ship (a wreck after a crash, keeping its condition when Stranded) is Docked at the station, still in service, and the office opens; the clock, location and transport offers carry on.
