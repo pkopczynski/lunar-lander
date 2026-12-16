@@ -5,6 +5,9 @@ extends "res://tests/scene_test.gd"
 
 # One passenger, on time, to the Valley: €30 000 for the passenger and €12 000 for the cargo.
 const PAID := 42000
+# The float's pulse and hold, then its transfer: when it starts counting, and when it's gone.
+const COUNTING_AT := Office.PAYOUT_PULSE_TIME + Office.PAYOUT_HOLD_TIME
+const GONE_AT := COUNTING_AT + Office.PAYOUT_TRANSFER_TIME
 
 
 # Flies one passenger for the Valley down onto the pad at `at` (another pad pays €0) and lands.
@@ -48,14 +51,14 @@ func test_unloading_behind_the_workshop_shows_the_payout_above_the_balance_and_c
 func test_the_float_pulses_and_holds_the_whole_amount_then_counts_into_the_balance() -> void:
 	var before := economy().balance
 	await unload_in_workshop()
-	await seconds(0.45)
+	await seconds(COUNTING_AT - 0.05)
 	check(office().payout_text() == "+€42 000", "the float should hold the whole amount, shows %s" % office().payout_text())
 	check(office().balance_text() == Economy.eur(before), "the header shouldn't move yet, shows %s" % office().balance_text())
-	await seconds(0.5)
+	await seconds(Office.PAYOUT_TRANSFER_TIME / 2.0)
 	check(office().payout_left() > 0 and office().payout_left() < PAID,
 		"partway through, the float should be counting down, holds %s" % office().payout_left())
 	check_adds_up("partway through")
-	await seconds(1.2)
+	await seconds(Office.PAYOUT_TRANSFER_TIME / 2.0 + 0.1)
 	check(office().payout_text() == "", "the float should be gone, shows %s" % office().payout_text())
 	check(office().balance_text() == Economy.eur(before + PAID), "the header should show the real balance, shows %s"
 		% office().balance_text())
@@ -64,8 +67,10 @@ func test_the_float_pulses_and_holds_the_whole_amount_then_counts_into_the_balan
 func test_fuel_bought_during_the_transfer_shows_at_once_and_the_end_still_adds_up() -> void:
 	var before := economy().balance
 	await unload_in_workshop()
-	await seconds(0.6)
+	await seconds(COUNTING_AT + 0.1)
 	await press(&"ui_accept")
+	check(office().screen == Office.Screen.FUEL and office().payout_left() > 0,
+		"the FUEL screen shouldn't interrupt the float, shows %s" % office().payout_text())
 	await press(&"ui_down")
 	await press(&"ui_down")
 	await press(&"ui_accept")
@@ -74,7 +79,7 @@ func test_fuel_bought_during_the_transfer_shows_at_once_and_the_end_still_adds_u
 	check(economy().balance == before + PAID - 900, "the fuel should be paid from the real balance")
 	check(office().payout_left() > 0, "the float should still be counting")
 	check_adds_up("right after buying fuel")
-	await seconds(2.0)
+	await seconds(GONE_AT)
 	check(office().balance_text() == Economy.eur(before + PAID - 900), "the end should be the real balance, shows %s"
 		% office().balance_text())
 
@@ -83,17 +88,17 @@ func test_a_0_euro_payout_pulses_and_fades_without_counting() -> void:
 	var before := economy().balance
 	await unload_in_workshop(Location.MINE)
 	check(office().payout_text() == "+€0", "a wrong pad pays +€0, shows %s" % office().payout_text())
-	await seconds(1.0)
+	await seconds(GONE_AT / 2.0)
 	check(office().payout_text() == "+€0", "+€0 should stay, shows %s" % office().payout_text())
 	check(office().balance_text() == Economy.eur(before), "the header shouldn't change, shows %s" % office().balance_text())
-	await seconds(1.2)
+	await seconds(GONE_AT / 2.0 + 0.1)
 	check(office().payout_text() == "", "the float should be gone, shows %s" % office().payout_text())
 
 
 func test_leaving_the_workshop_mid_transfer_takes_the_float_away() -> void:
 	var before := economy().balance
 	await unload_in_workshop()
-	await seconds(0.8)
+	await seconds(COUNTING_AT + 0.3)
 	await press(&"ui_cancel")
 	await wait_for_terminal()
 	check(office().payout_text() == "", "the float should go with the Workshop, shows %s" % office().payout_text())

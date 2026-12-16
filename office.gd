@@ -195,7 +195,7 @@ var notice_text := ""
 var notice_red := false
 var notice_left := 0.0
 # The payout float's total, and the seconds since it appeared (-1 with none showing).
-var payout := 0
+var payout_total := 0
 var payout_age := -1.0
 # The Career was restored from an Abandoned flight: the main screen says so until the Office closes.
 var flight_abandoned := false
@@ -377,7 +377,7 @@ func show_notice(text: String, red := false) -> void:
 # The money is in the balance already; the header lags behind it until the float has counted in.
 func show_payout(total: int) -> void:
 	if showing and in_workshop():
-		payout = total
+		payout_total = total
 		payout_age = 0.0
 
 
@@ -680,7 +680,7 @@ func payout_left() -> int:
 	if payout_age < 0.0:
 		return 0
 	var transferred := clampf((payout_age - PAYOUT_PULSE_TIME - PAYOUT_HOLD_TIME) / PAYOUT_TRANSFER_TIME, 0.0, 1.0)
-	return roundi(payout * (1.0 - ease(transferred, PAYOUT_TRANSFER_EASE)))
+	return roundi(payout_total * (1.0 - ease(transferred, PAYOUT_TRANSFER_EASE)))
 
 
 # The payout float over a Workshop's balance (+€30 000, counting down), or "" with none.
