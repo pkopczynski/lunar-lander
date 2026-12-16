@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/pkopczynski/lunar-lander/compare/v0.19.0...v0.20.0) (2026-12-16)
+
+
+### Features
+
+* closing the tab mid-flight is an Abandoned flight, and an unreadable or newer save is never lost ([#189](https://github.com/pkopczynski/lunar-lander/issues/189)) ([ba152cd](https://github.com/pkopczynski/lunar-lander/commit/ba152cdbf67a7a138f54b400e4615568173b385c))
+
 ## [0.19.0](https://github.com/pkopczynski/lunar-lander/compare/v0.18.0...v0.19.0) (2026-12-16)
 
 
