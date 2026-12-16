@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/pkopczynski/lunar-lander/compare/v0.20.0...v0.21.0) (2026-12-16)
+
+
+### Features
+
+* the money a landing earns counts into the balance in the pad's Workshop ([#191](https://github.com/pkopczynski/lunar-lander/issues/191)) ([67ef0cd](https://github.com/pkopczynski/lunar-lander/commit/67ef0cdd79de485a82c2b7b69df0cdd7f3a21640))
+
 ## [0.20.0](https://github.com/pkopczynski/lunar-lander/compare/v0.19.0...v0.20.0) (2026-12-16)
 
 
