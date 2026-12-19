@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://parachute.gd" id="11_parachute"]
 [ext_resource type="Script" path="res://career_save.gd" id="12_career_save"]
 [ext_resource type="Script" path="res://title_screen.gd" id="13_title_screen"]
+[ext_resource type="Script" path="res://market.gd" id="14_market"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
 size = Vector2(4000, 40)
@@ -107,6 +108,9 @@ script = ExtResource("2_hud")
 [node name="Economy" type="Node" parent="."]
 process_mode = 3
 script = ExtResource("7_economy")
+
+[node name="Market" type="Node" parent="."]
+script = ExtResource("14_market")
 
 [node name="Office" type="CanvasLayer" parent="."]
 process_mode = 3

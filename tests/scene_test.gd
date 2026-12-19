@@ -421,8 +421,14 @@ func open_bank_account() -> void:
 
 # Transport offers
 
+# TRADE, then its OFFERS tab: Up to the tabs, Right, and Down into the offer list.
 func open_transport_offers() -> void:
 	await open_tile(2)
+	await press(&"ui_up")
+	await press(&"ui_right")
+	await press(&"ui_down")
+	check(office().screen == Office.Screen.TRANSPORT_OFFERS and not office().on_trade_tabs,
+		"TRADE's OFFERS tab should open with the cursor in the offer list")
 
 
 # Puts the cursor on the row itself, not its ACCEPT.
@@ -449,6 +455,15 @@ func reason_for(offer: TransportOffer) -> String:
 
 func offers() -> TransportOffersScreen:
 	return office().transport_offers
+
+
+# The TRADE screen's MARKET tab.
+func trade() -> MarketScreen:
+	return office().market_screen
+
+
+func market() -> Market:
+	return main().get_node("Market")
 
 
 # Selects the offer's row and opens its details.

@@ -81,7 +81,7 @@ func test_up_selects_the_house_icon_down_returns_and_return_opens_the_title_scre
 	await press(&"ui_up")
 	check(office().house_selected, "Up again should keep the house icon")
 	await press(&"ui_down")
-	check(office().selected_tile() == "TRANSPORT OFFERS", "Down should return to the tile left, got %s" % office().selected_tile())
+	check(office().selected_tile() == "TRADE", "Down should return to the tile left, got %s" % office().selected_tile())
 	check(office().key_hint().contains("↑ TITLE"), "the main screen's key hint should show ↑ TITLE, got %s" % office().key_hint())
 	await press(&"ui_up")
 	await press(&"ui_accept")

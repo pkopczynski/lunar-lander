@@ -1,8 +1,9 @@
 class_name TransportOffersScreen
 extends RefCounted
-# The Office's TRANSPORT OFFERS screen: input and drawing for the offer list in the left
-# column and the Contracts in the right one. The Office owns the Terminal and calls this
-# while the screen is showing.
+# The Office's Transport offers screen, the TRADE screen's OFFERS tab: input and drawing for the
+# offer list in the left column and the Contracts in the right one. Up from either column's top
+# row is the Office's (it reaches the TRADE tabs; `at_top()`), and while the cursor is there no row
+# is lit. The Office owns the Terminal and calls this while the tab is showing.
 #
 # The offer list and the Contracts column (Contracts with their X, load summary, FUEL LIMITED,
 # DELIVER WITHIN, TOTAL VALUE, the mission rows (DESTINATION, set by the first Contract and locked
@@ -74,7 +75,7 @@ func _init(owner: Office, owner_economy: Economy) -> void:
 func tick(delta: float) -> void:
 	notice_left = maxf(notice_left - delta, 0.0)
 	list.tick(delta)
-	list.follow(list_area(office.body_area(Rect2(Vector2.ZERO, office.terminal.size))).size.y)
+	list.follow(list_area(Office.trade_tab_area(office.body_area(Rect2(Vector2.ZERO, office.terminal.size)))).size.y)
 
 
 # An open offer that expires just closes; one whose ARE YOU SURE? is showing closes that too
@@ -138,6 +139,18 @@ func handle_contracts_input(event: InputEvent) -> bool:
 	else:
 		return false
 	return true
+
+
+# The cursor is on its column's top row, where Up leaves for the TRADE tabs.
+func at_top() -> bool:
+	if focus == Column.CONTRACTS:
+		return cursor == 0
+	return list.selected_index() <= 0 and not list.on_button()
+
+
+# The column holds the cursor: it has the focus, and the cursor isn't on the TRADE tabs.
+func has_cursor(column: Column) -> bool:
+	return focus == column and not office.on_trade_tabs
 
 
 # Yes on ARE YOU SURE?: the Economy checks again that the offer is still there and still fits.
@@ -419,7 +432,7 @@ func draw(area: Rect2) -> void:
 		var row := Rect2(column.position.x, y, column.size.x, ROW_HEIGHT)
 		# With focus on the Contracts, the list's row is outlined instead of inverted.
 		var under_cursor := i == selected_index and not on_button
-		var selected := under_cursor and focus == Column.OFFERS
+		var selected := under_cursor and has_cursor(Column.OFFERS)
 		var reason := economy.misfit_reason(offer).to_upper()
 		# Only an unavailable offer's text is dimmed; the cursor stays bright on it.
 		if selected:
@@ -454,7 +467,7 @@ func draw(area: Rect2) -> void:
 			# Open details grow from the row on a stronger tint, cut to their height so far.
 			var clip := Rect2(column.position.x, y, column.size.x, open_height).intersection(column)
 			ExpandableList.draw_clipped_rect(office.terminal, clip, column, Office.DETAILS_TINT)
-			var accept_selected := i == selected_index and on_button and focus == Column.OFFERS
+			var accept_selected := i == selected_index and on_button and has_cursor(Column.OFFERS)
 			draw_details(offer, Vector2(baseline.x, y), width, reason == "", accept_selected, clip)
 			y += open_height
 	list.draw_markers(office.terminal, column, Office.GREEN)
@@ -479,7 +492,7 @@ func draw_notice(bottom_left: Vector2) -> void:
 func draw_contracts(area: Rect2) -> void:
 	var y := area.position.y
 	var lines := contract_lines()
-	var focused := focus == Column.CONTRACTS
+	var focused := has_cursor(Column.CONTRACTS)
 	for i in lines.size():
 		y += ROW_HEIGHT
 		var selected := i > 0 and focused and cursor == i - 1
@@ -508,7 +521,7 @@ func draw_contracts(area: Rect2) -> void:
 		office.draw_label_value(mission_label(row), mission_value(row), Vector2(area.position.x, y), Office.TEXT_SIZE,
 			area.size.x, Office.BLACK if selected else Office.GREEN, Office.BLACK if selected else Office.WHITE)
 	var button := Rect2(Vector2(area.position.x, y + ROW_HEIGHT), START_BUTTON_SIZE)
-	focused = on_start_button()
+	focused = on_start_button() and has_cursor(Column.CONTRACTS)
 	# START and START LOADING are dimmed while the Office can't be left (a Wreck in service).
 	var lit := Office.DIM_GREEN if office.leave_reason() != "" else Office.GREEN
 	if focused:
