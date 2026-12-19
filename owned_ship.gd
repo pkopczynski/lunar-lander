@@ -45,7 +45,13 @@ extends RefCounted
 # type's fuel multiplier, rounded to the cent (the station when the place is null, a pad's Workshop
 # otherwise: `Location.markup`); `fuel_cost(kg, place)` is that many litres at that price, in whole
 # euros, for buying and selling back (only at the station) alike. A place is a `Location` (its pad)
-# or null (the station). `fuel_cap(load)` is the most fuel it may hold with that Load aboard.
+# or null (the station). `fuel_cap(contract_load)` is the most fuel it may hold with that Contract load
+# aboard on top of `carried_mass()`.
+#
+# `carried_mass()` is the mass the ship carries itself, its own part of the Load: it stays aboard
+# whatever happens to the Contracts (Unloading, cancelling, a crash, Stranded). Nothing fills it yet
+# (always 0 kg); Goods will. It counts toward the fuel cap and the full-Tank cargo, and the Lander adds
+# it to the Contract load. `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them. The
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
@@ -136,16 +142,24 @@ func turn_rate() -> float:
 	return ship_type.turn_rate
 
 
-# The full-Tank cargo: the cargo that, with these passengers aboard, still leaves room for a
-# full Tank under the Maximum weight, never above the maximum capacity.
+# The full-Tank cargo: the cargo that, with these passengers and what the ship carries itself
+# aboard, still leaves room for a full Tank under the Maximum weight, never above what the maximum
+# capacity has left.
 func full_tank_cargo(passengers := 0) -> float:
-	return clampf(maximum_weight() - dry_mass() - tank() - passengers * TransportOffer.PASSENGER_MASS,
-		0.0, ship_type.cargo_capacity)
+	return clampf(maximum_weight() - dry_mass() - tank() - carried_mass()
+		- passengers * TransportOffer.PASSENGER_MASS, 0.0, maxf(ship_type.cargo_capacity - carried_mass(), 0.0))
 
 
-# The fuel cap: a full Tank, or less if this Load would push it past its Maximum weight.
-func fuel_cap(load_mass := 0.0) -> float:
-	return clampf(maximum_weight() - dry_mass() - load_mass, 0.0, tank())
+# The fuel cap: a full Tank, or less if this Contract load and what the ship carries itself would
+# push it past its Maximum weight.
+func fuel_cap(contract_load := 0.0) -> float:
+	return clampf(maximum_weight() - dry_mass() - carried_mass() - contract_load, 0.0, tank())
+
+
+# The mass the ship carries itself, in kg: its own part of the Load, which no Contract settles or
+# clears. Always 0 for now.
+func carried_mass() -> float:
+	return 0.0
 
 
 # Cents per litre of fuel at a place: a pad's Workshop, or the station (null).

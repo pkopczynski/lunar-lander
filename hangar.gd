@@ -153,7 +153,8 @@ func top_up() -> void:
 		in_service.fuel = fuel_cap(in_service)
 
 
-# The most fuel an owned ship may hold: the ship in service's counts the Load aboard or coming aboard.
+# The most fuel an owned ship may hold: the ship in service's counts the Contract load aboard or coming
+# aboard; every ship counts what it carries itself.
 func fuel_cap(ship: OwnedShip) -> float:
 	return lander.fuel_cap() if ship == in_service else ship.fuel_cap()
 
@@ -188,8 +189,8 @@ func refit(ship: OwnedShip, fitted: Array[Upgrade]) -> void:
 # Kg of fuel above an owned ship's fuel cap once this upgrade is removed (once pumping is done),
 # which removing it sells back.
 func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
-	var load_mass := lander.load_mass if ship == in_service else 0.0
-	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(load_mass), 0.0)
+	var contract_load := lander.contract_load if ship == in_service else 0.0
+	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(contract_load), 0.0)
 
 
 # Takes a ship out of the Hangar for good; never the ship in service.

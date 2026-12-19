@@ -50,7 +50,7 @@ Location table: Valley → Mine → Metropolis (also the drift order)
 | Workshop, place markup | `Office` with its `place` (a pad's `Location`) and `TerminalPalette.WORKSHOP`; `Location.markup` |
 | Crash settlement, Recovery, Repair | `Economy.settle_crash()`, `Hangar.wreck()` / `recover()` / `repair()`, `Office.recover()` |
 | Bank account, offer pool, Contracts, delivery phase | `Economy` |
-| Load | `Lander.load_mass` (once loading finishes); `Economy.contract_load_mass()` before that |
+| Load | `Lander.load_mass`: the Contract load (`Lander.contract_load`, filled when loading finishes and cleared only by the Economy; `Economy.contract_load_mass()` before that) plus the ship in service's own `OwnedShip.carried_mass()` (always 0 for now), which no Contract clears |
 | Sky look | `SkyLook` |
 | Career save, Title screen, Continue, New career | `CareerSave` (`career.json`, `VERSION`, `migrate()`), `TitleScreen` |
 | Abandoned flight | `CareerSave.flight_under_way` (the marker), `abandon_flight()`; `Economy.cancel_mission(true)`; `Office.flight_abandoned` |

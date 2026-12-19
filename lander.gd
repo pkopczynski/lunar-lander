@@ -1,6 +1,7 @@
 class_name Lander
 extends CharacterBody2D
-# Flight physics, fuel, mass (`load_mass`, the Load) and the fuel cap (`fuel_cap()`), border
+# Flight physics, fuel, mass (`load_mass`, the Load: the Economy's `contract_load` plus the ship in
+# service's own `carried_mass()`) and the fuel cap (`fuel_cap()`), border
 # crossing and its disturbance (with a seedable `rng`), steering, landing and docking judgement (the
 # "on the pad" check reads the current location's pad through `pad_center_x()`; `touch_down()` judges
 # the landing bands as the ship comes down onto the pad: safe, a Hard landing that wears Condition
@@ -18,7 +19,7 @@ extends CharacterBody2D
 # (keeps the ship resting but grounded, for unloading), `pump_time_left` (set by the
 # Hangar's pump: the ship can't lift off or undock while fuel is pumped, and says `Pumping fuel… 6s`),
 # and `start_loading(load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
-# the incoming Load goes aboard; it joins the mass only when loading finishes), and the LANDING
+# the incoming Contract load goes aboard; it joins the mass only when loading finishes), and the LANDING
 # PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough,
 # else tears; SPACE again cuts it away, and any state change releases it). Once out, the canopy is its
 # own body, the `Parachute` node (`parachute.gd`), stepped every Flying frame; it hangs the ship from
@@ -223,8 +224,16 @@ var fuel: float:
 		return ship.fuel
 	set(value):
 		ship.fuel = value
-# Passengers and cargo carried for the Contracts.
-var load_mass := 0.0
+# Passengers and cargo carried for the Contracts: the only part of the Load the Economy sets and
+# clears (Unloading, cancelling, a crash, Stranded).
+var contract_load := 0.0
+# The Load: the Contract load plus what the ship in service carries itself, which outlives the
+# Contracts. Setting it sets the Contract load to make up the rest.
+var load_mass: float:
+	get:
+		return contract_load + ship.carried_mass()
+	set(value):
+		contract_load = value - ship.carried_mass()
 # The parachute's canopy is out (unfurling, open or draped); only while Flying (enter() releases it).
 var parachute_open: bool:
 	get:
@@ -238,7 +247,7 @@ var held := false
 # Set from outside: the ship rests where it is but can't lift off.
 # Unlike held, entering a state doesn't clear it, so a ship that settles back keeps it.
 var lift_off_blocked := false
-# Set through start_loading() and finish_loading(): while a Load goes aboard the ship rests,
+# Set through start_loading() and finish_loading(): while a Contract load goes aboard the ship rests,
 # but can't lift off or turn. It counts toward the mass
 # only once loading finishes.
 var loading := false
@@ -589,11 +598,12 @@ func total_mass() -> float:
 # The most fuel the ship may hold: a full Tank, or less if the Load would push
 # the ship past its Maximum weight.
 func fuel_cap() -> float:
-	return fuel_cap_for(load_mass + incoming_load)
+	return fuel_cap_for(contract_load + incoming_load)
 
 
-func fuel_cap_for(with_load: float) -> float:
-	return ship.fuel_cap(with_load)
+# The fuel cap with this Contract load aboard (what the ship carries itself always counts).
+func fuel_cap_for(with_contract_load: float) -> float:
+	return ship.fuel_cap(with_contract_load)
 
 
 func tank_level() -> float:
@@ -1015,7 +1025,7 @@ func is_leveling() -> bool:
 	return level_tween != null and level_tween.is_running()
 
 
-# The Economy has the fuel above the cap for the incoming Load pumped out meanwhile.
+# The Economy has the fuel above the cap for the incoming Contract load pumped out meanwhile.
 func start_loading(with_load: float) -> void:
 	held = false
 	loading = true
@@ -1024,7 +1034,7 @@ func start_loading(with_load: float) -> void:
 
 func finish_loading() -> void:
 	loading = false
-	load_mass += incoming_load
+	contract_load += incoming_load
 	incoming_load = 0.0
 
 
