@@ -1015,12 +1015,11 @@ func draw_in_service_tag(top_left: Vector2) -> void:
 	draw_tag(IN_SERVICE_TEXT, top_left, palette.ink)
 
 
-# A filled tag with black text, such as IN SERVICE (green) or WRECKED (red), or with other text
-# on another fill, such as a Fragility tag on a selected Market row.
-func draw_tag(text: String, top_left: Vector2, color: Color, text_color := BLACK) -> void:
+# A filled tag with black text, such as IN SERVICE (green) or WRECKED (red).
+func draw_tag(text: String, top_left: Vector2, color: Color) -> void:
 	var text_size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE)
 	terminal.draw_rect(Rect2(top_left, text_size + 2.0 * TAG_PADDING), color)
-	draw_text(text, top_left + TAG_PADDING + Vector2(0, TEXT_SIZE), TEXT_SIZE, -1, HORIZONTAL_ALIGNMENT_LEFT, text_color)
+	draw_text(text, top_left + TAG_PADDING + Vector2(0, TEXT_SIZE), TEXT_SIZE, -1, HORIZONTAL_ALIGNMENT_LEFT, BLACK)
 
 
 # The key hint of the screen showing.

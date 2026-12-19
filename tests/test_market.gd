@@ -21,15 +21,15 @@ func test_the_trade_tile_opens_the_market_tab_listing_six_commodities_at_station
 	check(trade().rows() == expected, "the Market should list the six Commodities at station prices, got %s" % [trade().rows()])
 
 
-func test_the_selected_row_is_inverted_and_its_fragility_tag_turns_black_with_coloured_text() -> void:
+func test_the_selected_row_is_inverted_and_its_fragility_icon_turns_black() -> void:
 	await open_trade()
 	check(trade().selected_row() == 0, "the Market should open with its top row selected")
-	check(trade().tag_colors(4) == [Office.RED, Office.BLACK], "an unselected FRAGILE tag should be red with black text")
-	check(trade().tag_colors(2) == [Office.WHITE, Office.BLACK], "an unselected DELICATE tag should be white with black text")
+	check(trade().icon_color(4) == Office.RED, "an unselected FRAGILE icon should be red")
+	check(trade().icon_color(2) == Office.WHITE, "an unselected DELICATE icon should be white")
 	for i in 4:
 		await press(&"ui_down")
 	check(trade().selected_row() == 4, "Down should walk to MEDICINE, got row %d" % trade().selected_row())
-	check(trade().tag_colors(4) == [Office.BLACK, Office.RED], "the selected row's FRAGILE tag should be black with red text")
+	check(trade().icon_color(4) == Office.BLACK, "the selected row's FRAGILE icon should be black")
 	for i in 3:
 		await press(&"ui_down")
 	check(trade().selected_row() == 5, "Down should stop on the last row, got %d" % trade().selected_row())
