@@ -239,7 +239,7 @@ How far a commodity's price may wander either way: steady (±5%), moderate (±12
 _Avoid_: Risk, variance
 
 **Fragility**:
-How hard a rough landing is on a commodity's crates: sturdy (never harmed), delicate (as much as the ship's condition loss) or fragile (twice it). The market marks delicate commodities with a cracked egg icon and fragile ones with a cracked glass.
+How hard a rough landing is on a commodity's crates: sturdy (never harmed), delicate (as much as the ship's condition loss) or fragile (twice it). The market marks delicate commodities with an egg icon and fragile ones with a cracked glass.
 _Avoid_: Durability, sensitivity
 
 **Base price**:
