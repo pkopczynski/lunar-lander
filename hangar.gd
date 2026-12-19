@@ -30,7 +30,8 @@ extends Node
 # service has it pumped at `PUMP_RATE` up to `pumped_to` (`fuel_after_pumping()`), which runs while the
 # Office pauses the world (process mode Always) and tells the Lander how long it has left
 # (`pump_time_left`), so the ship can't lift off or undock meanwhile. A Ship swap finishes any pumping
-# at once. `fuel_cap(ship)` counts the Lander's Load for the ship in service. `top_up()` is the Tester
+# at once. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
+# what every ship carries itself. `top_up()` is the Tester
 # panel's Auto-refuel: the ship in service's fuel straight to its fuel cap, free.
 #
 # Names count up per Ship type and are never reused, even after a ship is sold: selling MULE 1

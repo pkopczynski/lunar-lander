@@ -51,7 +51,7 @@ extends RefCounted
 # `carried_mass()` is the mass the ship carries itself, its own part of the Load: it stays aboard
 # whatever happens to the Contracts (Unloading, cancelling, a crash, Stranded). Nothing fills it yet
 # (always 0 kg); Goods will. It counts toward the fuel cap and the full-Tank cargo, and the Lander adds
-# it to the Contract load. `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
+# it to the Contract load; `capacity_left()` is the maximum capacity less it. `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them. The
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
@@ -147,7 +147,7 @@ func turn_rate() -> float:
 # capacity has left.
 func full_tank_cargo(passengers := 0) -> float:
 	return clampf(maximum_weight() - dry_mass() - tank() - carried_mass()
-		- passengers * TransportOffer.PASSENGER_MASS, 0.0, maxf(ship_type.cargo_capacity - carried_mass(), 0.0))
+		- passengers * TransportOffer.PASSENGER_MASS, 0.0, capacity_left())
 
 
 # The fuel cap: a full Tank, or less if this Contract load and what the ship carries itself would
@@ -160,6 +160,11 @@ func fuel_cap(contract_load := 0.0) -> float:
 # clears. Always 0 for now.
 func carried_mass() -> float:
 	return 0.0
+
+
+# What the maximum capacity has left for cargo once what the ship carries itself is aboard, in kg.
+func capacity_left() -> float:
+	return maxf(ship_type.cargo_capacity - carried_mass(), 0.0)
 
 
 # Cents per litre of fuel at a place: a pad's Workshop, or the station (null).

@@ -18,7 +18,7 @@ extends CharacterBody2D
 # `reset_to_pad()`), `landed_on_pad` (from a real landing and from `reset_to_pad()`) and `lift_off_blocked`
 # (keeps the ship resting but grounded, for unloading), `pump_time_left` (set by the
 # Hangar's pump: the ship can't lift off or undock while fuel is pumped, and says `Pumping fuel… 6s`),
-# and `start_loading(load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
+# and `start_loading(contract_load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
 # the incoming Contract load goes aboard; it joins the mass only when loading finishes), and the LANDING
 # PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough,
 # else tears; SPACE again cuts it away, and any state change releases it). Once out, the canopy is its
@@ -228,7 +228,8 @@ var fuel: float:
 # clears (Unloading, cancelling, a crash, Stranded).
 var contract_load := 0.0
 # The Load: the Contract load plus what the ship in service carries itself, which outlives the
-# Contracts. Setting it sets the Contract load to make up the rest.
+# Contracts. Game code sets `contract_load`; setting this (tests do) sets the Contract load to make
+# up the rest.
 var load_mass: float:
 	get:
 		return contract_load + ship.carried_mass()
@@ -1026,10 +1027,10 @@ func is_leveling() -> bool:
 
 
 # The Economy has the fuel above the cap for the incoming Contract load pumped out meanwhile.
-func start_loading(with_load: float) -> void:
+func start_loading(with_contract_load: float) -> void:
 	held = false
 	loading = true
-	incoming_load = with_load
+	incoming_load = with_contract_load
 
 
 func finish_loading() -> void:

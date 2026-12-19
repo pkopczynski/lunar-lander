@@ -416,7 +416,7 @@ func seats_left() -> int:
 
 # What the ship carries itself takes room too.
 func cargo_left() -> float:
-	return lander.ship_type.cargo_capacity - lander.ship.carried_mass() - contract_cargo()
+	return lander.ship.capacity_left() - contract_cargo()
 
 
 func contract_passengers() -> int:
@@ -433,11 +433,11 @@ func contract_cargo() -> float:
 	return total
 
 
-# Kg of fuel the ship in service would sell back at START LOADING with this Load: what it holds
-# (once pumping is done) above its fuel cap with that Load aboard.
-func fuel_sold_for(with_load: float) -> float:
+# Kg of fuel the ship in service would sell back at START LOADING with this Contract load: what it
+# holds (once pumping is done) above its fuel cap with that Contract load aboard.
+func fuel_sold_for(with_contract_load: float) -> float:
 	var aboard := hangar.fuel_after_pumping(hangar.in_service)
-	return maxf(aboard - lander.fuel_cap_for(lander.contract_load + with_load), 0.0)
+	return maxf(aboard - lander.fuel_cap_for(lander.contract_load + with_contract_load), 0.0)
 
 
 # The Contract load: passengers and cargo, in kg.
