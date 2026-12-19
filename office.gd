@@ -312,6 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		handled()
 	elif event.is_action_pressed("ui_cancel"):
 		screen = Screen.MAIN
+		on_trade_tabs = false
 		notice_left = 0.0
 		handled()
 

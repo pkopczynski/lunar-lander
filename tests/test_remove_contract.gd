@@ -32,7 +32,10 @@ func test_up_and_down_select_each_contract_then_the_mission_rows_and_start_loadi
 	await press(&"ui_up")
 	check(offers().selected_contract() == first, "Up again should select the first Contract")
 	await press(&"ui_up")
-	check(offers().selected_contract() == first, "Up should stop at the first Contract")
+	check(office().on_trade_tabs, "Up from the first Contract should reach the TRADE tabs")
+	await press(&"ui_down")
+	check(offers().selected_contract() == first and not office().on_trade_tabs,
+		"Down from the tabs should return to the first Contract")
 	await press(&"ui_down")
 	await press(&"ui_down")
 	check(offers().selected_mission_line() == "DESTINATION", "Down should reach DESTINATION after the Contracts")

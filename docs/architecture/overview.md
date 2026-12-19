@@ -157,5 +157,5 @@ Adding a location means adding data to `location.gd` and listing it in `Location
 
 These are consistent in the code but no issue or ADR says why. Treat them as the current pattern, and record a reason (or a change) in an ADR if you touch them:
 
-- Game content (ship types, locations, decor layouts) is GDScript data in `static var` tables (`ShipType.ALL`, `Upgrade.ALL`, `Location.ALL`), not Godot resource files.
+- Game content (ship types, locations, Commodities, decor layouts) is GDScript data in `static var` tables (`ShipType.ALL`, `Upgrade.ALL`, `Location.ALL`, `Commodity.ALL`), not Godot resource files.
 - The Terminal is drawn by hand on one `Control` (`_draw` calls), not built from Godot UI controls.

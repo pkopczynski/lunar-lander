@@ -49,16 +49,20 @@ func _init() -> void:
 		_saturation.append(ones.duplicate())
 
 
+# Where a Place and Commodity pair's factors sit: (place index, Commodity index).
+static func pair(place: Location, commodity: Commodity) -> Vector2i:
+	return Vector2i(place_index(place), Commodity.ALL.find(commodity))
+
+
 func role(place: Location, commodity: Commodity) -> Commodity.Role:
 	return commodity.roles[place_index(place)]
 
 
 func middle(place: Location, commodity: Commodity) -> float:
-	var i := place_index(place)
-	var c := Commodity.ALL.find(commodity)
+	var at := pair(place, commodity)
 	var role_percent: int = ROLE_PERCENT[role(place, commodity)]
 	var price: float = commodity.base_price * role_percent / 100.0 \
-		* _wander[i][c] * _saturation[i][c] * event_factor(place, commodity)
+		* _wander[at.x][at.y] * _saturation[at.x][at.y] * event_factor(place, commodity)
 	return clampf(price, commodity.base_price * MIN_PRICE_SHARE, commodity.base_price * MAX_PRICE_SHARE)
 
 
@@ -76,8 +80,10 @@ func event_factor(_place: Location, _commodity: Commodity) -> float:
 
 
 func set_wander(place: Location, commodity: Commodity, factor: float) -> void:
-	_wander[place_index(place)][Commodity.ALL.find(commodity)] = factor
+	var at := pair(place, commodity)
+	_wander[at.x][at.y] = factor
 
 
 func set_saturation(place: Location, commodity: Commodity, factor: float) -> void:
-	_saturation[place_index(place)][Commodity.ALL.find(commodity)] = factor
+	var at := pair(place, commodity)
+	_saturation[at.x][at.y] = factor
