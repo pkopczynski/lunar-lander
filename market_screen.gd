@@ -20,7 +20,7 @@ const ICON_GAP := 10.0
 const ICON_SIZE := 20.0
 # The Fragility icons as line strokes in a unit square, top-left origin. FRAGILE: the packaging
 # mark's wine glass, a lightning crack down its bowl. DELICATE: an egg, a
-# highlight on its shell.
+# highlight on its shell and a small crack in from its right side.
 const FRAGILE_ICON: Array[Array] = [
 	[Vector2(0.18, 0.04), Vector2(0.82, 0.04), Vector2(0.78, 0.32), Vector2(0.62, 0.5), Vector2(0.5, 0.54),
 		Vector2(0.38, 0.5), Vector2(0.22, 0.32), Vector2(0.18, 0.04)],
@@ -35,6 +35,7 @@ const DELICATE_ICON: Array[Array] = [
 		Vector2(0.14, 0.52), Vector2(0.17, 0.38), Vector2(0.24, 0.26), Vector2(0.32, 0.16), Vector2(0.41, 0.10),
 		Vector2(0.50, 0.08)],
 	[Vector2(0.3, 0.6), Vector2(0.31, 0.44), Vector2(0.37, 0.3)],
+	[Vector2(0.86, 0.52), Vector2(0.77, 0.46), Vector2(0.7, 0.55), Vector2(0.62, 0.49)],
 ]
 
 const COMMODITY_HEAD := "COMMODITY"
