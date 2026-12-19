@@ -347,14 +347,14 @@ func red_note(offer: TransportOffer) -> String:
 func summary_parts() -> Array[Array]:
 	var lander := economy.lander
 	var passengers := economy.contract_passengers()
-	var load_mass := economy.contract_load_mass()
-	var fuel_limited := limits_fuel(load_mass)
+	var contract_load := economy.contract_load_mass()
+	var fuel_limited := limits_fuel(contract_load)
 	var parts: Array[Array] = [
 		["PASSENGERS", "%d/%d" % [passengers, lander.ship_type.passenger_seats], Office.GREEN, Office.WHITE],
 		["CARGO", kg_of(economy.contract_cargo(), lander.ship.full_tank_cargo(passengers)), Office.GREEN,
 			Office.RED if fuel_limited else Office.WHITE]]
 	if fuel_limited:
-		parts.append([FUEL_LIMITED_LABEL, litres_of(lander.fuel_cap_for(load_mass), lander.ship.tank()),
+		parts.append([FUEL_LIMITED_LABEL, litres_of(lander.fuel_cap_for(contract_load), lander.ship.tank()),
 			Office.RED, Office.RED])
 	if not economy.contracts.is_empty():
 		parts.append(["DELIVER WITHIN", PlanetClock.duration(economy.deadline()), Office.GREEN, Office.WHITE])
@@ -369,9 +369,9 @@ func total_value() -> int:
 	return total
 
 
-func limits_fuel(load_mass: float) -> bool:
+func limits_fuel(contract_load: float) -> bool:
 	var lander := economy.lander
-	return lander.fuel_cap_for(load_mass) < lander.ship.tank()
+	return lander.fuel_cap_for(contract_load) < lander.ship.tank()
 
 
 # The button under the mission rows: CANCEL MISSION during a loaded mission, else START LOADING

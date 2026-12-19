@@ -252,8 +252,12 @@ One line in the bank account for anything that changed the balance: fuel bought 
 _Avoid_: Receipt, entry, log
 
 **Load**:
-Everything carried for the contracts: passengers and cargo together.
+Everything carried aboard that counts toward the ship's weight: the contract load, plus what the ship carries itself.
 _Avoid_: Cargo (for the whole load), payload, freight
+
+**Contract load**:
+The part of the load carried for the contracts: passengers and cargo together. Unloading, cancelling a mission, a crash and being stranded take it off; nothing else of the load.
+_Avoid_: Load (when only the contracts' part is meant)
 
 **Cargo**:
 Goods carried for a contract, measured only by mass.

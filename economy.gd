@@ -25,7 +25,7 @@ extends Node
 # Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
-# above the cap for the Load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
+# above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
 # (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
@@ -184,7 +184,7 @@ func start_unloading() -> void:
 
 
 # UNLOADING → NONE: each Contract is settled for how late the ship landed and paid into the
-# Bank account, then the Load comes off and the ship may lift off.
+# Bank account, then the Contract load comes off (what the ship carries itself stays) and the ship may lift off.
 func finish_unloading() -> void:
 	if phase != Phase.UNLOADING:
 		return
@@ -196,14 +196,14 @@ func finish_unloading() -> void:
 		record(transaction)
 		total += transaction.payout
 	contracts.clear()
-	lander.load_mass = 0.0
+	lander.contract_load = 0.0
 	lander.lift_off_blocked = false
 	lander.show_status("")
 	paid_out.emit(total)
 
 
 # A crash, or Stranded, is settled the moment it happens: each Contract aboard (a loaded mission) becomes a
-# Failed contract for its failure fee, the Load is lost, then the recovery fee for the ship in
+# Failed contract for its failure fee, the Contract load is lost, then the recovery fee for the ship in
 # service; one Transaction each, which may take the balance below €0. A free flight pays only the
 # fee. Contracts accepted but not yet loaded aren't aboard, so they stay.
 func settle_crash() -> void:
@@ -214,7 +214,7 @@ func settle_crash() -> void:
 			transaction.ship = lander.ship_type.name
 			record(transaction)
 		contracts.clear()
-		lander.load_mass = 0.0
+		lander.contract_load = 0.0
 	record(Transaction.recovery(lander.ship))
 
 
@@ -282,11 +282,11 @@ func shortfall(price: int) -> int:
 
 
 # A restored Career's delivery picks up where it was saved, with the ship Docked at the station: the
-# Load is aboard while delivering or unloading, and unloading finishes there. Only the CareerSave calls it.
+# Contract load is aboard while delivering or unloading, and unloading finishes there. Only the CareerSave calls it.
 func resume(saved_phase: Phase) -> void:
 	phase = saved_phase
 	if phase == Phase.DELIVERING or phase == Phase.UNLOADING:
-		lander.load_mass = contract_load_mass()
+		lander.contract_load = contract_load_mass()
 	lander.lift_off_blocked = phase == Phase.UNLOADING
 
 
@@ -296,7 +296,7 @@ func mission_under_way() -> bool:
 
 
 # DELIVERING → NONE, at the station: every Contract is settled as cancelled for its fee and
-# paid from the Bank account (which may go negative), the Load comes off and the Contracts are
+# paid from the Bank account (which may go negative), the Contract load comes off and the Contracts are
 # gone for good, which unlocks accepting offers and ship swap. After an Abandoned flight (only the
 # CareerSave says so) each Transaction is marked `abandoned`.
 func cancel_mission(abandoned := false) -> void:
@@ -309,7 +309,7 @@ func cancel_mission(abandoned := false) -> void:
 		transaction.ship = lander.ship_type.name
 		record(transaction)
 	contracts.clear()
-	lander.load_mass = 0.0
+	lander.contract_load = 0.0
 	lander.show_status("")
 
 
@@ -414,8 +414,9 @@ func seats_left() -> int:
 	return lander.ship_type.passenger_seats - contract_passengers()
 
 
+# What the ship carries itself takes room too.
 func cargo_left() -> float:
-	return lander.ship_type.cargo_capacity - contract_cargo()
+	return lander.ship.capacity_left() - contract_cargo()
 
 
 func contract_passengers() -> int:
@@ -432,14 +433,14 @@ func contract_cargo() -> float:
 	return total
 
 
-# Kg of fuel the ship in service would sell back at START LOADING with this Load: what it holds
-# (once pumping is done) above its fuel cap with that Load aboard.
-func fuel_sold_for(with_load: float) -> float:
+# Kg of fuel the ship in service would sell back at START LOADING with this Contract load: what it
+# holds (once pumping is done) above its fuel cap with that Contract load aboard.
+func fuel_sold_for(with_contract_load: float) -> float:
 	var aboard := hangar.fuel_after_pumping(hangar.in_service)
-	return maxf(aboard - lander.fuel_cap_for(lander.load_mass + with_load), 0.0)
+	return maxf(aboard - lander.fuel_cap_for(lander.contract_load + with_contract_load), 0.0)
 
 
-# The Contracts' Load: passengers and cargo, in kg.
+# The Contract load: passengers and cargo, in kg.
 func contract_load_mass() -> float:
 	var total := 0.0
 	for contract in contracts:

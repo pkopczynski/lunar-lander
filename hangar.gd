@@ -30,7 +30,8 @@ extends Node
 # service has it pumped at `PUMP_RATE` up to `pumped_to` (`fuel_after_pumping()`), which runs while the
 # Office pauses the world (process mode Always) and tells the Lander how long it has left
 # (`pump_time_left`), so the ship can't lift off or undock meanwhile. A Ship swap finishes any pumping
-# at once. `fuel_cap(ship)` counts the Lander's Load for the ship in service. `top_up()` is the Tester
+# at once. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
+# what every ship carries itself. `top_up()` is the Tester
 # panel's Auto-refuel: the ship in service's fuel straight to its fuel cap, free.
 #
 # Names count up per Ship type and are never reused, even after a ship is sold: selling MULE 1
@@ -153,7 +154,8 @@ func top_up() -> void:
 		in_service.fuel = fuel_cap(in_service)
 
 
-# The most fuel an owned ship may hold: the ship in service's counts the Load aboard or coming aboard.
+# The most fuel an owned ship may hold: the ship in service's counts the Contract load aboard or coming
+# aboard; every ship counts what it carries itself.
 func fuel_cap(ship: OwnedShip) -> float:
 	return lander.fuel_cap() if ship == in_service else ship.fuel_cap()
 
@@ -188,8 +190,8 @@ func refit(ship: OwnedShip, fitted: Array[Upgrade]) -> void:
 # Kg of fuel above an owned ship's fuel cap once this upgrade is removed (once pumping is done),
 # which removing it sells back.
 func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
-	var load_mass := lander.load_mass if ship == in_service else 0.0
-	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(load_mass), 0.0)
+	var contract_load := lander.contract_load if ship == in_service else 0.0
+	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(contract_load), 0.0)
 
 
 # Takes a ship out of the Hangar for good; never the ship in service.
