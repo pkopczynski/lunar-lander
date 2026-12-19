@@ -252,7 +252,7 @@ One line in the bank account for anything that changed the balance: fuel bought 
 _Avoid_: Receipt, entry, log
 
 **Load**:
-Everything carried aboard that counts toward the ship's weight: the contract load, plus what the ship carries itself (nothing yet).
+Everything carried aboard that counts toward the ship's weight: the contract load, plus what the ship carries itself.
 _Avoid_: Cargo (for the whole load), payload, freight
 
 **Contract load**:

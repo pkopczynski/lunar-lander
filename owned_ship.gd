@@ -51,7 +51,8 @@ extends RefCounted
 # `carried_mass()` is the mass the ship carries itself, its own part of the Load: it stays aboard
 # whatever happens to the Contracts (Unloading, cancelling, a crash, Stranded). Nothing fills it yet
 # (always 0 kg); Goods will. It counts toward the fuel cap and the full-Tank cargo, and the Lander adds
-# it to the Contract load; `capacity_left()` is the maximum capacity less it. `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
+# it to the Contract load; `capacity_left()` is the maximum capacity less it.
+# Trap: the `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them. The
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
