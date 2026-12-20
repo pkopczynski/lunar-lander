@@ -5,7 +5,7 @@ func test_run_starts_on_the_office_main_screen_with_the_world_paused() -> void:
 	await frames(2)
 	check(office().showing, "a fresh run should show the Office")
 	check(office().screen == Office.Screen.MAIN, "a fresh run should open on the main screen")
-	check(office().tile_labels() == PackedStringArray(["SHIPYARD", "HANGAR", "TRANSPORT OFFERS", "BANK ACCOUNT"]),
+	check(office().tile_labels() == PackedStringArray(["SHIPYARD", "HANGAR", "TRADE", "BANK ACCOUNT"]),
 		"the main screen should show exactly four tiles, shows %s" % office().tile_labels())
 	check(office().selected_tile() == "SHIPYARD", "SHIPYARD should be selected, got %s" % office().selected_tile())
 	check(office().popup == Office.PopupKind.NONE, "no popup should be open at run start")
@@ -27,7 +27,7 @@ func test_left_and_right_move_between_the_tiles() -> void:
 
 
 func test_every_tile_opens_its_screen_and_escape_returns_to_the_main_screen() -> void:
-	for expected: Office.Screen in [Office.Screen.SHIPYARD, Office.Screen.HANGAR, Office.Screen.TRANSPORT_OFFERS,
+	for expected: Office.Screen in [Office.Screen.SHIPYARD, Office.Screen.HANGAR, Office.Screen.MARKET,
 			Office.Screen.BANK_ACCOUNT]:
 		var tile := office().selected_tile()
 		await press(&"ui_accept")

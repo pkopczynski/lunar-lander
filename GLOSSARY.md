@@ -147,11 +147,11 @@ _Avoid_: Dock, slot, destination
 ## Office
 
 **Office**:
-The player's transport company office on the station, where every career begins and where recovery after a crash brings the player back. There the player buys ships in the shipyard, chooses the ship in service in the hangar, takes on transport offers and checks the bank account.
+The player's transport company office on the station, where every career begins and where recovery after a crash brings the player back. There the player buys ships in the shipyard, chooses the ship in service in the hangar, trades at the station's market, takes on transport offers and checks the bank account.
 _Avoid_: Menu, shop
 
 **Terminal**:
-The retro green-on-black screen in the office that shows the shipyard, the hangar, transport offers and the bank account, with the balance always in its header. The same terminal in orange is a pad's workshop.
+The retro green-on-black screen in the office that shows the shipyard, the hangar, the trade screen (the market and transport offers) and the bank account, with the balance always in its header. The same terminal in orange is a pad's workshop.
 _Avoid_: Monitor, display, console
 
 **Workshop**:
@@ -163,7 +163,7 @@ How many times the station's price a pad's workshop charges for fuel and repair:
 _Avoid_: Surcharge, pad price, tax
 
 **Main screen**:
-The terminal's home screen, with four tiles: shipyard, hangar, transport offers and bank account. Every visit to the office starts here, and the player leaves the office from here.
+The terminal's home screen, with four tiles: shipyard, hangar, trade and bank account. Every visit to the office starts here, and the player leaves the office from here.
 _Avoid_: Menu, home, dashboard
 
 **Shipyard**:
@@ -196,6 +196,67 @@ _Avoid_: Respawn, change ship
 **Test flight**:
 A free flight in any owned ship but a wreck, started from its ship page and from the station, to try it before relying on it. The ship can't be damaged, crash or be stranded, and its fuel, condition and parachute are put back as they were afterwards; it makes no transactions, delivers nothing, takes no offers and offers no workshop. R, landing on a pad or docking asks whether to finish it. Not possible while the player has contracts. The ship in service stays in service: a ship from a berth takes the parking spot only for the test.
 _Avoid_: Trial, practice flight, demo
+
+**Trade screen**:
+The terminal screen behind the main screen's TRADE tile, with two tabs: the station's market and transport offers. It opens on the market.
+_Avoid_: Trade desk (that names only the market's layout), exchange
+
+## Market
+
+**Place**:
+The station, or one of the three pads. Each place has its own market.
+_Avoid_: Location (that names only the surface below the station, never the station), stop, port
+
+**Market**:
+What one place asks and pays for every commodity. Every place's market lists all six commodities, and its stock and demand never run out.
+_Avoid_: Shop, exchange, store
+
+**Commodity**:
+One kind of goods traded at the markets: water, ore, food, alloys, medicine or electronics. Fuel and passengers aren't commodities.
+_Avoid_: Good (singular), item, product, resource
+
+**Crate**:
+The unit commodities are traded and carried in: 100 kg, priced per crate.
+_Avoid_: Box, unit, container
+
+**Producer**:
+A place that produces a commodity, so it's cheap there (×0.7). Shown on the market as PRODUCES.
+_Avoid_: Supplier, source
+
+**Consumer**:
+A place that needs a commodity, so it's dear there (×1.3). Shown on the market as NEEDS.
+_Avoid_: Buyer, sink
+
+**Neutral**:
+A place that neither produces nor needs a commodity (×1.0). Each place's role for each commodity never changes.
+
+**Value tier**:
+How costly a commodity is: bulk (water, ore), staple (food, alloys) or precious (medicine, electronics).
+_Avoid_: Class, grade, rarity
+
+**Volatility**:
+How far a commodity's price may wander either way: steady (±5%), moderate (±12%) or swingy (±25%).
+_Avoid_: Risk, variance
+
+**Fragility**:
+How hard a rough landing is on a commodity's crates: sturdy (never harmed), delicate (as much as the ship's condition loss) or fragile (twice it). The market marks delicate commodities with an egg icon and fragile ones with a cracked glass.
+_Avoid_: Durability, sensitivity
+
+**Base price**:
+A commodity's price per crate before any place's role or the market's movements: water €900, ore €1 200, food €2 400, alloys €3 000, medicine €6 600, electronics €7 500.
+_Avoid_: List price, standard price
+
+**Middle price**:
+The price between what a place asks and what it pays: the base price × the place's role × the market's movements, kept between 0.3× and 5× the base price.
+_Avoid_: Mid, fair price
+
+**Market price**:
+What a place asks (sells a crate for) or pays (buys a crate for), in whole euros.
+_Avoid_: Quote, rate
+
+**Spread**:
+The gap between what a place asks (the middle price + 5%) and what it pays (− 5%), so buying and selling at the same place never pays.
+_Avoid_: Margin, fee, commission
 
 ## Transport
 

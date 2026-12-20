@@ -1,7 +1,7 @@
 class_name Office
 extends CanvasLayer
 # The player's Office: a full-window Terminal with a main screen of tiles opening the Shipyard,
-# the Hangar (and each owned ship's Ship page and its UPGRADES and FUEL screens), Transport offers and the Bank account. It pauses
+# the Hangar (and each owned ship's Ship page and its UPGRADES and FUEL screens), TRADE and the Bank account. It pauses
 # the world while showing. O while the ship is Docked and free opens it, and while it's Landed and free the pad's
 # Workshop (`can_open_by_key()`, which the HUD's hint reads too), holding the ship as Yes on "ENTER THE OFFICE?" does. R after a crash or while Stranded opens it by Recovery (`recover()`), and it can't be left
 # while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. After
@@ -37,7 +37,9 @@ extends CanvasLayer
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
 # and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
 # Terminal's screens (the main screen's tiles; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`,
-# `TransportOffersScreen` and `BankAccountScreen` handle the others), the YES/NO popups ("ARE YOU
+# `TransportOffersScreen`, `MarketScreen` and `BankAccountScreen` handle the others), the TRADE screen's two tabs
+# (`TRADE_TABS`: MARKET, the station's Market, and OFFERS, the Transport offers screen; Up from a tab's
+# top row puts the cursor on them, `on_trade_tabs`), the YES/NO popups ("ARE YOU
 # SURE?" for a Transport offer, "REMOVE CONTRACT?", "CANCEL MISSION?", "ENTER THE OFFICE?", also
 # while delivering, "ENTER THE WORKSHOP?", and `ask()`'s confirms naming a thing and its price in white, with an optional
 # red warning line, `popup_warning()`), a short notice
@@ -46,7 +48,8 @@ extends CanvasLayer
 # blocks, the IN SERVICE tag), pausing the world while showing, and drawing the Terminal.
 # Attached to `Office`.
 
-enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT }
+# MARKET and TRANSPORT_OFFERS are the TRADE screen's two tabs, MARKET and OFFERS (`TRADE_TABS`).
+enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT, MARKET }
 # CONFIRM is `ask()`'s: its question and price, and what Yes does.
 enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT, ACCEPT_OFFER, REMOVE_CONTRACT, CANCEL_MISSION }
 enum Choice { YES, NO }
@@ -61,6 +64,7 @@ const KEY_HINTS := {
 	Screen.UPGRADES: "UP DOWN MOVE   RETURN BUY   ESC BACK",
 	Screen.FUEL: "← → AMOUNT   UP DOWN MOVE   RETURN SELECT   ESC BACK",
 	Screen.TRANSPORT_OFFERS: "← → COLUMNS   UP DOWN MOVE   RETURN SELECT   ESC BACK",
+	Screen.MARKET: "UP DOWN MOVE   ESC BACK",
 	Screen.BANK_ACCOUNT: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 }
 # The Workshop's home is the Landed ship's page, which Escape leaves.
@@ -85,12 +89,22 @@ const FLIGHT_ABANDONED_TEXT := "FLIGHT ABANDONED — CONTRACTS CANCELLED"
 const WRECK_IN_SERVICE := "WRECK IN SERVICE: REPAIR IT OR PUT ANOTHER SHIP IN SERVICE"
 const VERSION_PREFIX := "V"
 # The main screen's tiles, in order: each opens the screen it names.
-const TILES: Array[Screen] = [Screen.SHIPYARD, Screen.HANGAR, Screen.TRANSPORT_OFFERS, Screen.BANK_ACCOUNT]
+const TILES: Array[Screen] = [Screen.SHIPYARD, Screen.HANGAR, Screen.MARKET, Screen.BANK_ACCOUNT]
+# The TRADE screen's tabs, left to right, and their labels; the tile opens the first.
+const TRADE_TABS: Array[Screen] = [Screen.MARKET, Screen.TRANSPORT_OFFERS]
+const TRADE_TAB_LABELS := {Screen.MARKET: "MARKET", Screen.TRANSPORT_OFFERS: "OFFERS"}
+# The key hint while the cursor is on the TRADE tabs; %s is the open tab.
+const TRADE_TABS_HINT := "← → TABS   DOWN %s   ESC BACK"
+# The tabs' row: each tab is its label with this much room either side, and the gap under the row.
+const TAB_PADDING := 20.0
+const TAB_HEIGHT := 30.0
+const TAB_GAP := 8.0
 const SCREEN_TITLES := {
 	Screen.MAIN: "OFFICE",
 	Screen.SHIPYARD: "SHIPYARD",
 	Screen.HANGAR: "HANGAR",
-	Screen.TRANSPORT_OFFERS: "TRANSPORT OFFERS",
+	Screen.TRANSPORT_OFFERS: "TRADE",
+	Screen.MARKET: "TRADE",
 	Screen.BANK_ACCOUNT: "BANK ACCOUNT",
 }
 # Ratings are drawn as this many blocks.
@@ -183,6 +197,8 @@ var screen := Screen.MAIN
 var tile_index := 0
 # The main screen's house icon is selected (Up from any tile); tile_index keeps the tile to go back to.
 var house_selected := false
+# On the TRADE screen, the cursor is on its tabs (Up from either tab's top row) rather than in the tab.
+var on_trade_tabs := false
 var popup := PopupKind.NONE
 var selected_button := Choice.YES
 # A CONFIRM popup's question (with %s where its price goes, white), price, and what Yes does.
@@ -210,11 +226,13 @@ var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
 var upgrades_screen: UpgradesScreen
 var transport_offers: TransportOffersScreen
+var market_screen: MarketScreen
 var bank_account: BankAccountScreen
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
 @onready var economy: Economy = $"../Economy"
+@onready var market: Market = $"../Market"
 @onready var clock: PlanetClock = $"../PlanetClock"
 @onready var terminal: Control = $Terminal
 @onready var tester: Tester = $"../Tester"
@@ -227,6 +245,7 @@ func _ready() -> void:
 	fuel_screen = FuelScreen.new(self, hangar, economy)
 	upgrades_screen = UpgradesScreen.new(self, hangar, economy)
 	transport_offers = TransportOffersScreen.new(self, economy)
+	market_screen = MarketScreen.new(self, market)
 	bank_account = BankAccountScreen.new(self, economy)
 	terminal.draw.connect(draw_terminal)
 	tester.changed.connect(terminal.queue_redraw)
@@ -279,7 +298,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif screen == Screen.MAIN:
 		handle_main_input(event)
-	elif screen == Screen.TRANSPORT_OFFERS and transport_offers.handle_input(event):
+	elif screen in TRADE_TABS and handle_trade_input(event):
 		handled()
 	elif screen == Screen.BANK_ACCOUNT and bank_account.handle_input(event):
 		handled()
@@ -293,6 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		handled()
 	elif event.is_action_pressed("ui_cancel"):
 		screen = Screen.MAIN
+		on_trade_tabs = false
 		notice_left = 0.0
 		handled()
 
@@ -326,6 +346,37 @@ func handle_main_input(event: InputEvent) -> void:
 	handled()
 
 
+# The TRADE screen: on its tabs, Left/Right open MARKET or OFFERS and Down goes into the open tab;
+# Up from the tab's top row reaches the tabs. Otherwise the open tab takes the key. Escape is left
+# to the caller, which goes back to the main screen.
+func handle_trade_input(event: InputEvent) -> bool:
+	if on_trade_tabs:
+		if event.is_action_pressed("ui_left"):
+			open_trade_tab(Screen.MARKET)
+		elif event.is_action_pressed("ui_right"):
+			open_trade_tab(Screen.TRANSPORT_OFFERS)
+		elif event.is_action_pressed("ui_down"):
+			on_trade_tabs = false
+		else:
+			return false
+		return true
+	var at_top := market_screen.at_top() if screen == Screen.MARKET else transport_offers.at_top()
+	if event.is_action_pressed("ui_up") and at_top:
+		on_trade_tabs = true
+		return true
+	if screen == Screen.MARKET:
+		return market_screen.handle_input(event)
+	return transport_offers.handle_input(event)
+
+
+# Shows one of the TRADE screen's tabs, as opening it from the main screen would, keeping the cursor
+# on the tabs.
+func open_trade_tab(which: Screen) -> void:
+	if which != screen:
+		open_screen(which)
+	on_trade_tabs = true
+
+
 func handled() -> void:
 	get_viewport().set_input_as_handled()
 	terminal.queue_redraw()
@@ -339,6 +390,9 @@ func open_screen(which: Screen) -> void:
 		shipyard.open()
 	elif which == Screen.TRANSPORT_OFFERS:
 		transport_offers.focus = TransportOffersScreen.Column.OFFERS
+	elif which == Screen.MARKET:
+		market_screen.open()
+	on_trade_tabs = false
 
 
 func open_ship_page(ship: OwnedShip, at := HangarScreen.Action.PUT_IN_SERVICE) -> void:
@@ -786,6 +840,8 @@ func draw_screen(view: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_RIGHT, palette.dim_ink)
 
 	var body := body_area(view)
+	if screen in TRADE_TABS:
+		draw_trade_tabs(body)
 	match screen:
 		Screen.MAIN:
 			draw_tiles(body)
@@ -800,7 +856,9 @@ func draw_screen(view: Rect2) -> void:
 		Screen.UPGRADES:
 			upgrades_screen.draw(body)
 		Screen.TRANSPORT_OFFERS:
-			transport_offers.draw(body)
+			transport_offers.draw(trade_tab_area(body))
+		Screen.MARKET:
+			market_screen.draw(trade_tab_area(body))
 		Screen.BANK_ACCOUNT:
 			bank_account.draw(body)
 	if notice() != "":
@@ -831,6 +889,33 @@ func body_area(view: Rect2) -> Rect2:
 	var rule_y := inner.position.y + HEADER_SIZE + LINE_GAP
 	var hint_rule_y := inner.end.y - HINT_SIZE - LINE_GAP
 	return Rect2(inner.position.x, rule_y + LINE_GAP, inner.size.x, hint_rule_y - rule_y - 2.0 * LINE_GAP)
+
+
+# The part of the body under the TRADE screen's tabs, where the open tab draws.
+static func trade_tab_area(body: Rect2) -> Rect2:
+	var top := TAB_HEIGHT + TAB_GAP
+	return Rect2(body.position.x, body.position.y + top, body.size.x, body.size.y - top)
+
+
+# The TRADE screen's tabs at the top of the body, over a dim rule: the open tab outlined, inverted
+# while the cursor is on the tabs, the other one dim.
+func draw_trade_tabs(body: Rect2) -> void:
+	var x := body.position.x
+	for tab: Screen in TRADE_TABS:
+		var label: String = TRADE_TAB_LABELS[tab]
+		var box := Rect2(x, body.position.y, text_width(label, TEXT_SIZE) + 2.0 * TAB_PADDING, TAB_HEIGHT)
+		var color := palette.dim_ink
+		if tab == screen:
+			color = BLACK if on_trade_tabs else palette.ink
+			if on_trade_tabs:
+				terminal.draw_rect(box, palette.ink)
+			else:
+				terminal.draw_rect(box, palette.ink, false, LINE_WIDTH)
+		draw_text(label, Vector2(box.position.x, box.get_center().y + TEXT_SIZE / 2.0), TEXT_SIZE, box.size.x,
+			HORIZONTAL_ALIGNMENT_CENTER, color)
+		x += box.size.x + TAB_GAP
+	var rule_y := body.position.y + TAB_HEIGHT
+	terminal.draw_line(Vector2(body.position.x, rule_y), Vector2(body.end.x, rule_y), palette.dim_ink, 1.0)
 
 
 # The main screen's tiles in a row across the middle; the selected one is inverted.
@@ -939,6 +1024,8 @@ func draw_tag(text: String, top_left: Vector2, color: Color) -> void:
 
 # The key hint of the screen showing.
 func key_hint() -> String:
+	if screen in TRADE_TABS and on_trade_tabs:
+		return TRADE_TABS_HINT % TRADE_TAB_LABELS[screen]
 	return WORKSHOP_PAGE_HINT if in_workshop() and screen == Screen.SHIP_PAGE else KEY_HINTS[screen]
 
 
