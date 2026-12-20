@@ -7,13 +7,12 @@ extends Node
 #
 # Saved: the balance, the newest `MAX_TRANSACTIONS` Transactions (the balance is stored on its own,
 # so trimming never changes it), every owned ship (Ship type, name, fuel in tank (once any pumping is
-# done), Condition, fitted upgrades by name, each fitted tier's wear, its parachute's pack, its Goods as
-# Crates per Commodity name), the
-# per-type name counters, the ship in service, the offer pool with each offer's time left, the next
-# offer number, the Contracts and the delivery phase, the planet clock (location, local time,
-# drift count), the Market (each Place and Commodity pair's Wander and Saturation, by Place and
-# Commodity name), and the flight-under-way marker (`flight_under_way`). Never flight physics: a
-# restored ship in service is Docked at the station. Loading isn't kept: a save during it restores
+# done), Condition, fitted upgrades by name, each fitted tier's wear, its parachute's pack, its
+# Goods as Crates per Commodity name), the per-type name counters, the ship in service, the offer
+# pool with each offer's time left, the next offer number, the Contracts and the delivery phase, the
+# planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
+# Wander and Saturation, by Place and Commodity name), and the flight-under-way marker
+# (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station. Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
 #
 # Abandoned flight: undocking sets the marker, holding the ship in service's fuel and Condition then;
@@ -27,8 +26,8 @@ extends Node
 # fresh. A save with a newer `version` is never touched (`newer`): nothing is restored, written or
 # deleted, so a stale tab can't destroy it. `has_save()` is false for both: CONTINUE is dimmed.
 #
-# When: `request()` on every Career change (`Economy.changed`, `Hangar.changed`, `Market.changed`), undocking, landing,
-# docking, a crash and Stranded (settled already, so with Recovery applied). Requests in one frame
+# When: `request()` on every Career change (`Economy.changed`, `Hangar.changed`, `Market.changed`),
+# undocking, landing, docking, a crash and Stranded (settled already, so with Recovery applied). Requests in one frame
 # make one write, at the end of it (`write()`), to a temporary file then renamed, so a failed write
 # never corrupts the last good save. A Test flight writes nothing. `save_now()` writes at once (a New
 # career), `delete()` removes the save. Money is read back with `int()` (JSON numbers come back as floats).

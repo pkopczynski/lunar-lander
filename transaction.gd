@@ -8,8 +8,8 @@ extends RefCounted
 # recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`), a Parachute repack (`repack()`,
 # `PARACHUTE REPACK — SPARROW 1`), fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`), a deal in Goods
 # (`goods()`, `GOODS  STATION  BUY 24 ALLOYS` or `SELL 3 ELECTRONICS`, naming the owned ship and the Place), or a Tester adjustment
-# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the eight before it naming the
-# owned ship in its details (the row of a repair or fuel names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
+# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the nine before it naming the
+# owned ship in its details (the row of a repair, fuel or Goods names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
 # with its place markup in the details when it isn't 1. `label()`, `kind_label()` and `detail_pairs()` are how its row and open details read.
 
 enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVERY, REPAIR, REPACK, FUEL, TESTER_ADJUSTMENT, GOODS }
@@ -82,8 +82,8 @@ var fuel_mass: float
 var fuel_price: int
 # The Ship type's fuel multiplier the price carries, shown when it isn't 1.
 var fuel_multiplier: float
-# Repairs and fuel: where they were bought (STATION or a pad's location, as MINE) and its place
-# markup, shown when it isn't 1.
+# Repairs, fuel and Goods: where they were bought (STATION or a pad's location, as MINE). Repairs and
+# fuel: its place markup, shown when it isn't 1.
 var place: String
 var place_markup := 1.0
 # Goods only: the Commodity's name, the Crates bought or sold (always positive; the payout's sign

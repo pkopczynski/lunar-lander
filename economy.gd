@@ -25,7 +25,8 @@ extends Node
 # Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. Goods are the exception (`pay_for_goods()`): a purchase may take the balance down to the Credit
 # limit, `CREDIT_LIMIT`, also from a balance already in debt (`credit_left()`, `credit_shortfall(price)`);
-# selling Goods always works. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
+# selling Goods always works. `room()` is the Room: how many more Crates the ship in service can take
+# beside its Goods and every Contract. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
 # (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.

@@ -59,10 +59,6 @@ class Quote:
 	func buying() -> bool:
 		return crates > 0
 
-	# Whole euros a Crate, rounded.
-	func average() -> int:
-		return roundi(float(total()) / prices.size()) if not prices.is_empty() else 0
-
 
 static func places() -> Array[Location]:
 	var all: Array[Location] = [STATION]
