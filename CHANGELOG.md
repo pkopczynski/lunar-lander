@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/pkopczynski/lunar-lander/compare/v0.21.0...v0.22.0) (2026-12-20)
+
+
+### Features
+
+* the station's TRADE tile shows a Market of six Commodities ([#220](https://github.com/pkopczynski/lunar-lander/issues/220)) ([dade34e](https://github.com/pkopczynski/lunar-lander/commit/dade34e1bc0b881058f76836166906dba5191a45))
+
 ## [0.21.0](https://github.com/pkopczynski/lunar-lander/compare/v0.20.0...v0.21.0) (2026-12-16)
 
 
