@@ -17,8 +17,8 @@ enum Fragility { STURDY, DELICATE, FRAGILE }
 const WANDER_BANDS := {Volatility.STEADY: 0.05, Volatility.MODERATE: 0.12, Volatility.SWINGY: 0.25}
 # How many times the ship's Condition loss a Crate of each Fragility takes.
 const FRAGILITY_FACTORS := {Fragility.STURDY: 0, Fragility.DELICATE: 1, Fragility.FRAGILE: 2}
-# The Market's tag for each Fragility; none for Sturdy.
-const FRAGILITY_TAGS := {Fragility.STURDY: "", Fragility.DELICATE: "DELICATE", Fragility.FRAGILE: "FRAGILE"}
+# Each Fragility's name as the Market reads it out (it draws an icon); none for Sturdy.
+const FRAGILITY_NAMES := {Fragility.STURDY: "", Fragility.DELICATE: "DELICATE", Fragility.FRAGILE: "FRAGILE"}
 const CRATE_MASS := 100.0
 
 const N := Role.NEUTRAL
@@ -55,5 +55,5 @@ static func made(commodity_name: String, price: int, value_tier: Tier, commodity
 	return commodity
 
 
-func fragility_tag() -> String:
-	return FRAGILITY_TAGS[fragility]
+func fragility_name() -> String:
+	return FRAGILITY_NAMES[fragility]

@@ -19,8 +19,7 @@ const PAYS_SHARE := 0.7
 const ICON_GAP := 10.0
 const ICON_SIZE := 20.0
 # The Fragility icons as line strokes in a unit square, top-left origin. FRAGILE: the packaging
-# mark's wine glass, a lightning crack down its bowl. DELICATE: an egg, a
-# highlight on its shell.
+# mark's wine glass, a lightning crack down its bowl. DELICATE: an egg, a highlight on its shell.
 const FRAGILE_ICON: Array[Array] = [
 	[Vector2(0.18, 0.04), Vector2(0.82, 0.04), Vector2(0.78, 0.32), Vector2(0.62, 0.5), Vector2(0.5, 0.54),
 		Vector2(0.38, 0.5), Vector2(0.22, 0.32), Vector2(0.18, 0.04)],
@@ -84,7 +83,7 @@ func selected_row() -> int:
 func rows() -> Array[PackedStringArray]:
 	var lines: Array[PackedStringArray] = []
 	for commodity in Commodity.ALL:
-		lines.append(PackedStringArray([commodity.name, commodity.fragility_tag(),
+		lines.append(PackedStringArray([commodity.name, commodity.fragility_name(),
 			Economy.eur(market.ask(office.place, commodity)), Economy.eur(market.pay(office.place, commodity)),
 			str(aboard(commodity))]))
 	return lines
