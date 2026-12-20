@@ -64,7 +64,7 @@ const KEY_HINTS := {
 	Screen.UPGRADES: "UP DOWN MOVE   RETURN BUY   ESC BACK",
 	Screen.FUEL: "← → AMOUNT   UP DOWN MOVE   RETURN SELECT   ESC BACK",
 	Screen.TRANSPORT_OFFERS: "← → COLUMNS   UP DOWN MOVE   RETURN SELECT   ESC BACK",
-	Screen.MARKET: "UP DOWN MOVE   ESC BACK",
+	Screen.MARKET: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 	Screen.BANK_ACCOUNT: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 }
 # The Workshop's home is the Landed ship's page, which Escape leaves.
@@ -245,7 +245,7 @@ func _ready() -> void:
 	fuel_screen = FuelScreen.new(self, hangar, economy)
 	upgrades_screen = UpgradesScreen.new(self, hangar, economy)
 	transport_offers = TransportOffersScreen.new(self, economy)
-	market_screen = MarketScreen.new(self, market)
+	market_screen = MarketScreen.new(self, market, economy, hangar)
 	bank_account = BankAccountScreen.new(self, economy)
 	terminal.draw.connect(draw_terminal)
 	tester.changed.connect(terminal.queue_redraw)
@@ -1026,6 +1026,8 @@ func draw_tag(text: String, top_left: Vector2, color: Color) -> void:
 func key_hint() -> String:
 	if screen in TRADE_TABS and on_trade_tabs:
 		return TRADE_TABS_HINT % TRADE_TAB_LABELS[screen]
+	if screen == Screen.MARKET and market_screen.key_hint() != "":
+		return market_screen.key_hint()
 	return WORKSHOP_PAGE_HINT if in_workshop() and screen == Screen.SHIP_PAGE else KEY_HINTS[screen]
 
 

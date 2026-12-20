@@ -14,9 +14,11 @@ Career (a New career → saved on every change, continued from the Title screen,
 │       all share one Destination
 ├── Hangar ──< Owned ship ──► Ship type        name counted per type, never reused
 │                  ├──< Fitted upgrade ──► Upgrade   one per line, until removed; each tier's wear
-│                  └── parachute packed or used (meaningful only with one fitted)
+│                  ├── parachute packed or used (meaningful only with one fitted)
+│                  └──< Goods: Crates per Commodity, until sold
 │     └── in service ──► Ship (Lander): one Ship state, Load; flies the
 │                        owned ship's effective numbers and its fuel in tank
+├── Market: per Place (station + 3 pads) × Commodity, Wander and Saturation
 └── Planet clock: Local time + current Location + drift count
 
 Mission = Destination + Start period + 0..n Contracts (0 = Free flight)
@@ -24,9 +26,10 @@ Location table: Valley → Mine → Metropolis (also the drift order)
   each Location: pad, ground, terrain, Mountains' look, decor, Location profile
 ```
 
-- **Transport offer and Contract are the same object** (`TransportOffer`); accepting moves it from `Economy.offers` to `Economy.contracts`. Settling it makes a `Transaction`, which is also what a ship purchase or sale, an upgrade or its removal refund, a repair, a Parachute repack or fuel makes.
+- **Transport offer and Contract are the same object** (`TransportOffer`); accepting moves it from `Economy.offers` to `Economy.contracts`. Settling it makes a `Transaction`, which is also what a ship purchase or sale, an upgrade or its removal refund, a repair, a Parachute repack, fuel or a deal in Goods makes.
 - **Current location and Destination are different things.** The current location is the clock's (`PlanetClock.location`); the destination is the Contracts' (`Economy.destination()`) or, on a free flight, the Office's choice. Drift can separate them mid-delivery.
 - **The ship in service is an Owned ship, not a Ship type.** The Lander flies it; its numbers are the owned ship's effective numbers: its Ship type's with every fitted upgrade's factors (Tank, thrust, burn) and dry-mass changes, and the flight-aid jets its fitted SIDE THRUSTERS or REVERSE THRUST give it (`Upgrade.jet_thrust_share`, `jet_burn_share`; the Lander fires them) (`OwnedShip.dry_mass()`, `tank()`, `thrust()`, `burn_rate()`). An Upgrade is read-only data like a Ship type (`Upgrade.ALL`); a fitted upgrade belongs to one owned ship until it's removed or replaced, and each fitted tier carries its own wear (`OwnedShip.wear`). Owned ships live in the Hangar's berths (four); the Shipyard adds one (full tank, not in service), selling takes one away, and a Ship swap puts another owned ship in service, each keeping its own fuel. Only the ship in service is in the world (the parking spot); the others exist only as Hangar state.
+- **Goods belong to an owned ship**, not to the Career: Crates per Commodity on the `OwnedShip`, changed only by `Hangar.load_goods()` after a deal at the Market (paid through the Economy). They're part of that ship's Load and stay aboard through every Contract's end (Unloading, cancelling, Recovery); the Market deals only with the ship in service.
 - **A crash doesn't end the Career.** It makes the ship in service a Wreck (Condition 0%) and is settled at once; R is Recovery, in place, with no scene reload ([ADR 0008](../adr/0008-career-replaces-the-run.md)).
 - **The Career is saved, never decided, by the `CareerSave`.** It reads the Career's owners (Economy, Hangar, planet clock) into `career.json` on every Career change and restores them when the scene is ready; the ship in service always comes back Docked at the station ([ADR 0011](../adr/0011-career-saved-as-one-versioned-json-file.md)). A save closed mid-flight is an Abandoned flight: the `CareerSave` restores the ship as it undocked and hands the Contracts to `Economy.cancel_mission(true)`, which settles them, once (see "Flight under way" below). A corrupt save is set aside as `career.bad.json`; a newer version's is never written over or deleted.
 - **A Mission has no single object in code.** It's the Office's `start_mission()` (destination and start period applied to the clock), the Economy's phase, and the Lander's Load together.
@@ -50,7 +53,7 @@ Location table: Valley → Mine → Metropolis (also the drift order)
 | Workshop, place markup | `Office` with its `place` (a pad's `Location`) and `TerminalPalette.WORKSHOP`; `Location.markup` |
 | Crash settlement, Recovery, Repair | `Economy.settle_crash()`, `Hangar.wreck()` / `recover()` / `repair()`, `Office.recover()` |
 | Bank account, offer pool, Contracts, delivery phase | `Economy` |
-| Load | `Lander.load_mass`: the Contract load (`Lander.contract_load`, filled when loading finishes and cleared only by the Economy; `Economy.contract_load_mass()` before that) plus the ship in service's own `OwnedShip.carried_mass()` (always 0 for now), which no Contract clears |
+| Load | `Lander.load_mass`: the Contract load (`Lander.contract_load`, filled when loading finishes and cleared only by the Economy; `Economy.contract_load_mass()` before that) plus the ship in service's own `OwnedShip.carried_mass()` (its Goods, 100 kg a Crate), which no Contract clears |
 | Sky look | `SkyLook` |
 | Career save, Title screen, Continue, New career | `CareerSave` (`career.json`, `VERSION`, `migrate()`), `TitleScreen` |
 | Abandoned flight | `CareerSave.flight_under_way` (the marker), `abandon_flight()`; `Economy.cancel_mission(true)`; `Office.flight_abandoned` |

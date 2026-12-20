@@ -6,12 +6,13 @@ extends RefCounted
 # (`ship_purchase()`, `ship_sale()`), an upgrade (`upgrade()`, `UPGRADE — SPARROW 1`), an upgrade's
 # removal refund (`upgrade_removal()`, `UPGRADE REMOVED — SPARROW 1`, when removed or replaced), a
 # recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`), a Parachute repack (`repack()`,
-# `PARACHUTE REPACK — SPARROW 1`) or fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`), or a Tester adjustment
+# `PARACHUTE REPACK — SPARROW 1`), fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`), a deal in Goods
+# (`goods()`, `GOODS  STATION  BUY 24 ALLOYS` or `SELL 3 ELECTRONICS`, naming the owned ship and the Place), or a Tester adjustment
 # (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the eight before it naming the
 # owned ship in its details (the row of a repair or fuel names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
 # with its place markup in the details when it isn't 1. `label()`, `kind_label()` and `detail_pairs()` are how its row and open details read.
 
-enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVERY, REPAIR, REPACK, FUEL, TESTER_ADJUSTMENT }
+enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVERY, REPAIR, REPACK, FUEL, TESTER_ADJUSTMENT, GOODS }
 
 const KIND_SHIP := "SHIP"
 const CANCELLED_LABEL := "CANCELLED"
@@ -25,6 +26,11 @@ const UPGRADE_REMOVAL_LABEL := "UPGRADE REMOVED — %s"
 const REPAIR_LABEL := "REPAIR  %s"
 const REPACK_LABEL := "PARACHUTE REPACK — %s"
 const FUEL_LABEL := "FUEL  %s  %s"
+const GOODS_LABEL := "GOODS  %s  %s %d %s"
+const BUY_WORD := "BUY"
+const SELL_WORD := "SELL"
+const PRICE_RANGE := "%s TO %s"
+const PER_CRATE := "%s / CRATE"
 const TESTER_LABEL := "TESTER"
 const TESTER_ADJUSTMENT_LABEL := "TESTER ADJUSTMENT"
 # The place of fuel or a repair bought at the station rather than at a pad.
@@ -80,6 +86,12 @@ var fuel_multiplier: float
 # markup, shown when it isn't 1.
 var place: String
 var place_markup := 1.0
+# Goods only: the Commodity's name, the Crates bought or sold (always positive; the payout's sign
+# tells which), and the first and last Crate's price.
+var commodity: String
+var crates: int
+var first_price: int
+var last_price: int
 
 
 static func ship_purchase(owned: OwnedShip) -> Transaction:
@@ -172,6 +184,20 @@ static func fuel(owned: OwnedShip, kg: float, at: Location = null) -> Transactio
 	return transaction
 
 
+# A deal in Goods for the owned ship, as quoted at its Place: buying costs its total, selling pays it.
+static func goods(owned: OwnedShip, deal: Market.Quote) -> Transaction:
+	var transaction := Transaction.new()
+	transaction.kind = Kind.GOODS
+	transaction.ship = owned.name
+	transaction.commodity = deal.commodity.name
+	transaction.crates = absi(deal.crates)
+	transaction.first_price = deal.prices.front()
+	transaction.last_price = deal.prices.back()
+	transaction.place = deal.place.name if deal.place else STATION
+	transaction.payout = -deal.total() if deal.buying() else deal.total()
+	return transaction
+
+
 # Money added (or taken, below 0) by the Tester panel. It may take the balance below €0.
 static func tester_adjustment(amount: int) -> Transaction:
 	var transaction := Transaction.new()
@@ -234,6 +260,8 @@ func label() -> String:
 			return FUEL_LABEL % [place, Office.litres(fuel_mass)]
 		Kind.TESTER_ADJUSTMENT:
 			return TESTER_LABEL
+		Kind.GOODS:
+			return GOODS_LABEL % [place, BUY_WORD if payout < 0 else SELL_WORD, crates, commodity]
 	return contract.label()
 
 
@@ -256,8 +284,9 @@ func kind_label() -> String:
 # Ship type's price and the fee's share; a repack the ship's parachute price and the repack's
 # share; a repair the share restored, the repair rate, the value and
 # the place; fuel its litres and kg, the price per litre, the Ship type's factor when it isn't 1, and
-# the place. Both show the place markup after the place when it isn't 1. A Tester adjustment says
-# it's one.
+# the place. Both show the place markup after the place when it isn't 1. A deal in Goods shows its
+# Commodity, Crates, ship, the first to the last Crate's price and the average. A Tester adjustment
+# says it's one.
 func detail_pairs() -> Array[Array]:
 	match kind:
 		Kind.TESTER_ADJUSTMENT:
@@ -288,6 +317,11 @@ func detail_pairs() -> Array[Array]:
 			pairs.append_array(place_pairs())
 			pairs.append(["PAYOUT", Economy.eur(payout)])
 			return pairs
+		Kind.GOODS:
+			var price := Economy.eur(first_price) if crates == 1 \
+				else PRICE_RANGE % [Economy.eur(first_price), Economy.eur(last_price)]
+			return [["COMMODITY", commodity], ["CRATES", str(crates)], ["SHIP", ship], ["PRICE", price],
+				["AVERAGE", PER_CRATE % Economy.eur(roundi(float(absi(payout)) / maxi(crates, 1)))]]
 		Kind.FUEL:
 			var pairs: Array[Array] = [["SHIP", ship], ["FUEL", Office.litres_and_kg(fuel_mass)],
 				["PRICE", Office.per_litre(fuel_price)]]

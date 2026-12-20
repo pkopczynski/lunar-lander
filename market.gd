@@ -10,10 +10,20 @@ extends Node
 # to 0.3×–5× the Base price. A Place asks the Middle price × 1.05 and pays × 0.95, in whole euros
 # (halves rounded up): that Spread is why buying and selling at one Place never pays.
 #
-# API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` and
-# `role(place, commodity)`; tests set up a pair with `set_wander()` and `set_saturation()`. It runs
+# Deals: `quote(place, commodity, crates)` prices buying (crates above 0) or selling (below 0) Crate
+# by Crate: each Crate bought multiplies the pair's Saturation by `SATURATION_STEP` before the next is
+# priced, each sold divides it, compounding, so a big deal gets a worse average. `trade(quote)` makes
+# the quoted deal's Saturation stick and emits `changed`, so the CareerSave writes; the money and the
+# Crates are the Economy's and the Hangar's, which the Office moves.
+#
+# API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)`,
+# `role(place, commodity)`, `wander(place, commodity)` and `saturation(place, commodity)`; tests and
+# the CareerSave set a pair up with `set_wander()` and `set_saturation()`. It runs
 # with the default (pausable) process mode, so the market's time stops while the Office or the
 # Title screen pauses the tree. Attached to `Market`.
+
+# A deal changed the market: the CareerSave writes the Career.
+signal changed
 
 const STATION: Location = null
 # Role factors in percent, so that the Middle price of an unmoved market is a whole number and its
@@ -24,10 +34,34 @@ const PAY_PERCENT := 95
 # The band the Middle price stays in, as shares of the Base price.
 const MIN_PRICE_SHARE := 0.3
 const MAX_PRICE_SHARE := 5.0
+# Each Crate bought multiplies its pair's Saturation by this, each Crate sold divides it.
+const SATURATION_STEP := 1.004
 
 # Per Place (places() order), per Commodity (Commodity.ALL order).
 var _wander: Array[Array] = []
 var _saturation: Array[Array] = []
+
+
+# A deal priced Crate by Crate at one Place: `crates` above 0 buys, below 0 sells, and `prices` holds
+# what each Crate costs or pays, in deal order.
+class Quote:
+	var place: Location
+	var commodity: Commodity
+	var crates: int
+	var prices: Array[int] = []
+
+	func total() -> int:
+		var sum := 0
+		for price in prices:
+			sum += price
+		return sum
+
+	func buying() -> bool:
+		return crates > 0
+
+	# Whole euros a Crate, rounded.
+	func average() -> int:
+		return roundi(float(total()) / prices.size()) if not prices.is_empty() else 0
 
 
 static func places() -> Array[Location]:
@@ -59,10 +93,14 @@ func role(place: Location, commodity: Commodity) -> Commodity.Role:
 
 
 func middle(place: Location, commodity: Commodity) -> float:
-	var at := pair(place, commodity)
+	return middle_at(place, commodity, saturation(place, commodity))
+
+
+# The Middle price were the pair's Saturation this.
+func middle_at(place: Location, commodity: Commodity, saturation_factor: float) -> float:
 	var role_percent: int = ROLE_PERCENT[role(place, commodity)]
 	var price: float = commodity.base_price * role_percent / 100.0 \
-		* _wander[at.x][at.y] * _saturation[at.x][at.y] * event_factor(place, commodity)
+		* wander(place, commodity) * saturation_factor * event_factor(place, commodity)
 	return clampf(price, commodity.base_price * MIN_PRICE_SHARE, commodity.base_price * MAX_PRICE_SHARE)
 
 
@@ -72,6 +110,37 @@ func ask(place: Location, commodity: Commodity) -> int:
 
 func pay(place: Location, commodity: Commodity) -> int:
 	return roundi(middle(place, commodity) * PAY_PERCENT / 100.0)
+
+
+# Buying (crates above 0) or selling (below 0) this many Crates here now, priced Crate by Crate.
+func quote(place: Location, commodity: Commodity, crates: int) -> Quote:
+	var deal := Quote.new()
+	deal.place = place
+	deal.commodity = commodity
+	deal.crates = crates
+	var factor := saturation(place, commodity)
+	for i in absi(crates):
+		var percent := ASK_PERCENT if crates > 0 else PAY_PERCENT
+		deal.prices.append(roundi(middle_at(place, commodity, factor) * percent / 100.0))
+		factor = factor * SATURATION_STEP if crates > 0 else factor / SATURATION_STEP
+	return deal
+
+
+# A quoted deal is done: its Saturation stays on the pair.
+func trade(deal: Quote) -> void:
+	var at := pair(deal.place, deal.commodity)
+	_saturation[at.x][at.y] *= pow(SATURATION_STEP, deal.crates)
+	changed.emit()
+
+
+func wander(place: Location, commodity: Commodity) -> float:
+	var at := pair(place, commodity)
+	return _wander[at.x][at.y]
+
+
+func saturation(place: Location, commodity: Commodity) -> float:
+	var at := pair(place, commodity)
+	return _saturation[at.x][at.y]
 
 
 # Market events will move this; until then every price is at ×1.

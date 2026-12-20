@@ -48,13 +48,17 @@ extends RefCounted
 # or null (the station). `fuel_cap(contract_load)` is the most fuel it may hold with that Contract load
 # aboard on top of `carried_mass()`.
 #
-# `carried_mass()` is the mass the ship carries itself, its own part of the Load: it stays aboard
-# whatever happens to the Contracts (Unloading, cancelling, a crash, Stranded). Nothing fills it yet
-# (always 0 kg); Goods will. It counts toward the fuel cap and the full-Tank cargo, and the Lander adds
-# it to the Contract load; `capacity_left()` is the maximum capacity less it.
-# Trap: the `with_upgrade()`/`without_upgrade()` copies don't carry it over yet.
+# Its Goods (`goods`: Crates per Commodity; `crates(commodity)`, `crates_aboard()`) are what it
+# carries itself, its own part of the Load (`carried_mass()`, `Commodity.CRATE_MASS` a Crate): they
+# stay aboard whatever happens to the Contracts (Unloading, cancelling, a free flight, Stranded) until
+# sold. They count toward the fuel cap and the full-Tank cargo, and the Lander adds them to the
+# Contract load; `capacity_left()` is the maximum capacity less them, and `room_for(contract_cargo,
+# contract_load)` how many more Crates fit under the maximum capacity and the Maximum weight (fuel
+# not counted: a purchase may push the fuel past the fuel cap). The `with_upgrade()`/`without_upgrade()`
+# copies carry them over, so a preview's fuel cap counts them.
 #
-# Owned ships belong to the Hangar: only its named operations create or change them. The
+# Owned ships belong to the Hangar: only its named operations create or change them (its Goods
+# through `Hangar.load_goods()`). The
 # exceptions are the ship in service's fuel in tank, which the Lander burns,
 # and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
 # opening the parachute (its `parachute_used`); the Hangar uses the pack.
@@ -91,6 +95,8 @@ var upgrades: Array[Upgrade] = []
 var wear: Dictionary[Upgrade, Wear] = {}
 # Whether its parachute is ready to open; true while none is fitted, so one comes packed when fitted.
 var parachute_packed := true
+# Crates of each Commodity aboard; a Commodity with none has no entry.
+var goods: Dictionary[Commodity, int] = {}
 
 
 # A fitted tier's wear: the seconds the ship flew in service with it fitted, and its wrecking crashes.
@@ -157,10 +163,40 @@ func fuel_cap(contract_load := 0.0) -> float:
 	return clampf(maximum_weight() - dry_mass() - carried_mass() - contract_load, 0.0, tank())
 
 
-# The mass the ship carries itself, in kg: its own part of the Load, which no Contract settles or
-# clears. Always 0 for now.
+# The mass the ship carries itself, in kg: its Goods, its own part of the Load, which no Contract
+# settles or clears.
 func carried_mass() -> float:
-	return 0.0
+	return crates_aboard() * Commodity.CRATE_MASS
+
+
+func crates(commodity: Commodity) -> int:
+	return goods.get(commodity, 0)
+
+
+# Crates of every Commodity aboard.
+func crates_aboard() -> int:
+	var total := 0
+	for commodity: Commodity in goods:
+		total += goods[commodity]
+	return total
+
+
+# Crates bought (above 0) or sold (below 0) of a Commodity; none left leaves no entry.
+func add_crates(commodity: Commodity, count: int) -> void:
+	var after := crates(commodity) + count
+	assert(after >= 0, "a ship can't hold fewer than 0 Crates")
+	if after == 0:
+		goods.erase(commodity)
+	else:
+		goods[commodity] = after
+
+
+# The Room: how many more Crates fit with this Contract cargo (under the maximum capacity) and this
+# Contract load (under the Maximum weight) aboard, fuel not counted.
+func room_for(contract_cargo: float, contract_load: float) -> int:
+	var by_capacity := capacity_left() - contract_cargo
+	var by_weight := maximum_weight() - dry_mass() - carried_mass() - contract_load
+	return maxi(floori(minf(by_capacity, by_weight) / Commodity.CRATE_MASS), 0)
 
 
 # What the maximum capacity has left for cargo once what the ship carries itself is aboard, in kg.
@@ -219,6 +255,7 @@ func replaced_by(upgrade: Upgrade) -> Array[Upgrade]:
 func with_upgrade(upgrade: Upgrade) -> OwnedShip:
 	var copy := OwnedShip.new(ship_type, 0)
 	copy.upgrades = fitted_after(upgrade)
+	copy.goods = goods.duplicate()
 	return copy
 
 
@@ -317,6 +354,7 @@ func fitted_without(upgrade: Upgrade) -> Array[Upgrade]:
 func without_upgrade(upgrade: Upgrade) -> OwnedShip:
 	var copy := OwnedShip.new(ship_type, 0)
 	copy.upgrades = fitted_without(upgrade)
+	copy.goods = goods.duplicate()
 	return copy
 
 

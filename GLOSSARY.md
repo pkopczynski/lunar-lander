@@ -254,6 +254,22 @@ _Avoid_: Mid, fair price
 What a place asks (sells a crate for) or pays (buys a crate for), in whole euros.
 _Avoid_: Quote, rate
 
+**Goods**:
+The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold: unloading, cancelling a mission, a free flight and recovery after being stranded never take them off.
+_Avoid_: Cargo (that's carried for a contract), stock, inventory
+
+**Saturation**:
+How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average.
+_Avoid_: Slippage, price impact
+
+**Room**:
+How many more crates the ship in service can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
+_Avoid_: Space, free capacity
+
+**Credit limit**:
+How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
+_Avoid_: Overdraft, loan
+
 **Spread**:
 The gap between what a place asks (the middle price + 5%) and what it pays (− 5%), so buying and selling at the same place never pays.
 _Avoid_: Margin, fee, commission
@@ -301,7 +317,7 @@ Putting the load aboard at the parking spot, after the player accepts their cont
 _Avoid_: Boarding, embarking
 
 **Unloading**:
-Taking the load off on the destination's pad, which starts by itself when the ship lands there with contracts aboard. Landing on any other location's pad unloads too, but the contracts pay nothing. The ship can't lift off until it finishes; the pad adds no fuel, but the workshop sells it meanwhile.
+Taking the contract load off on the destination's pad (never the goods), which starts by itself when the ship lands there with contracts aboard. Landing on any other location's pad unloads too, but the contracts pay nothing. The ship can't lift off until it finishes; the pad adds no fuel, but the workshop sells it meanwhile.
 _Avoid_: Delivery (the whole flight), disembarking
 
 **Payout**:
@@ -309,15 +325,15 @@ What a contract pays into the bank account once unloaded: its reward less a pena
 _Avoid_: Reward (that's before the penalty), income, score
 
 **Transaction**:
-One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its ship type's price, the selling share, its upgrades' removal refunds and the repair cost), an upgrade (`UPGRADE — SPARROW 1`, opening to show the upgrade, its base price and the ship type's factor when it isn't 1), a removal refund (`UPGRADE REMOVED — SPARROW 1`, opening to show only the owned ship, the upgrade and the payout), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
+One line in the bank account for anything that changed the balance: fuel bought or sold back (`FUEL  STATION  2 000 L`, or `FUEL  MINE  2 000 L` from a pad's workshop, opening to show the owned ship, the litres and kg, the price per litre, the ship type's factor when it isn't 1, the place and its place markup when it isn't 1), a ship purchase or sale (naming the owned ship, opening to show its price, or its ship type's price, the selling share, its upgrades' removal refunds and the repair cost), an upgrade (`UPGRADE — SPARROW 1`, opening to show the upgrade, its base price and the ship type's factor when it isn't 1), a removal refund (`UPGRADE REMOVED — SPARROW 1`, opening to show only the owned ship, the upgrade and the payout), a recovery fee (naming the owned ship, opening to show its ship type's price and the fee's share), a repair (naming its place, `REPAIR  STATION` or `REPAIR  MINE`, opening to show the owned ship, the condition restored, the repair rate, the value, the place and its place markup when it isn't 1), a deal in goods (`GOODS  STATION  BUY 24 ALLOYS` or `SELL 3 ALLOYS`, opening to show the commodity, the crates, the owned ship, the first to the last crate's price and the average), or a delivered, cancelled or failed contract: its payout (negative for a cancellation fee), opening to show its reward, penalty (or, when unloaded away from its destination, the wrong destination taking the whole reward), the flight's deadline it was settled against and the landing, both as local times, and the location it was delivered to (and its destination, when they differ). A cancelled contract's shows its reward, the cancellation fee and that it was cancelled instead; a failed contract's its reward, the failure fee and that it failed. A tester adjustment (`TESTER`) opens to say it's one.
 _Avoid_: Receipt, entry, log
 
 **Load**:
-Everything carried aboard that counts toward the ship's weight: the contract load, plus what the ship carries itself.
+Everything carried aboard that counts toward the ship's weight: the contract load, plus what the ship carries itself, its goods.
 _Avoid_: Cargo (for the whole load), payload, freight
 
 **Contract load**:
-The part of the load carried for the contracts: passengers and cargo together. Unloading, cancelling a mission, a crash and being stranded take it off; nothing else of the load.
+The part of the load carried for the contracts: passengers and cargo together. Unloading, cancelling a mission, a crash and being stranded take it off; never the goods.
 _Avoid_: Load (when only the contracts' part is meant)
 
 **Cargo**:
@@ -453,7 +469,7 @@ Buying fuel for an owned ship on its fuel screen, in the hangar at the station p
 _Avoid_: Filling up, topping up
 
 **Maximum capacity**:
-The most cargo a ship type can take at all. A transport offer that would go past it is overloaded and can't be accepted.
+The most cargo and goods together a ship type can take at all. A transport offer whose cargo would go past it, with the goods aboard, is overloaded and can't be accepted.
 _Avoid_: Cargo capacity (on its own), max load
 
 **Full-Tank cargo**:
