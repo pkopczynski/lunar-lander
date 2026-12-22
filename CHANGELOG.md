@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/pkopczynski/lunar-lander/compare/v0.22.0...v0.23.0) (2026-12-22)
+
+
+### Features
+
+* buy and sell Goods at the station's Market, on credit down to -€20 000 ([#222](https://github.com/pkopczynski/lunar-lander/issues/222)) ([399bcba](https://github.com/pkopczynski/lunar-lander/commit/399bcba7519ed592f28cac460989d78195719ea5))
+
 ## [0.22.0](https://github.com/pkopczynski/lunar-lander/compare/v0.21.0...v0.22.0) (2026-12-20)
 
 
