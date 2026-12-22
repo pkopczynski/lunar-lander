@@ -14,6 +14,8 @@ extends Node
 # tier), each repainting the Lander when it's the ship in service; `fuel_above_cap_without()` is the
 # fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
 # wears its fitted upgrades (`OwnedShip.wear_for()`), and a crash wears them by a wreck;
+# `load_goods(ship, commodity, count)` puts Crates of Goods already paid for aboard an owned ship (or
+# takes sold ones off, count below 0): the only way Goods change, which no Contract touches.
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
@@ -41,7 +43,7 @@ extends Node
 # be ready) and above `UI`, `Economy` and `Office` (they read the ship in service from theirs).
 
 # A Career change to the owned ships or the ship in service (a purchase, sale, Ship swap, fitting,
-# removal, repair or repack): the CareerSave writes the Career.
+# removal, repair, repack or Goods loaded or taken off): the CareerSave writes the Career.
 signal changed
 
 const BERTHS := 4
@@ -93,6 +95,13 @@ func recover() -> void:
 # A Parachute repack already paid for: the ship's parachute is ready to open again.
 func repack(ship: OwnedShip) -> void:
 	ship.repack()
+	changed.emit()
+
+
+# Crates of a Commodity already paid for go aboard an owned ship (count above 0), or sold ones come
+# off (below 0).
+func load_goods(ship: OwnedShip, commodity: Commodity, count: int) -> void:
+	ship.add_crates(commodity, count)
 	changed.emit()
 
 

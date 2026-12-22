@@ -23,7 +23,10 @@ extends Node
 # removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`), repairs
 # (`pay_for_repair()`) and Parachute repacks (`pay_for_repack()`) each change the balance and add one
 # Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
-# €0. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
+# €0. Goods are the exception (`pay_for_goods()`): a purchase may take the balance down to the Credit
+# limit, `CREDIT_LIMIT`, also from a balance already in debt (`credit_left()`, `credit_shortfall(price)`);
+# selling Goods always works. `room()` is the Room: how many more Crates the ship in service can take
+# beside its Goods and every Contract. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
 # (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.
@@ -49,6 +52,8 @@ const MIN_OFFER_INTERVAL := 30.0
 const MAX_OFFER_INTERVAL := 90.0
 # Every run starts with this much in the Bank account, in euros.
 const START_BALANCE := 20000
+# The Credit limit: a purchase of Goods may take the balance down to this, in euros, and no further.
+const CREDIT_LIMIT := -20000
 
 # Loading takes LOADING_TIME + LOADING_TIME_PER_PASSENGER per passenger + LOADING_TIME_PER_TONNE
 # per 1 000 kg of cargo, in seconds.
@@ -251,6 +256,13 @@ func pay_for_repack(ship: OwnedShip) -> void:
 	record(Transaction.repack(ship))
 
 
+# Charges Goods bought for this owned ship, or pays Goods sold from it, at the quoted Crate-by-Crate
+# prices, before the Hangar moves the Crates: one Transaction. A purchase may go as far as the
+# Credit limit (`credit_shortfall()`), which the Office checks first.
+func pay_for_goods(ship: OwnedShip, deal: Market.Quote) -> void:
+	record(Transaction.goods(ship, deal))
+
+
 # Charges fuel bought for this owned ship (kg above 0), or pays fuel sold back from it (kg below 0),
 # at a place's price (a pad's Workshop, or the station: null), before the Hangar pumps it: one
 # Transaction, which may take the balance below €0.
@@ -279,6 +291,16 @@ func record(transaction: Transaction) -> void:
 # How many euros short the balance is of paying this price without going below €0; 0 when it can.
 func shortfall(price: int) -> int:
 	return maxi(price - balance, 0)
+
+
+# Euros a purchase of Goods may still spend before the balance reaches the Credit limit; 0 past it.
+func credit_left() -> int:
+	return maxi(balance - CREDIT_LIMIT, 0)
+
+
+# How many euros a purchase of Goods at this price would go past the Credit limit; 0 when it can.
+func credit_shortfall(price: int) -> int:
+	return maxi(price - credit_left(), 0)
 
 
 # A restored Career's delivery picks up where it was saved, with the ship Docked at the station: the
@@ -417,6 +439,12 @@ func seats_left() -> int:
 # What the ship carries itself takes room too.
 func cargo_left() -> float:
 	return lander.ship.capacity_left() - contract_cargo()
+
+
+# The Room: how many more Crates of Goods the ship in service can take on top of its Goods and every
+# Contract, loaded or not, under its maximum capacity and Maximum weight.
+func room() -> int:
+	return lander.ship.room_for(contract_cargo(), contract_load_mass())
 
 
 func contract_passengers() -> int:
