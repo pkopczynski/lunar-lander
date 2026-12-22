@@ -12,7 +12,8 @@ extends Node
 # pool with each offer's time left, the next offer number, the Contracts and the delivery phase, the
 # planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
 # Wander and Saturation, by Place and Commodity name), and the flight-under-way marker
-# (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station. Loading isn't kept: a save during it restores
+# (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
+# Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
 #
 # Abandoned flight: undocking sets the marker, holding the ship in service's fuel and Condition then;
@@ -27,7 +28,8 @@ extends Node
 # deleted, so a stale tab can't destroy it. `has_save()` is false for both: CONTINUE is dimmed.
 #
 # When: `request()` on every Career change (`Economy.changed`, `Hangar.changed`, `Market.changed`),
-# undocking, landing, docking, a crash and Stranded (settled already, so with Recovery applied). Requests in one frame
+# undocking, landing, docking, a crash and Stranded (settled already, so with Recovery applied).
+# Requests in one frame
 # make one write, at the end of it (`write()`), to a temporary file then renamed, so a failed write
 # never corrupts the last good save. A Test flight writes nothing. `save_now()` writes at once (a New
 # career), `delete()` removes the save. Money is read back with `int()` (JSON numbers come back as floats).
@@ -54,8 +56,8 @@ const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passe
 const TRANSACTION_FIELDS: Array[StringName] = [&"payout", &"reward", &"penalty", &"deadline",
 	&"delivery_time", &"deadline_at", &"landed_at", &"delivered_to", &"destination", &"ship", &"cancelled",
 	&"failed", &"abandoned", &"upgrade_name", &"upgrade_multiplier", &"value", &"upgrade_refunds", &"repair_cost",
-	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"place", &"place_markup", &"commodity", &"crates",
-	&"first_price", &"last_price"]
+	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"place", &"place_markup",
+	&"commodity", &"crates", &"first_price", &"last_price"]
 const DELIVERY_FIELDS: Array[StringName] = [&"delivery_time", &"loaded_at", &"landed_at", &"unloading_left"]
 
 # Where the save lives; "" turns saving off. Set it before the scene is ready.
@@ -277,13 +279,10 @@ func build_market() -> Dictionary:
 	for place in Market.places():
 		var pairs := {}
 		for commodity in Commodity.ALL:
-			pairs[commodity.name] = {"wander": market.wander(place, commodity), "saturation": market.saturation(place, commodity)}
-		data[place_name(place)] = pairs
+			pairs[commodity.name] = {"wander": market.wander(place, commodity),
+				"saturation": market.saturation(place, commodity)}
+		data[Transaction.place_name(place)] = pairs
 	return data
-
-
-static func place_name(place: Location) -> String:
-	return place.name if place else Transaction.STATION
 
 
 static func fields_of(object: Object, names: Array[StringName]) -> Dictionary:
@@ -387,7 +386,7 @@ func restore_economy(data: Dictionary) -> void:
 
 func restore_market(data: Dictionary) -> void:
 	for place in Market.places():
-		var pairs: Variant = data.get(place_name(place), {})
+		var pairs: Variant = data.get(Transaction.place_name(place), {})
 		if not pairs is Dictionary:
 			continue
 		for commodity in Commodity.ALL:

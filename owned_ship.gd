@@ -54,13 +54,13 @@ extends RefCounted
 # sold. They count toward the fuel cap and the full-Tank cargo, and the Lander adds them to the
 # Contract load; `capacity_left()` is the maximum capacity less them, and `room_for(contract_cargo,
 # contract_load)` how many more Crates fit under the maximum capacity and the Maximum weight (fuel
-# not counted: a purchase may push the fuel past the fuel cap). The `with_upgrade()`/`without_upgrade()`
-# copies carry them over, so a preview's fuel cap counts them.
+# not counted: a purchase may push the fuel past the fuel cap). The `with_upgrade()` and
+# `without_upgrade()` copies carry them over, so a preview's fuel cap counts them. A crash keeps
+# them, and selling the ship takes them with it, unpaid.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them (its Goods
-# through `Hangar.load_goods()`). The
-# exceptions are the ship in service's fuel in tank, which the Lander burns,
-# and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
+# through `Hangar.load_goods()`). The exceptions are the ship in service's fuel in tank, which the
+# Lander burns, and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
 # opening the parachute (its `parachute_used`); the Hangar uses the pack.
 
 # Selling a ship pays this share of its Ship type's price, plus its upgrades' removal refunds, less

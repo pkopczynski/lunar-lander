@@ -12,10 +12,17 @@ extends RefCounted
 # `TOTAL €x` or `YOU GET €x` beside it. The cursor has two stops on an open row, its name and its
 # control; Up/Down walk every stop, and only the stop under the cursor is lit. Left/Right on the
 # control set the Crates one per press, stopping at every Crate aboard (selling) and at the Room
-# (buying); closing the row drops the amount. Up from the top row and Escape are the Office's (the
-# TRADE tabs, the main screen). Drawn in the Office's `palette`, so a Workshop can show it in orange.
-# The Office creates it and calls it while the MARKET tab shows; the Market prices it at the Office's
-# `place`, and it deals only with the ship in service.
+# (buying); closing the row drops the amount. Under the control, its red reason (`reason()`): a
+# purchase past the Credit limit, `NOT ENOUGH CREDIT: €x SHORT`. Return on the control (`confirm()`)
+# refuses a deal with a reason (its reason as a red notice), else asks first (`BUY 3 ALLOYS FOR
+# €6 642?`, with a red `THIS LEAVES YOU AT -€x` when a purchase ends below €0); Yes has the Economy
+# book it, the Hangar move the Crates and the Market keep its Saturation, then notices `3 ALLOYS
+# BOUGHT` (or `SOLD`). Right of the list: the ship in service's name, then `CREDIT €x`
+# (`credit_text()`, what's left of the Credit limit) while the balance is below the start balance.
+# `key_hint()` gives the Office the hint for an open row's stops. Up from the top row and Escape are
+# the Office's (the TRADE tabs, the main screen). Drawn in the Office's `palette`, so a Workshop can
+# show it in orange. The Office creates it and calls it while the MARKET tab shows; the Market prices
+# it at the Office's `place`, and it deals only with the ship in service.
 
 const LIST_SHARE := 0.63
 const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
@@ -132,8 +139,8 @@ func handle_input(event: InputEvent) -> bool:
 	return true
 
 
-# Return on the Crates control: refused with its reason when it has one, else asks first, then pays at once and moves the Crates aboard or off the
-# ship in service.
+# Return on the Crates control: refused with its reason when it has one, else asks first, then pays
+# at once and moves the Crates aboard or off the ship in service.
 func confirm() -> void:
 	if reason() != "":
 		office.show_notice(reason(), true)
@@ -264,7 +271,8 @@ func control_lit() -> bool:
 func draw(area: Rect2) -> void:
 	var palette := office.palette
 	var list := Rect2(area.position, Vector2(area.size.x * LIST_SHARE, area.size.y))
-	draw_ship_column(Rect2(list.end.x + COLUMN_GAP, area.position.y, area.end.x - list.end.x - COLUMN_GAP, area.size.y))
+	var column_x := list.end.x + COLUMN_GAP
+	draw_ship_column(Rect2(column_x, area.position.y, area.end.x - column_x, area.size.y))
 	var width := list.size.x - 2.0 * ROW_PADDING
 	var x := list.position.x + ROW_PADDING
 	var heads_y := list.position.y + Office.TEXT_SIZE
@@ -314,8 +322,8 @@ func draw_details(box: Rect2) -> void:
 		block_x += CRATE_BLOCK + CRATE_GAP
 	var control := Rect2(Vector2(x, box.position.y + DETAIL_LINE_HEIGHT + ROW_PADDING / 2.0), CONTROL_SIZE)
 	office.draw_action(control, crates_text(), "", control_lit())
-	office.draw_text(total_text(), Vector2(control.end.x + Office.LINE_GAP, control.get_center().y + Office.TEXT_SIZE / 2.0),
-		Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.value)
+	var total_baseline := Vector2(control.end.x + Office.LINE_GAP, control.get_center().y + Office.TEXT_SIZE / 2.0)
+	office.draw_text(total_text(), total_baseline, Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.value)
 	office.draw_text(reason(), Vector2(x, box.end.y - ROW_PADDING), Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT,
 		palette.error)
 

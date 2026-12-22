@@ -16,7 +16,8 @@ extends Node
 # the quoted deal's Saturation stick and emits `changed`, so the CareerSave writes; the money and the
 # Crates are the Economy's and the Hangar's, which the Office moves.
 #
-# API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)`,
+# API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
+# `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
 # `role(place, commodity)`, `wander(place, commodity)` and `saturation(place, commodity)`; tests and
 # the CareerSave set a pair up with `set_wander()` and `set_saturation()`. It runs
 # with the default (pausable) process mode, so the market's time stops while the Office or the
