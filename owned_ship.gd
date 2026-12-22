@@ -55,11 +55,19 @@ extends RefCounted
 # Contract load; `capacity_left()` is the maximum capacity less them, and `room_for(contract_cargo,
 # contract_load)` how many more Crates fit under the maximum capacity and the Maximum weight (fuel
 # not counted: a purchase may push the fuel past the fuel cap). The `with_upgrade()` and
-# `without_upgrade()` copies carry them over, so a preview's fuel cap counts them. A crash keeps
-# them, and selling the ship takes them with it, unpaid.
+# `without_upgrade()` copies carry them over, so a preview's fuel cap counts them. Selling the ship
+# takes them with it, unpaid.
+#
+# Crate condition: each Delicate or Fragile Crate's, 1.0 (intact, as bought) down to 0 (lost);
+# `damaged` holds the conditions below 1.0 per Commodity, worst first, the rest being intact.
+# `conditions(commodity)` lists every Crate's, worst first, and `damaged_crates(commodity)` only the
+# damaged ones'. `add_crates()` takes sold Crates off the worst first; `take_crates()` and
+# `put_crates()` move Crates with their conditions. `wear_goods(loss)` wears each Delicate or Fragile
+# Crate by the loss × its Fragility and drops those worn to 0%, and `lose_goods()` (a crash) drops
+# them all; each returns how many were lost. Nothing restores a Crate's condition.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them (its Goods
-# through `Hangar.load_goods()`). The exceptions are the ship in service's fuel in tank, which the
+# through `Hangar.load_goods()`, `wear_goods()` and `wreck()`). The exceptions are the ship in service's fuel in tank, which the
 # Lander burns, and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
 # opening the parachute (its `parachute_used`); the Hangar uses the pack.
 
@@ -80,6 +88,8 @@ const RECOVERY_FEE_SHARE := 0.05
 const KG_PER_LITRE := 0.8
 # A litre of fuel at the station for a ship type whose fuel multiplier is 1, in cents.
 const FUEL_PRICE_CENTS := 60
+# A Crate worn to this Crate condition or below is lost (0%, give or take rounding).
+const CRATE_LOST_BELOW := 0.0001
 # Upgrades never take dry mass below this share of the Ship type's.
 const DRY_MASS_FLOOR := 0.7
 # The hull's colour without paint.
@@ -97,6 +107,9 @@ var wear: Dictionary[Upgrade, Wear] = {}
 var parachute_packed := true
 # Crates of each Commodity aboard; a Commodity with none has no entry.
 var goods: Dictionary[Commodity, int] = {}
+# The Crate condition of each damaged Crate (below 1.0) of a Commodity aboard, worst first; the rest
+# of its Crates are intact. A Commodity with none damaged has no entry.
+var damaged: Dictionary[Commodity, Array] = {}
 
 
 # A fitted tier's wear: the seconds the ship flew in service with it fitted, and its wrecking crashes.
@@ -181,14 +194,91 @@ func crates_aboard() -> int:
 	return total
 
 
-# Crates bought (above 0) or sold (below 0) of a Commodity; none left leaves no entry.
-func add_crates(commodity: Commodity, count: int) -> void:
-	var after := crates(commodity) + count
-	assert(after >= 0, "a ship can't hold fewer than 0 Crates")
-	if after == 0:
+# Crates bought (above 0, all at this Crate condition) or sold (below 0, the worst first) of a
+# Commodity; none left leaves no entry.
+func add_crates(commodity: Commodity, count: int, condition_each := 1.0) -> void:
+	if count < 0:
+		take_crates(commodity, -count)
+		return
+	var conditions: Array[float] = []
+	for i in count:
+		conditions.append(condition_each)
+	put_crates(commodity, conditions)
+
+
+# Takes this many Crates of a Commodity off, the worst first, and returns their Crate conditions.
+func take_crates(commodity: Commodity, count: int) -> Array[float]:
+	assert(count <= crates(commodity), "a ship can't hold fewer than 0 Crates")
+	var taken: Array[float] = []
+	taken.assign(conditions(commodity).slice(0, count))
+	set_conditions(commodity, conditions(commodity).slice(count))
+	return taken
+
+
+# Puts Crates of a Commodity aboard, one per Crate condition.
+func put_crates(commodity: Commodity, added: Array[float]) -> void:
+	var all := conditions(commodity)
+	all.append_array(added)
+	set_conditions(commodity, all)
+
+
+# The Crate condition of every Crate of a Commodity aboard, the worst first (1.0 for an intact one).
+func conditions(commodity: Commodity) -> Array[float]:
+	var all: Array[float] = []
+	all.assign(damaged.get(commodity, []))
+	for i in crates(commodity) - all.size():
+		all.append(1.0)
+	return all
+
+
+# The Crate conditions of the damaged Crates of a Commodity aboard, the worst first.
+func damaged_crates(commodity: Commodity) -> Array[float]:
+	var worn: Array[float] = []
+	worn.assign(damaged.get(commodity, []))
+	return worn
+
+
+func set_conditions(commodity: Commodity, all: Array) -> void:
+	var worn: Array[float] = []
+	for condition_left: float in all:
+		if condition_left < 1.0:
+			worn.append(condition_left)
+	worn.sort()
+	if all.is_empty():
 		goods.erase(commodity)
 	else:
-		goods[commodity] = after
+		goods[commodity] = all.size()
+	if worn.is_empty():
+		damaged.erase(commodity)
+	else:
+		damaged[commodity] = worn
+
+
+# A hit or Hard landing took this share of Condition from the ship: each Delicate or Fragile Crate
+# aboard loses it × its Fragility, and a Crate worn to 0% is lost. Returns the Crates lost.
+func wear_goods(loss: float) -> int:
+	var lost := 0
+	for commodity: Commodity in goods.keys():
+		var factor: int = Commodity.FRAGILITY_FACTORS[commodity.fragility]
+		if factor == 0:
+			continue
+		var left: Array[float] = []
+		for condition_left in conditions(commodity):
+			var worn := condition_left - loss * factor
+			if worn > CRATE_LOST_BELOW:
+				left.append(worn)
+			else:
+				lost += 1
+		set_conditions(commodity, left)
+	return lost
+
+
+# A crash: every Crate aboard is lost. Returns how many.
+func lose_goods() -> int:
+	var lost := crates_aboard()
+	goods.clear()
+	damaged.clear()
+	return lost
 
 
 # The Room: how many more Crates fit with this Contract cargo (under the maximum capacity) and this
@@ -256,6 +346,7 @@ func with_upgrade(upgrade: Upgrade) -> OwnedShip:
 	var copy := OwnedShip.new(ship_type, 0)
 	copy.upgrades = fitted_after(upgrade)
 	copy.goods = goods.duplicate()
+	copy.damaged = damaged.duplicate(true)
 	return copy
 
 
@@ -355,6 +446,7 @@ func without_upgrade(upgrade: Upgrade) -> OwnedShip:
 	var copy := OwnedShip.new(ship_type, 0)
 	copy.upgrades = fitted_without(upgrade)
 	copy.goods = goods.duplicate()
+	copy.damaged = damaged.duplicate(true)
 	return copy
 
 

@@ -15,7 +15,9 @@ extends Node
 # fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
 # wears its fitted upgrades (`OwnedShip.wear_for()`), and a crash wears them by a wreck;
 # `load_goods(ship, commodity, count)` puts Crates of Goods already paid for aboard an owned ship (or
-# takes sold ones off, count below 0): the only way Goods change, which no Contract touches.
+# takes sold ones off, count below 0, the worst first): with `wear_goods(loss)` (the Lander's `damaged`:
+# its Delicate and Fragile Crates wear down) and a crash (every Crate lost), the only ways Goods
+# change, which no Contract touches. Crates lost are shown through `Lander.show_crates_lost()`.
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
@@ -77,13 +79,25 @@ class TestFlight:
 func _ready() -> void:
 	put_in_service(add_ship(ShipType.SPARROW))
 	lander.crashed.connect(wreck)
+	lander.damaged.connect(wear_goods)
 	lander.parachute_used.connect(func() -> void: in_service.use_parachute())
 
 
-# A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it.
+# A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it, and every
+# Crate aboard is lost (the Crashed message says how many).
 func wreck() -> void:
 	in_service.condition = 0.0
 	in_service.wear_by_wreck()
+	lander.show_crates_lost(in_service.lose_goods())
+
+
+# A hit or Hard landing took this share of Condition from the ship in service: its Delicate and
+# Fragile Crates wear down, and the flight message says how many were lost.
+func wear_goods(loss: float) -> void:
+	if in_service.crates_aboard() == 0:
+		return
+	lander.show_crates_lost(in_service.wear_goods(loss))
+	changed.emit()
 
 
 # Recovery: the ship in service, a Wreck after a crash or as it was when Stranded, goes back
@@ -98,10 +112,11 @@ func repack(ship: OwnedShip) -> void:
 	changed.emit()
 
 
-# Crates of a Commodity already paid for go aboard an owned ship (count above 0), or sold ones come
-# off (below 0).
-func load_goods(ship: OwnedShip, commodity: Commodity, count: int) -> void:
-	ship.add_crates(commodity, count)
+# Crates of a Commodity already paid for go aboard an owned ship (count above 0; a Market sells only
+# intact ones, tests may load them at another Crate condition), or sold ones come off (below 0, the
+# worst first).
+func load_goods(ship: OwnedShip, commodity: Commodity, count: int, condition := 1.0) -> void:
+	ship.add_crates(commodity, count, condition)
 	changed.emit()
 
 

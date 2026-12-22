@@ -31,6 +31,8 @@ const BUY_WORD := "BUY"
 const SELL_WORD := "SELL"
 const PRICE_RANGE := "%s TO %s"
 const PER_CRATE := "%s / CRATE"
+const CONDITION_GROUP := "%d @ %d%%"
+const GROUP_GAP := " · "
 const TESTER_LABEL := "TESTER"
 const TESTER_ADJUSTMENT_LABEL := "TESTER ADJUSTMENT"
 # The place of fuel or a repair bought at the station rather than at a pad.
@@ -92,6 +94,9 @@ var commodity: String
 var crates: int
 var first_price: int
 var last_price: int
+# Goods sold only: the sold Crates' Crate conditions grouped, the worst first (`3 @ 38% · 5 @ 100%`),
+# or "" when every one was intact.
+var crate_condition := ""
 
 
 static func ship_purchase(owned: OwnedShip) -> Transaction:
@@ -195,7 +200,24 @@ static func goods(owned: OwnedShip, deal: Market.Quote) -> Transaction:
 	transaction.last_price = deal.prices.back()
 	transaction.place = place_name(deal.place)
 	transaction.payout = -deal.total() if deal.buying() else deal.total()
+	transaction.crate_condition = condition_groups(deal.conditions)
 	return transaction
+
+
+# Crate conditions (the worst first) as groups of equal whole percent, `3 @ 38% · 5 @ 100%`, or ""
+# when none is damaged.
+static func condition_groups(conditions: Array[float]) -> String:
+	if conditions.all(func(condition: float) -> bool: return condition >= 1.0):
+		return ""
+	var groups := PackedStringArray()
+	var count := 0
+	for i in conditions.size():
+		count += 1
+		var percent := roundi(conditions[i] * 100.0)
+		if i == conditions.size() - 1 or roundi(conditions[i + 1] * 100.0) != percent:
+			groups.append(CONDITION_GROUP % [count, percent])
+			count = 0
+	return GROUP_GAP.join(groups)
 
 
 # Money added (or taken, below 0) by the Tester panel. It may take the balance below €0.
@@ -290,7 +312,8 @@ func kind_label() -> String:
 # share; a repair the share restored, the repair rate, the value and
 # the place; fuel its litres and kg, the price per litre, the Ship type's factor when it isn't 1, and
 # the place. Both show the place markup after the place when it isn't 1. A deal in Goods shows its
-# Commodity, Crates, ship, the first to the last Crate's price and the average. A Tester adjustment
+# Commodity, Crates, ship, the first to the last Crate's price and the average, and a sale of damaged
+# Crates their Crate conditions. A Tester adjustment
 # says it's one.
 func detail_pairs() -> Array[Array]:
 	match kind:
@@ -325,8 +348,11 @@ func detail_pairs() -> Array[Array]:
 		Kind.GOODS:
 			var price := Economy.eur(first_price) if crates == 1 \
 				else PRICE_RANGE % [Economy.eur(first_price), Economy.eur(last_price)]
-			return [["COMMODITY", commodity], ["CRATES", str(crates)], ["SHIP", ship], ["PRICE", price],
+			var pairs: Array[Array] = [["COMMODITY", commodity], ["CRATES", str(crates)], ["SHIP", ship], ["PRICE", price],
 				["AVERAGE", PER_CRATE % Economy.eur(roundi(float(absi(payout)) / maxi(crates, 1)))]]
+			if crate_condition != "":
+				pairs.append(["CONDITION", crate_condition])
+			return pairs
 		Kind.FUEL:
 			var pairs: Array[Array] = [["SHIP", ship], ["FUEL", Office.litres_and_kg(fuel_mass)],
 				["PRICE", Office.per_litre(fuel_price)]]
