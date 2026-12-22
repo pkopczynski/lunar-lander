@@ -193,7 +193,7 @@ static func goods(owned: OwnedShip, deal: Market.Quote) -> Transaction:
 	transaction.crates = absi(deal.crates)
 	transaction.first_price = deal.prices.front()
 	transaction.last_price = deal.prices.back()
-	transaction.place = deal.place.name if deal.place else STATION
+	transaction.place = place_name(deal.place)
 	transaction.payout = -deal.total() if deal.buying() else deal.total()
 	return transaction
 
@@ -206,8 +206,13 @@ static func tester_adjustment(amount: int) -> Transaction:
 	return transaction
 
 
+# A Place's name: STATION, or its pad's location, as MINE.
+static func place_name(at: Location) -> String:
+	return at.name if at else STATION
+
+
 func set_place(at: Location) -> void:
-	place = at.name if at else STATION
+	place = place_name(at)
 	place_markup = Location.markup_at(at)
 
 

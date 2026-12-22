@@ -36,7 +36,8 @@ extends CanvasLayer
 # flight), the Terminal's colours (the `palette`; green, dim green and black, white and red for
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
 # and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
-# Terminal's screens (the main screen's tiles; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`,
+# Terminal's screens (the main screen's tiles, and each screen's key hint, the Market's open rows
+# giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`,
 # `TransportOffersScreen`, `MarketScreen` and `BankAccountScreen` handle the others), the TRADE screen's two tabs
 # (`TRADE_TABS`: MARKET, the station's Market, and OFFERS, the Transport offers screen; Up from a tab's
 # top row puts the cursor on them, `on_trade_tabs`), the YES/NO popups ("ARE YOU
