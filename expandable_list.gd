@@ -14,8 +14,8 @@ extends RefCounted
 # item as rows come and go; plus what drawing such a list shares: the details' opening animation,
 # scrolling to keep the cursor in view, the ▲/▼ markers and clipping helpers (Godot's drawing has no
 # clip). The caller gives it the items, whether an open item's button can be selected, and their
-# heights; tests read it directly. The Transport offers list and the Bank account's transactions use
-# it.
+# heights; tests read it directly. The Transport offers list, the Bank account's transactions and
+# the Market's Commodity rows use it.
 
 # Opening and closing animation: seconds the details take to grow open or shrink closed, and
 # its ease (below 1 eases out).
@@ -27,6 +27,9 @@ const MARKER_GAP := 8.0
 
 # Pixels the list is scrolled down, as of the last follow().
 var scroll := 0.0
+# Whether follow() keeps an open item's whole row and details in view while the cursor is on it, as
+# far as the view's height allows (the Market's rows), rather than only the stop under the cursor.
+var keep_open_items_whole := false
 # items() gives the current items; has_button(item) whether an open item's button can be
 # selected; measure(item) gives Vector2(row height, details height when fully open); an open
 # item's button takes the bottom button_height of its details.
@@ -153,8 +156,8 @@ func open_share(item: Object) -> float:
 
 
 # Scrolls just enough to keep the cursor in a view_height tall view. On an open item with no
-# button to stop on, the details can't be reached by moving down, so they're kept in view
-# with the row, as far as the view's height allows.
+# button to stop on (or with keep_open_items_whole), the details are kept in view with the row, as
+# far as the view's height allows, the stop under the cursor first.
 func follow(view_height: float) -> void:
 	sync()
 	var top := 0.0
@@ -166,8 +169,9 @@ func follow(view_height: float) -> void:
 		if item == _item:
 			_cursor = Vector2(bottom - _button_height, bottom) if _on_button else Vector2(top, top + heights.x)
 			kept = _cursor
-			if item in _expanded and not _has_button.call(item):
-				kept = Vector2(top, minf(bottom, top + view_height))
+			if item in _expanded and (keep_open_items_whole or not _has_button.call(item)):
+				var start := maxf(top, _cursor.y - view_height)
+				kept = Vector2(start, minf(bottom, start + view_height))
 		top = bottom
 	_content_height = top
 	_view_height = view_height
