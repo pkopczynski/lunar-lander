@@ -18,6 +18,7 @@ extends CharacterBody2D
 # `reset_to_pad()`), `landed_on_pad` (from a real landing and from `reset_to_pad()`) and `lift_off_blocked`
 # (keeps the ship resting but grounded, for unloading), `pump_time_left` (set by the
 # Hangar's pump: the ship can't lift off or undock while fuel is pumped, and says `Pumping fuel… 6s`),
+# `handling_time_left` (set by the Hangar's Handling, the same way: `Handling goods… 3s`),
 # and `start_loading(contract_load)`/`finish_loading()` (keeps the ship Docked, unable to turn or undock, while
 # the incoming Contract load goes aboard; it joins the mass only when loading finishes), and the LANDING
 # PARACHUTE (`use_parachute()`, on SPACE while Flying: it opens only in the air and slowly enough,
@@ -42,10 +43,10 @@ extends CharacterBody2D
 # `rest()` rewrites the message every frame (title, `status`, then Pumping fuel…), so
 # outside text such as the loading and unloading countdowns must go through `show_status()`, which also
 # shows it right away (keeping those lines) for a held ship (held ships don't rest). `lift_off_blocked`,
-# `pump_time_left`, `immune` and `indestructible` (the Hangar's, for a Test flight: as immune, and never
+# `pump_time_left`, `handling_time_left`, `immune` and `indestructible` (the Hangar's, for a Test flight: as immune, and never
 # Stranded either; `unbreakable()` reads both) are set from outside like `held`, but `enter()` doesn't clear them: a ship that
 # settles back onto the pad while unloading stays grounded until the Economy clears `lift_off_blocked`,
-# and the Hangar's pump counts `pump_time_left` down to 0. `lift_off()` is
+# and the Hangar counts `pump_time_left` and `handling_time_left` down to 0. `lift_off()` is
 # the only transition that looks at the state it leaves (the lift-off burn from the pad, no
 # re-docking from the spot). Crashed, Stranded and held make `_physics_process` return early;
 # Landed and Docked skip gravity and judging. A ship touching the ground stays Flying: on the pad
@@ -210,6 +211,7 @@ const CRASHED_TEXT := "Crashed!\nPress R for recovery"
 const STRANDED_COLOR := Color(1.0, 0.75, 0.3)
 const STRANDED_TEXT := "Stranded!\nPress R for recovery"
 const PUMPING_TEXT := "Pumping fuel… %ds"
+const HANDLING_TEXT := "Handling goods… %ds"
 const CRATES_LOST_TEXT := "%d CRATES LOST"
 const CRATE_LOST_TEXT := "1 CRATE LOST"
 const CRASHED_LOSS_TEXT := "Crashed!\n%s\nPress R for recovery"
@@ -262,6 +264,9 @@ var incoming_load := 0.0
 # Set from outside (the Hangar's pump): seconds of pumping fuel left. While above 0 the ship can't
 # lift off or undock, and the resting message says Pumping fuel… Unlike held, enter() leaves it.
 var pump_time_left := 0.0
+# Set from outside (the Hangar's Handling): seconds left moving Crates aboard or off. Held as by
+# pump_time_left, and the resting message says Handling goods… Unlike held, enter() leaves it.
+var handling_time_left := 0.0
 # Set from outside (the Tester panel's Immune): no hit, Hard landing, tip-over or crash counts. Unlike
 # held, enter() leaves it.
 var immune := false
@@ -586,7 +591,7 @@ func reverse_jet() -> bool:
 # and not lifting off while loading, pumping fuel or blocked from lift-off.
 func engines_can_fire() -> bool:
 	return fuel > 0.0 and disturb_left <= 0.0 \
-		and not ((lift_off_blocked or loading or pump_time_left > 0.0) and state != State.FLYING)
+		and not ((lift_off_blocked or loading or pump_time_left > 0.0 or handling_time_left > 0.0) and state != State.FLYING)
 
 
 # The flight-aid jets fire on the main engine's rules, but never lift a Landed ship off: their push
@@ -1085,6 +1090,8 @@ func show_rest_message() -> void:
 		lines.append(status)
 	if pump_time_left > 0.0:
 		lines.append(PUMPING_TEXT % ceili(pump_time_left))
+	if handling_time_left > 0.0:
+		lines.append(HANDLING_TEXT % ceili(handling_time_left))
 	if crates_lost_left > 0.0:
 		lines.append(crates_lost_line)
 	message.text = "\n".join(lines)

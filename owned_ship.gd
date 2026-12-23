@@ -44,8 +44,10 @@ extends RefCounted
 # litre at a place (`fuel_price(place)`, in cents) is `FUEL_PRICE_CENTS` × the place markup × its
 # type's fuel multiplier, rounded to the cent (the station when the place is null, a pad's Workshop
 # otherwise: `Location.markup`); `fuel_cost(kg, place)` is that many litres at that price, in whole
-# euros, for buying and selling back (only at the station) alike. A place is a `Location` (its pad)
-# or null (the station). `fuel_cap(contract_load)` is the most fuel it may hold with that Contract load
+# euros, for buying. Fuel sold back fetches the buy-back price (`buy_back_price(place)`,
+# `buy_back_value(kg, place)`): the station's price at the station, and `PAD_BUY_BACK_SHARE` of the
+# station's price × the fuel multiplier on a pad, with no place markup (`buy_back_share(place)`). A
+# place is a `Location` (its pad) or null (the station). `fuel_cap(contract_load)` is the most fuel it may hold with that Contract load
 # aboard on top of `carried_mass()`.
 #
 # Its Goods (`goods`: Crates per Commodity; `crates(commodity)`, `crates_aboard()`) are what it
@@ -88,6 +90,8 @@ const RECOVERY_FEE_SHARE := 0.05
 const KG_PER_LITRE := 0.8
 # A litre of fuel at the station for a ship type whose fuel multiplier is 1, in cents.
 const FUEL_PRICE_CENTS := 60
+# A pad's Workshop buys fuel back at this share of the station's price (no place markup).
+const PAD_BUY_BACK_SHARE := 0.9
 # A Crate worn to this Crate condition or below is lost (0%, give or take rounding).
 const CRATE_LOST_BELOW := 0.0001
 # Upgrades never take dry mass below this share of the Ship type's.
@@ -299,9 +303,24 @@ func fuel_price(place: Location = null) -> int:
 	return roundi(FUEL_PRICE_CENTS * Location.markup_at(place) * ship_type.fuel_multiplier)
 
 
-# Euros this much fuel (kg) costs at a place, or pays when sold back (at the station).
+# Euros this much fuel (kg) costs at a place.
 func fuel_cost(kg: float, place: Location = null) -> int:
 	return roundi(kg / KG_PER_LITRE * fuel_price(place) / 100.0)
+
+
+# The share of the station's price a place buys fuel back at: all of it at the station, less on a pad.
+static func buy_back_share(place: Location = null) -> float:
+	return PAD_BUY_BACK_SHARE if place else 1.0
+
+
+# Cents per litre a place pays for fuel sold back: the station's price × the buy-back share.
+func buy_back_price(place: Location = null) -> int:
+	return roundi(FUEL_PRICE_CENTS * buy_back_share(place) * ship_type.fuel_multiplier)
+
+
+# Euros this much fuel (kg) sold back pays at a place.
+func buy_back_value(kg: float, place: Location = null) -> int:
+	return roundi(kg / KG_PER_LITRE * buy_back_price(place) / 100.0)
 
 
 # Euros: its Ship type's price and what its fitted upgrades cost.

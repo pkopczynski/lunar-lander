@@ -114,7 +114,7 @@ func test_selling_fuel_back_from_a_halo_pays_its_station_price() -> void:
 	await press(&"ui_accept")
 	check_near(halo.fuel, 7200.0, 0.01, "1 000 L (800 kg) out of the Halo's tank at once")
 	check(economy().balance == Economy.START_BALANCE + 780, "balance, got %d" % economy().balance)
-	check(economy().transactions[0].label() == "FUEL  STATION  1 000 L" and economy().transactions[0].payout == 780,
+	check(economy().transactions[0].label() == "FUEL  STATION  -1 000 L" and economy().transactions[0].payout == 780,
 		"a positive FUEL Transaction, got %s %d" % [economy().transactions[0].label(), economy().transactions[0].payout])
 	for i in 12:
 		await press(&"ui_left")
@@ -163,7 +163,7 @@ func test_an_offer_whose_load_pushes_the_fuel_over_the_cap_says_how_much_fuel_it
 func test_start_loading_sells_the_fuel_above_the_new_cap_and_drains_it_while_loading() -> void:
 	var ship := lander()
 	await start_loading([known_offer(0, 8000.0)])
-	check(economy().transactions[0].label() == "FUEL  STATION  1 000 L" and economy().transactions[0].payout == 600,
+	check(economy().transactions[0].label() == "FUEL  STATION  -1 000 L" and economy().transactions[0].payout == 600,
 		"one positive FUEL Transaction, got %s %d" % [economy().transactions[0].label(), economy().transactions[0].payout])
 	check(economy().balance == Economy.START_BALANCE + 600, "balance, got %d" % economy().balance)
 	await seconds(1.0)

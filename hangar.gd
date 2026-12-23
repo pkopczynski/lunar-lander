@@ -34,7 +34,11 @@ extends Node
 # service has it pumped at `PUMP_RATE` up to `pumped_to` (`fuel_after_pumping()`), which runs while the
 # Office pauses the world (process mode Always) and tells the Lander how long it has left
 # (`pump_time_left`), so the ship can't lift off or undock meanwhile. A Ship swap finishes any pumping
-# at once. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
+# at once. Handling (`handle(seconds)`, `handling_left`) holds the ship in service the same way while
+# Crates are moved aboard or off (`handling_time(crates, fuel_kg)`: 1 s per 1 000 kg of Crates plus
+# the time to pump out any fuel sold back with them); a Ship swap or Test flight finishes it at once.
+# `fuel_sold_for_goods(ship, crates)` is the fuel above the cap once that many more Crates are aboard,
+# which a purchase sells back. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
 # what every ship carries itself. `top_up()` is the Tester
 # panel's Auto-refuel: the ship in service's fuel straight to its fuel cap, free.
 #
@@ -51,6 +55,8 @@ signal changed
 const BERTHS := 4
 # Litres a second the station pumps into (or out of) the ship in service.
 const PUMP_RATE := 500.0
+# Seconds Handling takes per 1 000 kg of Crates moved.
+const HANDLING_PER_TONNE := 1.0
 
 var ships: Array[OwnedShip] = []
 var in_service: OwnedShip
@@ -60,6 +66,8 @@ var last_numbers: Dictionary[ShipType, int] = {}
 # once done (all paid for already).
 var pumping := false
 var pumped_to := 0.0
+# Seconds of Handling left on the ship in service.
+var handling_left := 0.0
 # The Test flight under way, or null.
 var test_flight: TestFlight = null
 
@@ -131,6 +139,9 @@ func repair(ship: OwnedShip) -> void:
 func _physics_process(delta: float) -> void:
 	if lander.state == Lander.State.FLYING and not lander.held and not test_flight:
 		in_service.wear_for(delta)
+	if handling_left > 0.0:
+		handling_left = maxf(handling_left - delta, 0.0)
+		lander.handling_time_left = handling_left
 	if not pumping:
 		return
 	in_service.fuel = move_toward(in_service.fuel, pumped_to, pump_step(delta))
@@ -152,6 +163,35 @@ func refuel(ship: OwnedShip, kg: float) -> void:
 	pumped_to = fuel_after_pumping(ship) + kg
 	pumping = true
 	show_pump_time()
+
+
+# Holds the ship in service this many seconds more while Crates are moved aboard or off.
+func handle(seconds: float) -> void:
+	handling_left += seconds
+	lander.handling_time_left = handling_left
+
+
+# Seconds Handling takes to move this many Crates and pump this much fuel (kg) out with them.
+static func handling_time(crates: int, fuel_kg := 0.0) -> float:
+	return absi(crates) * Commodity.CRATE_MASS / 1000.0 * HANDLING_PER_TONNE + fuel_kg / pump_step(1.0)
+
+
+# Whole seconds of Handling, as shown (HANDLING 3 S).
+static func handling_seconds(crates: int, fuel_kg := 0.0) -> int:
+	return ceili(handling_time(crates, fuel_kg) - 0.0001)
+
+
+# Kg of fuel an owned ship would hold above its fuel cap (once pumping is done) with this many more
+# Crates aboard; the ship in service's cap counts its Contract load.
+func fuel_sold_for_goods(ship: OwnedShip, crates: int) -> float:
+	var contract_load := lander.contract_load + lander.incoming_load if ship == in_service else 0.0
+	return maxf(fuel_after_pumping(ship) - ship.fuel_cap(contract_load + crates * Commodity.CRATE_MASS), 0.0)
+
+
+# Whatever Handling is left ends at once.
+func finish_handling() -> void:
+	handling_left = 0.0
+	lander.handling_time_left = 0.0
 
 
 # Tells the Lander how long pumping has left, which keeps it from lifting off meanwhile.
@@ -237,6 +277,7 @@ func add_ship(type: ShipType) -> OwnedShip:
 func put_in_service(ship: OwnedShip) -> void:
 	if in_service:
 		finish_pumping()
+	finish_handling()
 	in_service = ship
 	lander.fly(ship)
 	lander.start_docked()
@@ -258,6 +299,7 @@ func restore(saved: Array[OwnedShip], saved_in_service: OwnedShip, saved_numbers
 # the Lander makes it indestructible.
 func start_test_flight(ship: OwnedShip) -> void:
 	finish_pumping()
+	finish_handling()
 	test_flight = TestFlight.new()
 	test_flight.ship = ship
 	test_flight.back_in_service = in_service
