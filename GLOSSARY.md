@@ -259,7 +259,7 @@ What a place asks (sells a crate for) or pays (buys a crate for), in whole euros
 _Avoid_: Quote, rate
 
 **Goods**:
-The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold: unloading, cancelling a mission, a free flight and recovery after being stranded never take them off.
+The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold or moved by a transfer: unloading, cancelling a mission, a free flight, recovery after being stranded and a ship swap never take them off.
 _Avoid_: Cargo (that's carried for a contract), stock, inventory
 
 **Wander**:
@@ -271,11 +271,15 @@ How far the pilot's own deals have pushed a place's price for a commodity: each 
 _Avoid_: Slippage, price impact
 
 **Room**:
-How many more crates the ship in service can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
+How many more crates an owned ship can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
 _Avoid_: Space, free capacity
 
+**Transfer**:
+Moving crates of one commodity between a berthed owned ship and the ship in service, either way, at the station: limited by the receiving ship's room, free (no transaction), taking handling time on the ship in service, allowed with contracts, never with a wreck. Fuel it pushes past the receiving ship's fuel cap is sold back, as in a purchase.
+_Avoid_: Move, swap (that's the ship swap)
+
 **Handling**:
-Moving crates aboard or off in a deal: it holds the ship in service 1 s per 1 000 kg of crates, plus the time to pump out any fuel the deal sells back, while the money moves at once. Loading and unloading count only passengers and cargo.
+Moving crates aboard or off in a deal or a transfer: it holds the ship in service 1 s per 1 000 kg of crates, plus the time to pump out any fuel the deal sells back, while the money moves at once. Loading and unloading count only passengers and cargo.
 _Avoid_: Loading (for goods), transfer time
 
 **Fuel buy-back**:
@@ -453,7 +457,7 @@ The share of an owned ship's value that a whole 100% of condition costs to repai
 _Avoid_: Repair cost (that's the euros for one repair)
 
 **Selling a ship**:
-Giving up an owned ship that isn't in service for half its ship type's price plus its fitted upgrades' removal refunds, less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
+Giving up an owned ship that isn't in service and holds no goods for half its ship type's price plus its fitted upgrades' removal refunds, less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
 _Avoid_: Scrapping, trading in
 
 **Sparrow**:

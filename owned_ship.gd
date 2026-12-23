@@ -57,8 +57,8 @@ extends RefCounted
 # Contract load; `capacity_left()` is the maximum capacity less them, and `room_for(contract_cargo,
 # contract_load)` how many more Crates fit under the maximum capacity and the Maximum weight (fuel
 # not counted: a purchase may push the fuel past the fuel cap). The `with_upgrade()` and
-# `without_upgrade()` copies carry them over, so a preview's fuel cap counts them. Selling the ship
-# takes them with it, unpaid.
+# `without_upgrade()` copies carry them over, so a preview's fuel cap counts them. A ship holding
+# Goods can't be sold: they're sold or moved to another owned ship first (a Transfer).
 #
 # Crate condition: each Delicate or Fragile Crate's, 1.0 (intact, as bought) down to 0 (lost);
 # `damaged` holds the conditions below 1.0 per Commodity, worst first, the rest being intact.
@@ -69,7 +69,7 @@ extends RefCounted
 # them all; each returns how many were lost. Nothing restores a Crate's condition.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them (its Goods
-# through `Hangar.load_goods()`, `wear_goods()` and `wreck()`). The exceptions are the ship in service's fuel in tank, which the
+# through `Hangar.load_goods()`, `transfer_goods()`, `wear_goods()` and `wreck()`). The exceptions are the ship in service's fuel in tank, which the
 # Lander burns, and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
 # opening the parachute (its `parachute_used`); the Hangar uses the pack.
 

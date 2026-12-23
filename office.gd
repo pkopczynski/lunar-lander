@@ -1,7 +1,7 @@
 class_name Office
 extends CanvasLayer
 # The player's Office: a full-window Terminal with a main screen of tiles opening the Shipyard,
-# the Hangar (and each owned ship's Ship page and its UPGRADES and FUEL screens), TRADE and the Bank account. It pauses
+# the Hangar (and each owned ship's Ship page and its UPGRADES, FUEL and TRANSFER GOODS screens), TRADE and the Bank account. It pauses
 # the world while showing. O while the ship is Docked and free opens it, and while it's Landed and free the pad's
 # Workshop (`can_open_by_key()`, which the HUD's hint reads too), holding the ship as Yes on "ENTER THE OFFICE?" does. R after a crash or while Stranded opens it by Recovery (`recover()`), and it can't be left
 # while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. After
@@ -39,7 +39,7 @@ extends CanvasLayer
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
 # and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
 # Terminal's screens (the main screen's tiles, and each screen's key hint, the Market's open rows
-# giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`,
+# giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`, `TransferScreen`,
 # `TransportOffersScreen`, `MarketScreen` and `BankAccountScreen` handle the others), the TRADE screen's two tabs
 # (`TRADE_TABS`: MARKET, the station's Market, and OFFERS, the Transport offers screen; Up from a tab's
 # top row puts the cursor on them, `on_trade_tabs`), the YES/NO popups ("ARE YOU
@@ -52,7 +52,7 @@ extends CanvasLayer
 # Attached to `Office`.
 
 # MARKET and TRANSPORT_OFFERS are the TRADE screen's two tabs, MARKET and OFFERS (`TRADE_TABS`).
-enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT, MARKET }
+enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT, MARKET, TRANSFER }
 # CONFIRM is `ask()`'s: its question and price, and what Yes does.
 enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT, ACCEPT_OFFER, REMOVE_CONTRACT, CANCEL_MISSION }
 enum Choice { YES, NO }
@@ -69,6 +69,7 @@ const KEY_HINTS := {
 	Screen.TRANSPORT_OFFERS: "← → COLUMNS   UP DOWN MOVE   RETURN SELECT   ESC BACK",
 	Screen.MARKET: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 	Screen.BANK_ACCOUNT: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
+	Screen.TRANSFER: "← → CRATES   UP DOWN MOVE   RETURN MOVE   ESC BACK",
 }
 # The Workshop's home is the Landed ship's page, which Escape leaves.
 const WORKSHOP_PAGE_HINT := "UP DOWN MOVE   RETURN SELECT   ESC LEAVE"
@@ -228,6 +229,7 @@ var shipyard: ShipyardScreen
 var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
 var upgrades_screen: UpgradesScreen
+var transfer_screen: TransferScreen
 var transport_offers: TransportOffersScreen
 var market_screen: MarketScreen
 var bank_account: BankAccountScreen
@@ -247,6 +249,7 @@ func _ready() -> void:
 	hangar_screen = HangarScreen.new(self, hangar, economy)
 	fuel_screen = FuelScreen.new(self, hangar, economy)
 	upgrades_screen = UpgradesScreen.new(self, hangar, economy)
+	transfer_screen = TransferScreen.new(self, hangar, economy)
 	transport_offers = TransportOffersScreen.new(self, economy)
 	market_screen = MarketScreen.new(self, market, economy, hangar)
 	bank_account = BankAccountScreen.new(self, economy)
@@ -313,6 +316,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif screen == Screen.FUEL and fuel_screen.handle_input(event):
 		handled()
 	elif screen == Screen.UPGRADES and upgrades_screen.handle_input(event):
+		handled()
+	elif screen == Screen.TRANSFER and transfer_screen.handle_input(event):
 		handled()
 	elif event.is_action_pressed("ui_cancel"):
 		screen = Screen.MAIN
@@ -418,6 +423,11 @@ func open_upgrades_screen(ship: OwnedShip) -> void:
 func open_fuel_screen(ship: OwnedShip) -> void:
 	open_screen(Screen.FUEL)
 	fuel_screen.open(ship)
+
+
+func open_transfer_screen(ship: OwnedShip) -> void:
+	open_screen(Screen.TRANSFER)
+	transfer_screen.open(ship)
 
 
 # Asks YES/NO (Yes selected) with this question, its %s replaced by the price in white (none when
@@ -714,6 +724,8 @@ func screen_title() -> String:
 		return "%s // %s // FUEL" % [SCREEN_TITLES[Screen.HANGAR], fuel_screen.ship.name]
 	if screen == Screen.UPGRADES:
 		return "%s // %s // UPGRADES" % [SCREEN_TITLES[Screen.HANGAR], upgrades_screen.ship.name]
+	if screen == Screen.TRANSFER:
+		return "%s // %s // TRANSFER GOODS" % [SCREEN_TITLES[Screen.HANGAR], transfer_screen.ship.name]
 	return SCREEN_TITLES[screen]
 
 
@@ -867,6 +879,8 @@ func draw_screen(view: Rect2) -> void:
 			fuel_screen.draw(body)
 		Screen.UPGRADES:
 			upgrades_screen.draw(body)
+		Screen.TRANSFER:
+			transfer_screen.draw(body)
 		Screen.TRANSPORT_OFFERS:
 			transport_offers.draw(trade_tab_area(body))
 		Screen.MARKET:
