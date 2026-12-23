@@ -39,8 +39,8 @@ func test_yes_opens_the_orange_workshop_on_the_landed_ships_page_and_the_world_r
 	check(office().palette == TerminalPalette.WORKSHOP, "the Workshop should be orange")
 	check(office().screen == Office.Screen.SHIP_PAGE and hangar_screen().ship == hangar().in_service,
 		"the Workshop should open on the Landed ship's page")
-	check(hangar_screen().actions() == PackedStringArray(["FUEL", "REPAIR €0"]),
-		"the Workshop should sell only fuel and repair, shows %s" % hangar_screen().actions())
+	check(hangar_screen().actions() == PackedStringArray(["FUEL", "REPAIR €0", "MARKET"]),
+		"the Workshop should sell only fuel and repair, and trade, shows %s" % hangar_screen().actions())
 	check(not tree.paused, "the Workshop shouldn't pause the world")
 	var minutes := clock().minutes
 	await seconds(1.0)

@@ -17,15 +17,16 @@ extends RefCounted
 # the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
 # ALREADY PACKED, and when the balance can't pay it), TEST FLIGHT (a free Test flight of this ship from the
 # station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
-# Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup;
-# Escape there leaves the Workshop. A Wreck's
+# Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup,
+# and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs); Escape there leaves
+# the Workshop. A Wreck's
 # Condition reads WRECKED in red. Every action asks first;
 # a blocked one is dimmed with a red reason, and Return on it only shows that reason. Escape goes
 # back to the berths table. The Office creates it and calls it while either screen shows; it calls
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, SELL }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, SELL, MARKET }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
@@ -37,9 +38,10 @@ const PACKED_TEXT := "PACKED"
 const USED_TEXT := "USED"
 const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
-const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR]
+const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR, Action.MARKET]
 const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
-	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT", Action.SELL: "SELL "}
+	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT", Action.SELL: "SELL ",
+	Action.MARKET: "MARKET"}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
 const REPAIR_QUESTION := "REPAIR %s FOR %s?"
@@ -139,6 +141,8 @@ func take_action() -> void:
 			office.open_upgrades_screen(owned)
 		Action.FUEL:
 			office.open_fuel_screen(owned)
+		Action.MARKET:
+			office.open_screen(Office.Screen.MARKET)
 		Action.REPAIR:
 			var place := office.place
 			var cost := owned.repair_cost(place)
@@ -214,20 +218,21 @@ func fitted_lines() -> PackedStringArray:
 	return names if not names.is_empty() else PackedStringArray([NO_UPGRADES])
 
 
-# The actions the page shows: all of them in the Office (REPACK PARACHUTE only with a parachute
-# fitted), FUEL and REPAIR in a Workshop.
+# The actions the page shows: all but MARKET in the Office (REPACK PARACHUTE only with a parachute
+# fitted), FUEL, REPAIR and MARKET in a Workshop.
 func shown_actions() -> Array[Action]:
 	if office.in_workshop():
 		return WORKSHOP_ACTIONS
 	var all: Array[Action] = []
 	all.assign(Action.values())
+	all.erase(Action.MARKET)
 	if not ship.has_parachute():
 		all.erase(Action.REPACK_PARACHUTE)
 	return all
 
 
 # The action column's labels, top to bottom: PUT IN SERVICE, FUEL, REPAIR €62 500, SELL €125 000
-# (FUEL and REPAIR €x in a Workshop).
+# (FUEL, REPAIR €x and MARKET in a Workshop).
 func actions() -> PackedStringArray:
 	var texts := PackedStringArray()
 	for each: Action in shown_actions():

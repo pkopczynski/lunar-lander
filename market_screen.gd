@@ -35,9 +35,10 @@ extends RefCounted
 # Credit limit) while the balance is below the start balance. The rest of the column is left free.
 #
 # `key_hint()` gives the Office the hint for an open row's stops. Up from the top row and Escape are
-# the Office's (the TRADE tabs, the main screen). Drawn in the Office's `palette`, so a Workshop can
-# show it in orange. The Office creates it, calls it while the MARKET tab shows and ticks it every
-# frame; the Market prices it at the Office's `place`, and it deals only with the ship in service.
+# the Office's (the TRADE tabs and the main screen, or in a Workshop no tabs and the Ship page).
+# Drawn in the Office's `palette`, so a Workshop's MARKET is orange. The Office creates it, calls it
+# while the MARKET screen shows and ticks it every frame; the Market prices it at the Office's
+# `place` (the pad, in a Workshop), and it deals only with the ship in service.
 
 const LIST_SHARE := 0.63
 const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
