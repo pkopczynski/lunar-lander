@@ -39,6 +39,28 @@ func test_a_hard_landing_wears_delicate_and_fragile_crates_but_never_sturdy_ones
 	check_blocks([1.0, 1.0, 1.0, 1.0])
 
 
+func test_a_hit_off_the_pad_wears_delicate_and_fragile_crates_but_never_sturdy_ones() -> void:
+	await choose_ship()
+	var ship := hangar().in_service
+	hangar().load_goods(ship, Commodity.WATER, 2)
+	hangar().load_goods(ship, Commodity.FOOD, 2)
+	hangar().load_goods(ship, Commodity.ELECTRONICS, 2)
+	# Off the pad at 40 px/s: (40 − 15) / (120 − 15) × 50% ≈ 11.9% off the ship: Food −11.9%,
+	# Electronics −23.8%.
+	place(Vector2(pad_x() + OFF_PAD, RESTING_Y - 0.5), Vector2(0.0, 40.0))
+	for i in 30:
+		await frames(1)
+		if ship.condition < 1.0:
+			break
+	check(lander().state == Lander.State.FLYING, "the hit should leave the ship flying, says %s" % message())
+	check_near(ship.condition, 0.881, 0.005, "the ship's Condition after the hit")
+	check(ship.conditions(Commodity.WATER) == [1.0, 1.0], "Water is Sturdy: no wear, got %s" % [ship.conditions(Commodity.WATER)])
+	for crate in ship.conditions(Commodity.FOOD):
+		check_near(crate, 0.881, 0.005, "a Delicate Food Crate wears by the ship's loss")
+	for crate in ship.conditions(Commodity.ELECTRONICS):
+		check_near(crate, 0.762, 0.01, "a Fragile Electronics Crate wears by twice the ship's loss")
+
+
 func test_a_crate_worn_to_nothing_is_lost_without_a_transaction() -> void:
 	await choose_ship()
 	var ship := hangar().in_service
