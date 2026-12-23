@@ -263,6 +263,7 @@ func _process(delta: float) -> void:
 		drop_question()
 	transport_offers.tick(delta)
 	bank_account.tick(delta)
+	market_screen.tick(delta)
 	if notice_left > 0.0:
 		notice_left = maxf(notice_left - delta, 0.0)
 		terminal.queue_redraw()
@@ -271,8 +272,8 @@ func _process(delta: float) -> void:
 		if payout_age >= payout_duration():
 			payout_age = -1.0
 		terminal.queue_redraw()
-	# The FUEL screen's bar pulses, and fuel being pumped changes the Hangar's readouts.
-	if showing and (screen in [Screen.TRANSPORT_OFFERS, Screen.BANK_ACCOUNT, Screen.FUEL] or hangar.pumping):
+	# The FUEL and Market screens' bars pulse, and fuel being pumped changes the Hangar's readouts.
+	if showing and (screen in [Screen.TRANSPORT_OFFERS, Screen.MARKET, Screen.BANK_ACCOUNT, Screen.FUEL] or hangar.pumping):
 		terminal.queue_redraw()
 
 

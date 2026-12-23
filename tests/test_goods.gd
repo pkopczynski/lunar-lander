@@ -9,7 +9,7 @@ func test_return_on_a_name_opens_its_row_with_the_crates_aboard_and_the_crates_c
 	await open_trade()
 	await walk_to_row(ALLOYS_ROW)
 	await press(&"ui_accept")
-	check(trade().open_row() == ALLOYS_ROW, "Return on ALLOYS should open its row")
+	check(trade().open_rows() == [ALLOYS_ROW], "Return on ALLOYS should open its row")
 	check(office().key_hint() == "UP DOWN MOVE   RETURN CLOSE   ESC BACK", "got hint %s" % office().key_hint())
 	check(trade().aboard_text() == "ABOARD 0", "the open row should read ABOARD 0, got %s" % trade().aboard_text())
 	check(trade().crates_text() == "< 0 CRATES >", "the Crates control should start at 0, got %s" % trade().crates_text())
@@ -26,7 +26,7 @@ func test_return_on_a_name_opens_its_row_with_the_crates_aboard_and_the_crates_c
 	await press(&"ui_up")
 	check(not trade().on_control() and trade().selected_row() == ALLOYS_ROW, "Up should go back to the row's name")
 	await press(&"ui_accept")
-	check(trade().open_row() == -1, "Return on the name again should close the row")
+	check(trade().open_rows().is_empty(), "Return on the name again should close the row")
 
 
 func test_a_purchase_asks_first_is_priced_crate_by_crate_and_puts_the_crates_aboard() -> void:
