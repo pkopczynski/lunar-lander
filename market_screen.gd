@@ -23,18 +23,24 @@ extends RefCounted
 # the Room (buying). Each open row keeps its own Crates while the cursor is elsewhere; closing the row
 # drops them. When the open rows don't fit, the list scrolls to keep the cursor's whole row in view,
 # with `MORE ABOVE` / `MORE BELOW` under it (`more_text()`). Under a control, its red reason
-# (`reason()`): a purchase past the Credit limit, `NOT ENOUGH CREDIT: €x SHORT`. Return on a control
-# (`confirm()`) refuses a deal with a reason (its reason as a red notice), else asks first (`BUY 3
-# ALLOYS FOR €6 642?`, with a red `THIS LEAVES YOU AT -€x` when a purchase ends below €0); Yes has
-# the Economy book it, the Hangar move the Crates and the Market keep its Saturation, then notices
-# `3 ALLOYS BOUGHT` (or `SOLD`).
+# (`reason()`): a purchase past the Credit limit, `NOT ENOUGH CREDIT: €x SHORT`, counting the net cost
+# (the Goods less any fuel sold back; TOTAL stays the Goods price). Without one, the same line shows
+# what else the deal does (`note()`): `SELLS 625 L FUEL` when a purchase pushes the fuel aboard past
+# the fuel cap (`fuel_sold()`), and `HANDLING n S`, the seconds the ship is held while the Crates move
+# (`Hangar.handling_time()`, the fuel pumped out included). Return on a control (`confirm()`) refuses
+# a deal with a reason (its reason as a red notice), else asks first (`BUY 3 ALLOYS FOR €6 642?`, with
+# red `SELLS 3 000 L FUEL FOR €1 800` and `THIS LEAVES YOU AT -€x` when a purchase ends below €0);
+# Yes has the Economy book it (and the fuel buy-back as its own FUEL Transaction, at
+# `OwnedShip.buy_back_price()`), the Hangar move the Crates, pump the fuel out and hold the ship for
+# Handling, and the Market keep its Saturation, then notices `3 ALLOYS BOUGHT: HANDLING 1 S` (or `SOLD`).
 #
 # The right column (`ship_lines()`): the ship in service's name, LOAD (its Contracts' passengers and
 # Cargo), GOODS (Crates aboard) and ROOM (`24 CRATES, AFTER 19` while the row under the cursor holds
 # a deal). Under them the hold bar (`bar()`), the maximum capacity filling left to right as the FUEL
 # screen's Tank bar does: Cargo dim, Goods solid, Crates being bought pulsing after them, Crates
 # being sold pulsing inside the Goods, and a white FUEL CAP line where Cargo and Goods would start
-# pushing the fuel aboard past the fuel cap. Then `CREDIT €x` (`credit_text()`, what's left of the
+# pushing the fuel aboard past the fuel cap; Crates bought past it pulse red, with `RED: SELLS FUEL`
+# under the bar (`bar_note()`). Then `CREDIT €x` (`credit_text()`, what's left of the
 # Credit limit) while the balance is below the start balance. The rest of the column is left free.
 #
 # `key_hint()` gives the Office the hint for an open row's stops. Up from the top row and Escape are
@@ -86,8 +92,13 @@ const DAYS_AGO := "%d D AGO"
 const ROLE_SHARE := 0.22
 const BUY_QUESTION := "BUY %d %s FOR %s?"
 const SELL_QUESTION := "SELL %d %s FOR %s?"
-const BOUGHT_NOTICE := "%d %s BOUGHT"
-const SOLD_NOTICE := "%d %s SOLD"
+const BOUGHT_NOTICE := "%d %s BOUGHT: %s"
+const SOLD_NOTICE := "%d %s SOLD: %s"
+const HANDLING_TEXT := "HANDLING %d S"
+const SELLS_FUEL_TEXT := "SELLS %s FUEL"
+const SELLS_FUEL_FOR := "SELLS %s FUEL FOR %s"
+const SELLS_FUEL_BAR := "RED: SELLS FUEL"
+const NOTE_GAP := "   "
 # The key hint on an open row's name and on its Crates control; elsewhere the Office's own.
 const OPEN_ROW_HINT := "UP DOWN MOVE   RETURN CLOSE   ESC BACK"
 const CONTROL_HINT := "← → CRATES   UP DOWN MOVE   RETURN DEAL   ESC BACK"
@@ -231,17 +242,29 @@ func confirm() -> void:
 		return
 	var deal := quote()
 	var ship := hangar.in_service
+	var at := office.place
 	var count := absi(deal.crates)
+	var sold := fuel_sold()
+	var handling := HANDLING_TEXT % Hangar.handling_seconds(deal.crates, sold)
 	var on_yes := func() -> void:
 		economy.pay_for_goods(ship, deal)
+		if sold > 0.0:
+			economy.pay_for_fuel(ship, -sold, at)
+			hangar.refuel(ship, -sold)
 		hangar.load_goods(ship, deal.commodity, deal.crates)
+		hangar.handle(Hangar.handling_time(deal.crates, sold))
 		market.trade(deal)
 		amounts[deal.commodity] = 0
-		office.show_notice((BOUGHT_NOTICE if deal.buying() else SOLD_NOTICE) % [count, deal.commodity.name])
+		office.show_notice((BOUGHT_NOTICE if deal.buying() else SOLD_NOTICE) % [count, deal.commodity.name, handling])
 	if deal.buying():
-		var after := economy.balance - deal.total()
+		var after := economy.balance - net_cost()
+		var warnings := PackedStringArray()
+		if sold > 0.0:
+			warnings.append(SELLS_FUEL_FOR % [Office.litres(sold), Economy.eur(ship.buy_back_value(sold, at))])
+		if after < 0:
+			warnings.append(HangarScreen.DEBT_WARNING % Economy.eur(after))
 		office.ask(BUY_QUESTION % [count, deal.commodity.name, "%s"], Economy.eur(deal.total()), on_yes,
-			HangarScreen.DEBT_WARNING % Economy.eur(after) if after < 0 else "")
+			NOTE_GAP.join(warnings))
 	else:
 		office.ask(SELL_QUESTION % [count, deal.commodity.name, "%s"], Economy.eur(deal.total()), on_yes)
 
@@ -263,6 +286,17 @@ func amount(index := -1) -> int:
 # The deal a row's Crates control holds, priced Crate by Crate at this Place.
 func quote(index := -1) -> Market.Quote:
 	return market.quote(office.place, commodity(index), amount(index), hangar.in_service.conditions(commodity(index)))
+
+
+# Kg of fuel a row's purchase pushes past the fuel cap of the ship in service, which it sells back;
+# 0 for a sale or nothing chosen.
+func fuel_sold(index := -1) -> float:
+	return hangar.fuel_sold_for_goods(hangar.in_service, amount(index)) if amount(index) > 0 else 0.0
+
+
+# What a row's purchase costs once the fuel it sells back is paid for.
+func net_cost(index := -1) -> int:
+	return quote(index).total() - hangar.in_service.buy_back_value(fuel_sold(index), office.place)
 
 
 # The Crates being bought (above 0) or sold (below 0) on the row under the cursor, if it's open.
@@ -407,8 +441,27 @@ func crates_text(index := -1) -> String:
 func reason(index := -1) -> String:
 	if amount(index) <= 0:
 		return ""
-	var short := economy.credit_shortfall(quote(index).total())
+	var short := economy.credit_shortfall(net_cost(index))
 	return NOT_ENOUGH_CREDIT % Economy.eur(short) if short > 0 else ""
+
+
+# What else a row's deal does, or "" with nothing chosen: SELLS 625 L FUEL when a purchase pushes the
+# fuel past the fuel cap, then HANDLING n S.
+func note(index := -1) -> String:
+	if amount(index) == 0:
+		return ""
+	var parts := PackedStringArray()
+	var sold := fuel_sold(index)
+	if sold > 0.0:
+		parts.append(SELLS_FUEL_TEXT % Office.litres(sold))
+	parts.append(HANDLING_TEXT % Hangar.handling_seconds(amount(index), sold))
+	return NOTE_GAP.join(parts)
+
+
+# RED: SELLS FUEL while the deal under the cursor buys Crates past the FUEL CAP line, else "".
+func bar_note() -> String:
+	var levels := bar()
+	return SELLS_FUEL_BAR if deal_crates() > 0 and levels.z > levels.w + 0.0001 else ""
 
 
 # CREDIT €x, what's left of the Credit limit, while the balance is below the start balance; else "".
@@ -577,7 +630,8 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 		office.draw_text(total_text(index), total_baseline, Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT,
 			palette.value)
 	if ExpandableList.line_fits(box.end.y - ROW_PADDING, Office.TEXT_SIZE, clip):
-		office.draw_text(reason(index), Vector2(x, box.end.y - ROW_PADDING), Office.TEXT_SIZE, -1.0,
+		var red_line := reason(index) if reason(index) != "" else note(index)
+		office.draw_text(red_line, Vector2(x, box.end.y - ROW_PADDING), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.error)
 
 
@@ -628,13 +682,18 @@ func draw_ship_column(column: Rect2) -> void:
 		var label_width := office.text_width(FUEL_CAP_LABEL, Office.TEXT_SIZE)
 		office.draw_text(FUEL_CAP_LABEL, Vector2(clampf(cap_x - label_width / 2.0, x, frame.end.x - label_width), y),
 			Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.value)
+	if bar_note() != "":
+		y += Office.LINE_GAP / 2.0 + Office.TEXT_SIZE
+		office.draw_text(bar_note(), Vector2(x, y), Office.TEXT_SIZE, column.size.x, HORIZONTAL_ALIGNMENT_LEFT,
+			palette.error)
 	if credit_text() != "":
 		y += Office.LINE_GAP + Office.TEXT_SIZE
 		office.draw_text(credit_text(), Vector2(x, y), Office.TEXT_SIZE, column.size.x)
 
 
 # The hold bar filling left to right, as the FUEL screen's Tank bar fills up: the Cargo dim, the
-# Goods solid, the pulsing part, the frame and the FUEL CAP line. Returns the line's x, or -1 when
+# Goods solid, the pulsing part (red where Crates bought pass the FUEL CAP line), the frame and the
+# FUEL CAP line. Returns the line's x, or -1 when
 # the fuel cap lies past the bar.
 func draw_hold_bar(frame: Rect2) -> float:
 	var palette := office.palette
@@ -650,7 +709,11 @@ func draw_hold_bar(frame: Rect2) -> float:
 		0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * FuelScreen.PULSE_HZ))
 	span.call(0.0, levels.x, palette.dim_ink)
 	span.call(levels.x, levels.y, palette.ink)
-	span.call(levels.y, levels.z, Color(palette.ink, pulse))
+	if deal_crates() > 0 and levels.z > levels.w:
+		span.call(levels.y, maxf(levels.y, levels.w), Color(palette.ink, pulse))
+		span.call(maxf(levels.y, levels.w), levels.z, Color(palette.error, pulse))
+	else:
+		span.call(levels.y, levels.z, Color(palette.ink, pulse))
 	office.terminal.draw_rect(frame, palette.ink, false, Office.LINE_WIDTH)
 	if levels.w < 0.0 or levels.w >= 1.0:
 		return -1.0

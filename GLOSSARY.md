@@ -155,7 +155,7 @@ The retro green-on-black screen in the office that shows the shipyard, the hanga
 _Avoid_: Monitor, display, console
 
 **Workshop**:
-The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel (buy only) and a full repair at the pad's place markup, on credit if need be, and trades goods at the pad's own market, without stopping the world. No repack and no fuel sold back there.
+The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel and a full repair at the pad's place markup, on credit if need be, buys fuel back at 90% of the station price, and trades goods at the pad's own market, without stopping the world. No repack there.
 _Avoid_: Garage, pad shop, service station
 
 **Place markup**:
@@ -282,8 +282,16 @@ _Avoid_: Staleness
 How many more crates the ship in service can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
 _Avoid_: Space, free capacity
 
+**Handling**:
+Moving crates aboard or off in a deal: it holds the ship in service 1 s per 1 000 kg of crates, plus the time to pump out any fuel the deal sells back, while the money moves at once. Loading and unloading count only passengers and cargo.
+_Avoid_: Loading (for goods), transfer time
+
+**Fuel buy-back**:
+The fuel a purchase of goods would push past the fuel cap, sold back automatically: warned of in red first, pumped out at 500 l/s during handling, and booked as its own fuel transaction at the buy-back price (the station price at the station, 90% of it × the ship type's fuel multiplier on a pad).
+_Avoid_: Fuel dump, refund
+
 **Credit limit**:
-How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
+How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. The check counts the net cost: the goods less any fuel buy-back. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
 _Avoid_: Overdraft, loan
 
 **Spread**:
@@ -481,7 +489,7 @@ How much fuel a ship type holds when full, in litres (Sparrow 6 000 l, Mule 15 0
 _Avoid_: Capacity (on its own), fuel max
 
 **Refuelling**:
-Buying fuel for an owned ship on its fuel screen, in the hangar at the station price or in a pad's workshop for the landed ship at the pad's price, paid at once, then pumped into the ship in service at 500 l/s (a ship in a berth is filled at once). While it pumps, the ship can't undock or lift off. Only the hangar buys fuel back, at the station price. Docking, landing and loading never add fuel.
+Buying fuel for an owned ship on its fuel screen, in the hangar at the station price or in a pad's workshop for the landed ship at the pad's price, paid at once, then pumped into the ship in service at 500 l/s (a ship in a berth is filled at once). While it pumps, the ship can't undock or lift off. The hangar and every workshop buy fuel back (selling back): the hangar at the station price, a workshop at 90% of the station price × the ship type's fuel multiplier, with no place markup. Docking, landing and loading never add fuel.
 _Avoid_: Filling up, topping up
 
 **Maximum capacity**:
