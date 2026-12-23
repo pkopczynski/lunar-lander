@@ -1,8 +1,9 @@
 class_name MarketScreen
 extends RefCounted
 # The Market screen (the Trade desk), the TRADE screen's MARKET tab at the station and every pad
-# Workshop's MARKET (in the whole body, `Office.market_area()`): input, observable text and drawing for the Commodity list on the left, about 63% of the width, and the
-# ship in service's column on the right. Each row shows the Commodity's name, its Fragility icon
+# Workshop's MARKET (in the whole body, `Office.market_area()`): input, observable text and drawing
+# for the Commodity list on the left, about 63% of the width, and the ship in service's column on
+# the right. Each row shows the Commodity's name, its Fragility icon
 # (FRAGILE a red cracked glass, DELICATE a white egg, none for Sturdy), what this Place ASKS and PAYS
 # for a Crate, and the Crates ABOARD. The row under the cursor is inverted, its icon turning black.
 # A row with damaged Crates aboard adds a red `4 DAMAGED` (`damaged_text()`) before ABOARD.
