@@ -14,7 +14,7 @@ extends CanvasLayer
 # The same Terminal is every pad's Workshop (`place` is the pad's location, null in the Office):
 # landing on a pad (`landed_on_pad`) asks "ENTER THE WORKSHOP?" (No selected) over the flight view,
 # and Return asks again while the ship stays Landed; O opens it at once while the ship is free. Yes opens it on the Landed ship's Ship page,
-# which sells only FUEL (buy only) and REPAIR at that pad's place markup, and opens MARKET: the
+# which sells only FUEL (buying, or selling back at its buy-back price) and REPAIR at that pad's place markup, and opens MARKET: the
 # Market screen at that pad's prices, without the TRADE tabs, headed `MINE PAD // WORKSHOP //
 # MARKET`, Escape going back to the page. The page is headed `MINE PAD // WORKSHOP`
 # (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE` (`palette`).

@@ -2,13 +2,14 @@ class_name FuelScreen
 extends RefCounted
 # The Terminal's FUEL screen for one owned ship, opened by FUEL on its Ship page: in the Office
 # (`HANGAR // SPARROW 1 // FUEL`), buying fuel or selling it back at the station's price; in a pad's
-# Workshop (`MINE PAD // WORKSHOP // FUEL`), buying only, at that pad's price (`Office.place`).
+# Workshop (`MINE PAD // WORKSHOP // FUEL`), buying at that pad's price (`Office.place`) or selling
+# back at its buy-back price (`OwnedShip.buy_back_price()`: 90% of the station's, no place markup).
 #
 # One control runs from SELL BACK to BUY: `< BUY +1 000 L >`, stepped with Left/Right to the next
-# round `STEP_LITRES` (so after FULL the steps are round again), never past selling the whole tank (0
-# in a Workshop) or buying up to the fuel cap; FULL sets it to fill up to the cap.
+# round `STEP_LITRES` (so after FULL the steps are round again), never past selling the whole tank or
+# buying up to the fuel cap; FULL sets it to fill up to the cap.
 # On the left: IN TANK (litres, then kg, as it is now, so it grows or shrinks while pumping), FUEL CAP,
-# PRICE per litre and TOTAL (or YOU GET for a sell-back). Between them and the control, a vertical
+# PRICE per litre (the buy-back price while selling back) and TOTAL (or YOU GET for a sell-back). Between them and the control, a vertical
 # bar of the Tank: green up to the fuel in it, a dim pulsing green part for the fuel still to pump
 # and the amount chosen (above the green when buying, the top of the tank when selling back), and a
 # white line at the fuel cap when it's below the Tank. The button under the control reads BUY FUEL or SELL FUEL and asks first; buying may
@@ -98,7 +99,7 @@ func confirm() -> void:
 	var at := place
 	var kg := amount * OwnedShip.KG_PER_LITRE
 	var litres := Office.litres(absf(kg))
-	var cost := owned.fuel_cost(absf(kg), at)
+	var cost := price_of(kg)
 	var on_yes := func() -> void:
 		economy.pay_for_fuel(owned, kg, at)
 		hangar.refuel(owned, kg)
@@ -121,9 +122,9 @@ func cap() -> float:
 	return Office.to_litres(hangar.fuel_cap(ship))
 
 
-# The control's ends: selling the whole tank back (nothing in a Workshop), and buying up to the fuel cap.
+# The control's ends: selling the whole tank back, and buying up to the fuel cap.
 func lowest() -> float:
-	return 0.0 if place else -in_tank()
+	return -in_tank()
 
 
 func highest() -> float:
@@ -132,6 +133,11 @@ func highest() -> float:
 
 func buying() -> bool:
 	return amount >= 0.0
+
+
+# Euros this much fuel costs (kg above 0) or fetches when sold back (below 0) here.
+func price_of(kg: float) -> int:
+	return ship.fuel_cost(kg, place) if kg >= 0.0 else ship.buy_back_value(-kg, place)
 
 
 # Observable state
@@ -147,8 +153,8 @@ func lines() -> PackedStringArray:
 func status() -> Array[Array]:
 	var kg := OwnedShip.KG_PER_LITRE
 	return [["IN TANK", Office.litres_and_kg(ship.fuel)], ["FUEL CAP", Office.litres_and_kg(cap() * kg)],
-		["PRICE", Office.per_litre(ship.fuel_price(place))],
-		["TOTAL" if buying() else "YOU GET", Economy.eur(ship.fuel_cost(absf(amount) * kg, place))]]
+		["PRICE", Office.per_litre(ship.fuel_price(place) if buying() else ship.buy_back_price(place))],
+		["TOTAL" if buying() else "YOU GET", Economy.eur(price_of(amount * kg))]]
 
 
 # The bar's levels as shares of the Tank: x the top of the green fill, y the top of the pulsing part

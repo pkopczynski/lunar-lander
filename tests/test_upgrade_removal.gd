@@ -164,7 +164,7 @@ func test_removing_the_larger_tank_sells_the_fuel_above_the_new_cap() -> void:
 		await press(&"ui_cancel")
 	await open_bank_account()
 	var rows := office().bank_account.rows()
-	check(rows[0] == "FUEL  STATION  3 000 L  SHIP  €1 800" and rows[1] == "UPGRADE REMOVED — SPARROW 1  SHIP  €37 500",
+	check(rows[0] == "FUEL  STATION  -3 000 L  SHIP  €1 800" and rows[1] == "UPGRADE REMOVED — SPARROW 1  SHIP  €37 500",
 		"the fuel is its own Transaction, rows %s" % rows)
 
 
