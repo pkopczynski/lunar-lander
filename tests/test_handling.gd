@@ -12,7 +12,7 @@ const ALLOYS_ROW := 3
 
 func test_a_deal_holds_the_ship_for_one_second_per_tonne_while_the_money_moves_at_once() -> void:
 	economy().balance = 100000
-	await open_control(ALLOYS_ROW)
+	await open_trade_control(ALLOYS_ROW)
 	await buy(24)
 	check(trade().note() == "HANDLING 3 S", "24 Crates (2 400 kg) take 2.4 s, shown as HANDLING 3 S, got '%s'" % trade().note())
 	check(trade().reason() == "", "the deal is affordable, got '%s'" % trade().reason())
@@ -34,7 +34,7 @@ func test_a_deal_holds_the_ship_for_one_second_per_tonne_while_the_money_moves_a
 
 func test_a_sale_is_handled_too() -> void:
 	hangar().load_goods(hangar().in_service, Commodity.ALLOYS, 15)
-	await open_control(ALLOYS_ROW)
+	await open_trade_control(ALLOYS_ROW)
 	for i in 15:
 		await press(&"ui_left")
 	check(trade().note() == "HANDLING 2 S", "15 Crates take 1.5 s, got '%s'" % trade().note())
@@ -45,7 +45,7 @@ func test_a_sale_is_handled_too() -> void:
 
 func test_a_purchase_past_the_fuel_cap_sells_the_excess_fuel_back_at_the_station_price() -> void:
 	economy().balance = 200000
-	await open_control(WATER_ROW)
+	await open_trade_control(WATER_ROW)
 	await buy(77)
 	# 77 Crates are 500 kg past 7 200 kg: 625 l sold back, pumped out in 1.25 s on top of 7.7 s.
 	check(trade().note() == "SELLS 625 L FUEL   HANDLING 9 S", "got '%s'" % trade().note())
@@ -73,7 +73,7 @@ func test_a_purchase_past_the_fuel_cap_sells_the_excess_fuel_back_at_the_station
 
 
 func test_the_credit_limit_counts_the_fuel_sold_back() -> void:
-	await open_control(WATER_ROW)
+	await open_trade_control(WATER_ROW)
 	economy().balance = 200000
 	await buy(77)
 	var total := total_euros()
@@ -155,14 +155,10 @@ func total_euros() -> int:
 	return int(trade().total_text().trim_prefix("TOTAL €").replace(" ", ""))
 
 
-# TRADE, Down to the row, Return to open it and Down to its Crates control.
-func open_control(index: int) -> void:
-	await open_tile(2)
-	for i in index:
-		await press(&"ui_down")
-	await press(&"ui_accept")
-	await press(&"ui_down")
-	check(trade().on_control(), "Down should reach the open row's Crates control")
+# TRADE, then the row's Crates control.
+func open_trade_control(index: int) -> void:
+	await open_trade()
+	await open_control(index)
 
 
 # Landed on the Mine's pad, in its Workshop, on the Ship page (FUEL under the cursor).

@@ -11,8 +11,7 @@ func fit_parachute(type: ShipType = ShipType.SPARROW) -> OwnedShip:
 	economy().balance += Upgrade.LANDING_PARACHUTE.price(type)
 	await open_upgrades(ship)
 	await buy_upgrade("LANDING PARACHUTE")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await leave_office()
 	return ship
 
@@ -152,20 +151,17 @@ func test_the_repack_price_follows_the_ship_type() -> void:
 		ship.use_parachute()
 		check(hangar_screen().label_of(HangarScreen.Action.REPACK_PARACHUTE) == pair[1],
 			"%s's repack, actions %s" % [ship.name, hangar_screen().actions()])
-		while office().screen != Office.Screen.MAIN:
-			await press(&"ui_cancel")
+		await back_to_main()
 
 
 func test_repack_is_allowed_with_contracts_but_blocked_for_a_wreck_or_without_the_money() -> void:
 	var ship := await fit_parachute()
 	await use_and_open_ship_page(ship)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	economy().put_offer(known_offer(1, 0.0))
 	await open_transport_offers()
 	await accept(economy().offers.back())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	economy().balance = 6000
 	await open_hangar()
 	await open_ship_page(ship)
@@ -186,8 +182,7 @@ func test_repack_shows_only_with_a_parachute_and_never_in_a_workshop() -> void:
 		"no parachute, no repack, actions %s" % hangar_screen().actions())
 	check(hangar_screen().page_lines().has("PARACHUTE –"), "the Ship page shows – without one, got %s" % hangar_screen().page_lines())
 	check(hangar_screen().rows()[0].contains("  –  "), "so does the Hangar, rows %s" % hangar_screen().rows())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await leave_office()
 	hangar().fit(hangar().in_service, Upgrade.LANDING_PARACHUTE)
 	await land_on_pad()

@@ -9,7 +9,7 @@ const ALLOYS_ROW := 3
 
 
 func test_holding_right_repeats_after_a_moment_then_ever_faster() -> void:
-	await open_control(ORE_ROW)
+	await open_trade_control(ORE_ROW)
 	hold(&"ui_right")
 	await seconds(0.3)
 	check(trade().crates_text() == "< BUY +1 >", "before 0.35 s a held key should still be one Crate, got %s" % trade().crates_text())
@@ -31,7 +31,7 @@ func test_holding_right_repeats_after_a_moment_then_ever_faster() -> void:
 
 func test_holding_left_repeats_down_to_the_crates_aboard() -> void:
 	hangar().load_goods(hangar().in_service, Commodity.ORE, 30)
-	await open_control(ORE_ROW)
+	await open_trade_control(ORE_ROW)
 	hold(&"ui_left")
 	await seconds(3.0)
 	release(&"ui_left")
@@ -40,7 +40,7 @@ func test_holding_left_repeats_down_to_the_crates_aboard() -> void:
 
 
 func test_any_number_of_rows_stay_open_each_keeping_its_own_crates() -> void:
-	await open_control(WATER_ROW)
+	await open_trade_control(WATER_ROW)
 	await press(&"ui_right")
 	await press(&"ui_right")
 	await press(&"ui_down")
@@ -72,7 +72,7 @@ func test_with_every_row_open_the_list_scrolls_to_keep_the_cursors_whole_row_in_
 	var window := tree.root.size
 	tree.root.size = Vector2i(1152, 648)
 	await frames(1)
-	await open_tile(2)
+	await open_trade()
 	check(trade().more_text() == "", "with every row closed nothing should lie out of view, got %s" % trade().more_text())
 	for i in Commodity.ALL.size():
 		await press(&"ui_accept")
@@ -103,7 +103,7 @@ func test_opening_the_last_row_at_the_bottom_scrolls_its_whole_row_into_view() -
 	var window := tree.root.size
 	tree.root.size = Vector2i(1152, 648)
 	await frames(1)
-	await open_tile(2)
+	await open_trade()
 	for i in Commodity.ALL.size() - 1:
 		await press(&"ui_accept")
 		await press(&"ui_down")
@@ -123,9 +123,8 @@ func test_the_right_column_shows_the_load_the_goods_and_the_room_after_the_deal_
 	await open_transport_offers()
 	economy().put_offer(offer)
 	await accept(offer)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
-	await open_control(ORE_ROW)
+	await back_to_main()
+	await open_trade_control(ORE_ROW)
 	check(trade().ship_lines() == PackedStringArray(["SPARROW 1", "LOAD 2 PASSENGERS  300 KG CARGO", "GOODS 20 CRATES",
 		"ROOM 57 CRATES"]), "the column should show the ship's Load, Goods and Room, got %s" % [trade().ship_lines()])
 	for i in 5:
@@ -143,7 +142,7 @@ func test_the_right_column_shows_the_load_the_goods_and_the_room_after_the_deal_
 
 
 func test_an_empty_ship_has_an_empty_load() -> void:
-	await open_tile(2)
+	await open_trade()
 	check(trade().ship_lines() == PackedStringArray(["SPARROW 1", "LOAD EMPTY", "GOODS 0 CRATES", "ROOM 80 CRATES"]),
 		"an empty Sparrow should show an empty Load and room for 80, got %s" % [trade().ship_lines()])
 
@@ -156,9 +155,8 @@ func test_the_hold_bar_previews_the_deal_with_the_cargo_the_goods_and_the_fuel_c
 	await open_transport_offers()
 	economy().put_offer(offer)
 	await accept(offer)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
-	await open_control(ORE_ROW)
+	await back_to_main()
+	await open_trade_control(ORE_ROW)
 	check_bar(Vector4(0.05, 0.3, 0.3, 0.9), "with no deal the bar should show the Cargo, the Goods and the fuel cap")
 	for i in 5:
 		await press(&"ui_right")
@@ -168,7 +166,7 @@ func test_the_hold_bar_previews_the_deal_with_the_cargo_the_goods_and_the_fuel_c
 	check_bar(Vector4(0.05, 0.2625, 0.3, 0.9), "three Crates sold should pulse at the Goods' end")
 	await start_over()
 	hangar().in_service.fuel = 2400.0
-	await open_tile(2)
+	await open_trade()
 	# Half a Tank leaves 22 000 - 10 000 - 2 400 = 9 600 kg, past the maximum capacity.
 	check_bar(Vector4(0.0, 0.0, 0.0, 1.2), "with half a Tank the fuel cap should lie past the bar")
 
@@ -186,12 +184,8 @@ func crates() -> int:
 	return int(text.trim_prefix("< BUY +").trim_prefix("< SELL -").trim_suffix(" >")) * (-1 if "SELL" in text else 1)
 
 
-# TRADE, Down to the row, Return to open it and Down to its Crates control.
-func open_control(index: int) -> void:
-	await open_tile(2)
-	for i in index:
-		await press(&"ui_down")
-	await press(&"ui_accept")
-	await press(&"ui_down")
-	check(trade().on_control(), "Down should reach the open row's Crates control")
+# TRADE, then the row's Crates control.
+func open_trade_control(index: int) -> void:
+	await open_trade()
+	await open_control(index)
 

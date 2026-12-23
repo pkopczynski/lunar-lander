@@ -54,8 +54,7 @@ func test_a_partial_repair_costs_the_missing_share_and_is_allowed_with_contracts
 	economy().put_offer(known_offer(1, 0.0))
 	await open_transport_offers()
 	await accept(economy().offers.back())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	economy().balance = 100000
 	var balance := economy().balance
 	await open_hangar()

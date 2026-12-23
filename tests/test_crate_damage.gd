@@ -7,7 +7,6 @@ extends "res://tests/scene_test.gd"
 const WATER_ROW := 0
 const FOOD_ROW := 2
 const ELECTRONICS_ROW := 5
-const OVER_PAD := 0.5
 # The Sparrow's hull bottom is 14 px below its origin; off the pad, the Valley's ground.
 const RESTING_Y := World.GROUND_TOP_Y - 14.0
 const OFF_PAD := 400.0
@@ -168,15 +167,6 @@ func test_a_version_3_save_keeps_its_goods_as_intact_crates() -> void:
 	check(trade().condition_text() == "5 INTACT", "a version 3 save's Crates are intact, got %s" % trade().condition_text())
 
 
-# Touches the Sparrow down on the Valley's pad from just above it and waits until it lands or crashes.
-func touch_down(falling: float, sideways := 0.0) -> void:
-	place(Vector2(pad_x(), World.GROUND_TOP_Y - hull_bottom() - OVER_PAD), Vector2(sideways, falling))
-	for i in 240:
-		await frames(1)
-		if lander().state != Lander.State.FLYING:
-			break
-
-
 # From a pad: No to the Workshop, BACK TO STATION, Yes to the Office.
 func back_at_the_office() -> void:
 	await decline_workshop()
@@ -187,10 +177,6 @@ func back_at_the_office() -> void:
 	await press(&"ui_left")
 	await press(&"ui_accept")
 	await wait_for_terminal()
-
-
-func open_trade() -> void:
-	await open_tile(2)
 
 
 # Walks the Market's cursor to a row's name and opens it.

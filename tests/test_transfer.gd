@@ -123,8 +123,7 @@ func test_a_transfer_is_allowed_with_contracts_whose_cargo_counts_in_the_room() 
 	economy().put_offer(offer)
 	await open_transport_offers()
 	await accept(offer)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	var mule := await open_mule_transfer()
 	check(hangar_screen().action_reason(HangarScreen.Action.PUT_IN_SERVICE) == HangarScreen.CONTRACTS_LOCK,
 		"Contracts should still lock the Ship swap")
@@ -163,10 +162,7 @@ func open_mule_transfer() -> OwnedShip:
 
 
 func move_to_row(index: int) -> void:
-	while transfer().row > index:
-		await press(&"ui_up")
-	while transfer().row < index:
-		await press(&"ui_down")
+	await move_cursor(func() -> int: return transfer().row, index, "row %d" % index)
 
 
 func transfer() -> TransferScreen:

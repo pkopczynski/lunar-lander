@@ -45,8 +45,7 @@ func test_only_time_flying_in_service_wears_an_upgrade() -> void:
 	var sparrow := hangar().in_service
 	await open_upgrades(sparrow)
 	await buy_upgrade("STRONGER ENGINE")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await leave_office()
 	await seconds(70.0)
 	place(Vector2(World.WORLD_WIDTH / 4.0, World.BORDER_Y - 600.0))
@@ -83,8 +82,7 @@ func test_wear_stops_at_25_percent_but_wrecks_take_it_lower() -> void:
 	check(upgrades_screen().detail_lines().has("REFUND €25 000"), "50 minutes flown leave 25%%, got %s" % upgrades_screen().detail_lines())
 	sparrow.wear_for(30 * 60.0)
 	check(upgrades_screen().detail_lines().has("REFUND €25 000"), "the floor holds at 25%%, got %s" % upgrades_screen().detail_lines())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await leave_office()
 	await crash_in_deep_space()
 	await recover()
@@ -100,8 +98,7 @@ func test_wear_stops_at_25_percent_but_wrecks_take_it_lower() -> void:
 	await select_action(HangarScreen.Action.UPGRADES)
 	check(upgrades_screen().reason() == "" and upgrades_screen().detail_lines().has("REFUND €15 000"),
 		"a repair doesn't change the refund, got %s" % upgrades_screen().detail_lines())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	# The crash and repair left a debt, and swap_to() buys the Mule with its price added.
 	economy().balance = 0
 	await swap_to(ShipType.MULE)
@@ -119,23 +116,19 @@ func test_removal_is_blocked_with_contracts_on_the_ship_in_service_but_allowed_i
 	var mule := hangar().buy(ShipType.MULE)
 	await open_upgrades(hangar().in_service)
 	await buy_upgrade("STRONGER ENGINE")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_upgrades(mule)
 	await buy_upgrade("RED PAINT")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	economy().put_offer(known_offer(1, 0.0))
 	await open_transport_offers()
 	await accept(economy().offers.back())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_upgrades(hangar().in_service)
 	check(upgrades_screen().reason() == HangarScreen.CONTRACTS_LOCK, "the ship in service is locked, reason '%s'" % upgrades_screen().reason())
 	await press(&"ui_accept")
 	check(office().popup == Office.PopupKind.NONE, "Return only shows the reason")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	economy().balance = -50000
 	await open_upgrades(mule)
 	await select_upgrade("RED PAINT")
@@ -160,8 +153,7 @@ func test_removing_the_larger_tank_sells_the_fuel_above_the_new_cap() -> void:
 	check(economy().balance == 37500 + 1800, "the refund and the fuel are paid, balance %s" % economy().balance)
 	await seconds(7.0)
 	check_near(lander().fuel, 4800.0, 1.0, "the fuel above the new cap is pumped out")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_bank_account()
 	var rows := office().bank_account.rows()
 	check(rows[0] == "FUEL  STATION  -3 000 L  SHIP  €1 800" and rows[1] == "UPGRADE REMOVED — SPARROW 1  SHIP  €37 500",
@@ -216,8 +208,7 @@ func test_a_ship_sells_for_half_its_type_price_plus_its_upgrades_refunds_less_it
 		% hangar_screen().actions())
 	await select_action(HangarScreen.Action.SELL)
 	await press(&"ui_accept")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_bank_account()
 	await open_transaction(0)
 	check(office().bank_account.details(0) == PackedStringArray(["SHIP HALO 1", "SHIP TYPE PRICE €650 000", "SALE SHARE 50%",

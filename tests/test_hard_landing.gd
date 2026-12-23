@@ -4,21 +4,8 @@ extends "res://tests/scene_test.gd"
 # 0% → 25% of Condition (the worst band counts), or a crash past any band. The ship then settles
 # onto its legs without bouncing and is Landed once at rest.
 
-const OVER_PAD := 0.5
-
-
 func condition() -> float:
 	return hangar().in_service.condition
-
-
-# Touches the Sparrow down on the Valley's pad from just above it, at a falling and sideways
-# speed and a tilt, and waits until it has settled and landed, or crashed.
-func touch_down(falling: float, sideways := 0.0, tilt_deg := 0.0) -> void:
-	place_over_pad(falling, sideways, tilt_deg)
-	for i in 240:
-		await frames(1)
-		if lander().state != Lander.State.FLYING:
-			break
 
 
 func test_a_touchdown_inside_the_safe_limits_lands_undamaged() -> void:
@@ -98,12 +85,6 @@ func test_a_hard_landing_to_zero_condition_crashes() -> void:
 func test_the_ship_settles_on_the_pad_without_bouncing_and_lands_once_at_rest() -> void:
 	await choose_ship()
 	await touch_down_and_watch(45.0, 0.0, 12.0)
-
-
-func place_over_pad(falling: float, sideways: float, tilt_deg: float) -> void:
-	var rotation := deg_to_rad(tilt_deg)
-	place(Vector2(pad_x(), World.GROUND_TOP_Y - hull_bottom(rotation) - OVER_PAD), Vector2(sideways, falling))
-	lander().rotation = rotation
 
 
 # Touches down and watches every frame until Landed: never moving up off the pad, and Flying

@@ -137,8 +137,7 @@ func test_upgrades_are_blocked_with_contracts_on_the_ship_in_service_but_not_in_
 	economy().put_offer(known_offer(1, 0.0))
 	await open_transport_offers()
 	await accept(economy().offers.back())
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_upgrades(hangar().in_service)
 	check(upgrades_screen().reason() == HangarScreen.CONTRACTS_LOCK, "the ship in service is locked, reason '%s'" % upgrades_screen().reason())
 	check(upgrades_screen().detail_lines()[-1] == HangarScreen.CONTRACTS_LOCK, "the detail shows the reason in red")
@@ -195,8 +194,7 @@ func test_a_wreck_keeps_its_upgrades_and_its_repair_counts_them() -> void:
 	var mule := hangar().in_service
 	await open_upgrades(mule)
 	await buy_upgrade("STRONGER ENGINE")
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await leave_office()
 	await crash_in_deep_space()
 	await recover()

@@ -133,8 +133,7 @@ func test_goods_count_in_the_load_the_fuel_cap_and_the_room_beside_contract_carg
 	check(reason_for(too_big) == "OVERLOADED", "600 kg of cargo can't join 7 500 kg of Goods in 8 000 kg, got %s" % reason_for(too_big))
 	check(reason_for(fits) == "", "300 kg of cargo fits beside the Goods, got %s" % reason_for(fits))
 	await accept(fits)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_alloys_control()
 	for i in 5:
 		await press(&"ui_right")
@@ -262,10 +261,6 @@ func open_alloys_control() -> void:
 	await press(&"ui_accept")
 	await press(&"ui_down")
 	check(trade().on_control(), "Down should reach the open row's Crates control")
-
-
-func open_trade() -> void:
-	await open_tile(2)
 
 
 func walk_to_row(index: int) -> void:

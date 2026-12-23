@@ -89,7 +89,3 @@ func test_prices_follow_role_wander_and_saturation_clamped_to_a_band_around_the_
 	market().set_wander(Market.STATION, Commodity.ELECTRONICS, 10.0)
 	await open_trade()
 	check(trade().rows()[5][2] == "€39 375", "a middle price above 5× base should stop there (37 500 × 1.05), got %s" % trade().rows()[5][2])
-
-
-func open_trade() -> void:
-	await open_tile(2)

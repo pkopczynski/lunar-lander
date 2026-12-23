@@ -5,6 +5,10 @@ extends RefCounted
 const MAIN_SCENE := "res://main.tscn"
 const PHYSICS_FPS := 60.0
 const POWER_TIMEOUT_FRAMES := 120
+# The most Up/Down presses a helper spends walking a cursor before it fails a check instead of hanging.
+const MAX_CURSOR_PRESSES := 40
+# How far above the pad `touch_down()` starts the ship.
+const OVER_PAD := 0.5
 
 var tree: SceneTree
 var failures: Array[String] = []
@@ -219,6 +223,15 @@ func leave_office() -> void:
 	check(not office().showing, "Escape should close the Office")
 
 
+# Escape until the Office's main screen shows.
+func back_to_main() -> void:
+	for i in MAX_CURSOR_PRESSES:
+		if office().screen == Office.Screen.MAIN:
+			return
+		await press(&"ui_cancel")
+	check(false, "Escape should reach the Office's main screen, screen %s" % office().screen)
+
+
 # The first owned ship of this type, or null.
 func owned_ship(type: ShipType) -> OwnedShip:
 	for ship in hangar().ships:
@@ -285,11 +298,7 @@ func buy_ship(type: ShipType) -> OwnedShip:
 
 # On the Hangar's berths table: moves to the ship's row and opens its Ship page.
 func open_ship_page(ship: OwnedShip) -> void:
-	var row := hangar().ships.find(ship)
-	while hangar_screen().row > row:
-		await press(&"ui_up")
-	while hangar_screen().row < row:
-		await press(&"ui_down")
+	await move_cursor(func() -> int: return hangar_screen().row, hangar().ships.find(ship), "%s's row" % ship.name)
 	await press(&"ui_accept")
 	check(office().screen == Office.Screen.SHIP_PAGE and hangar_screen().ship == ship,
 		"Return should open %s's Ship page" % ship.name)
@@ -297,10 +306,7 @@ func open_ship_page(ship: OwnedShip) -> void:
 
 # On a Ship page: moves to the action and presses Return.
 func select_action(action: HangarScreen.Action) -> void:
-	while hangar_screen().action > action:
-		await press(&"ui_up")
-	while hangar_screen().action < action:
-		await press(&"ui_down")
+	await move_cursor(func() -> int: return hangar_screen().action, action, "action %d" % action)
 	await press(&"ui_accept")
 
 
@@ -338,10 +344,7 @@ func select_upgrade(name: String) -> void:
 		if upgrades_screen().offers()[i].name == name:
 			at = i
 	check(at >= 0, "the upgrades screen should offer %s" % name)
-	while upgrades_screen().index > at:
-		await press(&"ui_up")
-	while upgrades_screen().index < at:
-		await press(&"ui_down")
+	await move_cursor(func() -> int: return upgrades_screen().index, at, name)
 
 
 # On the upgrades screen: moves to the offer, presses Return, then Yes on its confirm.
@@ -354,6 +357,22 @@ func buy_upgrade(name: String) -> void:
 
 func fuel_screen() -> FuelScreen:
 	return office().fuel_screen
+
+
+# Touches the ship down on the current location's pad from just above it, at a falling and sideways
+# speed and a tilt, and waits until it has settled and landed, or crashed.
+func touch_down(falling: float, sideways := 0.0, tilt_deg := 0.0) -> void:
+	place_over_pad(falling, sideways, tilt_deg)
+	for i in 240:
+		await frames(1)
+		if lander().state != Lander.State.FLYING:
+			break
+
+
+func place_over_pad(falling: float, sideways: float, tilt_deg: float) -> void:
+	var rotation := deg_to_rad(tilt_deg)
+	place(Vector2(pad_x(), World.GROUND_TOP_Y - hull_bottom(rotation) - OVER_PAD), Vector2(sideways, falling))
+	lander().rotation = rotation
 
 
 # Puts the lander Flying at a set position, upright, out of whatever state it was in.
@@ -437,10 +456,13 @@ func open_transport_offers() -> void:
 
 # Puts the cursor on the row itself, not its ACCEPT.
 func select_row(index: int) -> void:
-	while offers().list.selected_index() < index:
-		await press(&"ui_down")
-	while offers().list.selected_index() > index or offers().on_accept():
-		await press(&"ui_up")
+	for i in MAX_CURSOR_PRESSES:
+		if offers().list.selected_index() < index:
+			await press(&"ui_down")
+		elif offers().list.selected_index() > index or offers().on_accept():
+			await press(&"ui_up")
+		else:
+			break
 	check(offers().list.selected_index() == index and not offers().on_accept(), "Up/Down should reach row %d" % index)
 
 
@@ -464,6 +486,21 @@ func offers() -> TransportOffersScreen:
 # The TRADE screen's MARKET tab.
 func trade() -> MarketScreen:
 	return office().market_screen
+
+
+# From the main screen: TRADE, on its MARKET tab.
+func open_trade() -> void:
+	await open_tile(2)
+
+
+# On the Market with the cursor on the top row: Down to a row, Return to open it and Down to its
+# Crates control.
+func open_control(index: int) -> void:
+	for i in index:
+		await press(&"ui_down")
+	await press(&"ui_accept")
+	await press(&"ui_down")
+	check(trade().on_control(), "Down should reach the open row's Crates control")
 
 
 func market() -> Market:
@@ -520,10 +557,7 @@ func choose_tester_option(name: String) -> void:
 		await press_key(KEY_QUOTELEFT)
 	var row := tester().options.find(tester().option_named(name))
 	check(row != -1 and tester().panel_open, "the Tester panel should list %s" % name)
-	while tester().selected > row:
-		await press(&"ui_up")
-	while tester().selected < row:
-		await press(&"ui_down")
+	await move_cursor(func() -> int: return tester().selected, row, name)
 	await press(&"ui_accept")
 
 
@@ -689,6 +723,17 @@ func wait_for_terminal() -> void:
 			return
 		await frames(1)
 	check(false, "the Terminal's power-on/off effect should finish")
+
+
+# Presses Up or Down until `at` (the cursor's index) returns `target`; a cursor that doesn't get
+# there within MAX_CURSOR_PRESSES fails a check instead of hanging.
+func move_cursor(at: Callable, target: int, what: String) -> void:
+	for i in MAX_CURSOR_PRESSES:
+		var now: int = at.call()
+		if now == target:
+			return
+		await press(&"ui_up" if now > target else &"ui_down")
+	check(false, "the cursor should reach %s" % what)
 
 
 # Time

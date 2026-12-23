@@ -158,15 +158,6 @@ func open_row(index: int) -> void:
 	check(trade().selected_row() == index and index in trade().open_rows(), "row %d should be open" % index)
 
 
-# Down from a row's name to its Crates control, opening the row first.
-func open_control(index: int) -> void:
-	for i in index:
-		await press(&"ui_down")
-	await press(&"ui_accept")
-	await press(&"ui_down")
-	check(trade().on_control(), "Down should reach the open row's Crates control")
-
-
 # Lifts off the pad (or out of the parking spot) and climbs away for a second.
 func lift_off() -> void:
 	hold(&"ui_up")
