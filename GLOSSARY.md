@@ -219,6 +219,10 @@ _Avoid_: Good (singular), item, product, resource
 The unit commodities are traded and carried in: 100 kg, priced per crate.
 _Avoid_: Box, unit, container
 
+**Crate condition**:
+How undamaged a delicate or fragile crate is, from 100% (as bought) to 0% (lost). Hits and hard landings wear it down by the ship's condition loss × its fragility; a place pays its price × the crate's condition. It never recovers.
+_Avoid_: Crate health, spoilage
+
 **Producer**:
 A place that produces a commodity, so it's cheap there (×0.7). Shown on the market as PRODUCES.
 _Avoid_: Supplier, source
@@ -387,7 +391,7 @@ An owned ship that crashed: condition 0%. It is recovered to the station, can't 
 _Avoid_: Destroyed ship, dead ship
 
 **Condition**:
-How undamaged an owned ship is, from 100% (new) to 0% (a wreck). Hits and hard landings wear it down; it has no effect on flight and never harms cargo.
+How undamaged an owned ship is, from 100% (new) to 0% (a wreck). Hits and hard landings wear it down; it has no effect on flight, never harms Cargo, and wears down Delicate and Fragile Goods.
 _Avoid_: Health, HP, hull
 
 **Impact speed**:
