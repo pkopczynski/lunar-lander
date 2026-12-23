@@ -884,7 +884,7 @@ func draw_screen(view: Rect2) -> void:
 		Screen.TRANSPORT_OFFERS:
 			transport_offers.draw(trade_tab_area(body))
 		Screen.MARKET:
-			market_screen.draw(body if in_workshop() else trade_tab_area(body))
+			market_screen.draw(market_area(body))
 		Screen.BANK_ACCOUNT:
 			bank_account.draw(body)
 	if notice() != "":
@@ -921,6 +921,11 @@ func body_area(view: Rect2) -> Rect2:
 static func trade_tab_area(body: Rect2) -> Rect2:
 	var top := TAB_HEIGHT + TAB_GAP
 	return Rect2(body.position.x, body.position.y + top, body.size.x, body.size.y - top)
+
+
+# Where the Market screen draws: the whole body in a Workshop (no tabs), under the TRADE tabs at the station.
+func market_area(body: Rect2) -> Rect2:
+	return body if in_workshop() else trade_tab_area(body)
 
 
 # The TRADE screen's tabs at the top of the body, over a dim rule: the open tab outlined, inverted

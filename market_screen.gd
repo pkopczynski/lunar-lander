@@ -1,7 +1,7 @@
 class_name MarketScreen
 extends RefCounted
-# The Market screen (the Trade desk), the TRADE screen's MARKET tab at the station: input,
-# observable text and drawing for the Commodity list on the left, about 63% of the width, and the
+# The Market screen (the Trade desk), the TRADE screen's MARKET tab at the station and every pad
+# Workshop's MARKET (in the whole body, `Office.market_area()`): input, observable text and drawing for the Commodity list on the left, about 63% of the width, and the
 # ship in service's column on the right. Each row shows the Commodity's name, its Fragility icon
 # (FRAGILE a red cracked glass, DELICATE a white egg, none for Sturdy), what this Place ASKS and PAYS
 # for a Crate, and the Crates ABOARD. The row under the cursor is inverted, its icon turning black.
@@ -208,7 +208,7 @@ func handle_input(event: InputEvent) -> bool:
 # REPEAT_RAMP more; a popup or leaving the control stops it.
 func tick(delta: float) -> void:
 	list.tick(delta)
-	list.follow(list_area(Office.trade_tab_area(office.body_area(Rect2(Vector2.ZERO, office.terminal.size)))).size.y)
+	list.follow(list_area(office.market_area(office.body_area(Rect2(Vector2.ZERO, office.terminal.size)))).size.y)
 	var direction := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
 	if direction == 0 or not control_lit() or office.screen != Office.Screen.MARKET or not office.showing:
 		held_for = 0.0

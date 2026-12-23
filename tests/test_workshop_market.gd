@@ -81,6 +81,37 @@ func test_trading_works_while_unloading_on_the_pad() -> void:
 
 # Lands the ship in service (a Sparrow unless one's chosen) on that location's pad, enters the
 # Workshop and opens its MARKET.
+func test_the_workshop_list_scrolls_in_the_whole_body_it_draws_in_not_the_trade_tabs_area() -> void:
+	# The game's own 648 px high window: the body is 440 px, the list's view 370 px in a Workshop (no
+	# tabs) and 332 px under the station's TRADE tabs. With Water and Ore open (28 + 8 × 30 + 6 = 274
+	# px each), Ore's control keeps Ore's whole row in view: its bottom at 548 px, so the list
+	# scrolls 548 − 370 = 178 px in a Workshop and 548 − 332 = 216 px at the station.
+	var window := tree.root.size
+	tree.root.size = Vector2i(1152, 648)
+	await frames(1)
+	await open_trade()
+	await open_water_and_ore_control()
+	check_near(trade().list.scroll, 216.0, 0.5, "under the station's tabs the list should scroll")
+	await start_over()
+	await open_workshop_market(Location.MINE)
+	await open_water_and_ore_control()
+	check_near(trade().list.scroll, 178.0, 0.5, "the Workshop's list has the whole body: it should scroll only")
+	tree.root.size = window
+
+
+# On the Market's top row: opens Water, then Ore, and moves to Ore's Crates control.
+func open_water_and_ore_control() -> void:
+	await press(&"ui_accept")
+	await press(&"ui_down")
+	await press(&"ui_down")
+	await press(&"ui_accept")
+	await frames(30)
+	await press(&"ui_down")
+	await frames(5)
+	check(trade().open_rows() == [WATER_ROW, ORE_ROW] and trade().on_control() and trade().selected_row() == ORE_ROW,
+		"Water and Ore should be open with the cursor on Ore's control")
+
+
 func open_workshop_market(at: Location) -> void:
 	if office().showing:
 		await choose_ship()
