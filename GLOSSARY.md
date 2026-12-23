@@ -155,7 +155,7 @@ The retro green-on-black screen in the office that shows the shipyard, the hanga
 _Avoid_: Monitor, display, console
 
 **Workshop**:
-The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel (buy only) and a full repair at the pad's place markup, on credit if need be, without stopping the world. No repack and no fuel sold back there.
+The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel (buy only) and a full repair at the pad's place markup, on credit if need be, and trades goods at the pad's own market, without stopping the world. No repack and no fuel sold back there.
 _Avoid_: Garage, pad shop, service station
 
 **Place markup**:

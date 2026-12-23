@@ -14,10 +14,12 @@ extends CanvasLayer
 # The same Terminal is every pad's Workshop (`place` is the pad's location, null in the Office):
 # landing on a pad (`landed_on_pad`) asks "ENTER THE WORKSHOP?" (No selected) over the flight view,
 # and Return asks again while the ship stays Landed; O opens it at once while the ship is free. Yes opens it on the Landed ship's Ship page,
-# which sells only FUEL (buy only) and REPAIR at that pad's place markup, headed `MINE PAD //
-# WORKSHOP` (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE`
-# (`palette`). It doesn't pause the world: the ship stays held instead, and the Workshop swallows
-# every key so none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
+# which sells only FUEL (buy only) and REPAIR at that pad's place markup, and opens MARKET: the
+# Market screen at that pad's prices, without the TRADE tabs, headed `MINE PAD // WORKSHOP //
+# MARKET`, Escape going back to the page. The page is headed `MINE PAD // WORKSHOP`
+# (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE` (`palette`).
+# It doesn't pause the world: the ship stays held instead, and the Workshop swallows every key so
+# none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
 # releasing the ship. The question goes if the ship stops being Landed. Unloading that finishes
 # while it shows (`Economy.paid_out`, `show_payout()`) floats the payout above the balance in
 # `Hud.PAYOUT_COLOR`: it pulses, holds, then counts into the balance (`payout_text()`,
@@ -349,8 +351,14 @@ func handle_main_input(event: InputEvent) -> void:
 
 # The TRADE screen: on its tabs, Left/Right open MARKET or OFFERS and Down goes into the open tab;
 # Up from the tab's top row reaches the tabs. Otherwise the open tab takes the key. Escape is left
-# to the caller, which goes back to the main screen.
+# to the caller, which goes back to the main screen. A Workshop's Market has no tabs: Escape there
+# goes back to the Ship page, on MARKET.
 func handle_trade_input(event: InputEvent) -> bool:
+	if in_workshop():
+		if event.is_action_pressed("ui_cancel"):
+			open_ship_page(hangar.in_service, HangarScreen.Action.MARKET)
+			return true
+		return market_screen.handle_input(event)
 	if on_trade_tabs:
 		if event.is_action_pressed("ui_left"):
 			open_trade_tab(Screen.MARKET)
@@ -696,7 +704,9 @@ func selected_tile() -> String:
 func screen_title() -> String:
 	if in_workshop():
 		var title := WORKSHOP_TITLE % place.name
-		return title + " // FUEL" if screen == Screen.FUEL else title
+		if screen == Screen.FUEL:
+			return title + " // FUEL"
+		return title + " // MARKET" if screen == Screen.MARKET else title
 	if screen == Screen.SHIP_PAGE:
 		return "%s // %s" % [SCREEN_TITLES[Screen.HANGAR], hangar_screen.ship.name]
 	if screen == Screen.FUEL:
@@ -841,7 +851,7 @@ func draw_screen(view: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_RIGHT, palette.dim_ink)
 
 	var body := body_area(view)
-	if screen in TRADE_TABS:
+	if screen in TRADE_TABS and not in_workshop():
 		draw_trade_tabs(body)
 	match screen:
 		Screen.MAIN:
@@ -859,7 +869,7 @@ func draw_screen(view: Rect2) -> void:
 		Screen.TRANSPORT_OFFERS:
 			transport_offers.draw(trade_tab_area(body))
 		Screen.MARKET:
-			market_screen.draw(trade_tab_area(body))
+			market_screen.draw(body if in_workshop() else trade_tab_area(body))
 		Screen.BANK_ACCOUNT:
 			bank_account.draw(body)
 	if notice() != "":
