@@ -8,8 +8,8 @@ extends Node
 # (the Lander does that). A crash (the Lander's `crashed`) makes the ship in service a Wreck
 # (Condition 0%); `recover()` brings it back Docked at the station, still in service (Recovery,
 # after a crash or when Stranded); `repair(ship)` restores any owned ship to 100%. `buy(type)` adds a new owned ship of that
-# type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service out
-# of the Hangar; `fit(ship, upgrade)` fits an Upgrade (`OwnedShip.fitted_after()`: what it replaces
+# type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service and
+# holds no Goods out of the Hangar; `fit(ship, upgrade)` fits an Upgrade (`OwnedShip.fitted_after()`: what it replaces
 # goes, its refund paid already) and `remove(ship, upgrade)` takes one off (its line steps back a
 # tier), each repainting the Lander when it's the ship in service; `fuel_above_cap_without()` is the
 # fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
@@ -17,7 +17,9 @@ extends Node
 # `load_goods(ship, commodity, count)` puts Crates of Goods already paid for aboard an owned ship (or
 # takes sold ones off, count below 0, the worst first): with `wear_goods(loss)` (the Lander's `damaged`:
 # its Delicate and Fragile Crates wear down) and a crash (every Crate lost), the only ways Goods
-# change, which no Contract touches. Crates lost are shown through `Lander.show_crates_lost()`.
+# change, which no Contract touches, besides `transfer_goods(from, to, commodity, count)`, a Transfer
+# between two owned ships that moves the Crates with their Crate conditions. Crates lost are shown
+# through `Lander.show_crates_lost()`.
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
@@ -49,7 +51,7 @@ extends Node
 # be ready) and above `UI`, `Economy` and `Office` (they read the ship in service from theirs).
 
 # A Career change to the owned ships or the ship in service (a purchase, sale, Ship swap, fitting,
-# removal, repair, repack or Goods loaded or taken off): the CareerSave writes the Career.
+# removal, repair, repack, Goods loaded or taken off, or a Transfer): the CareerSave writes the Career.
 signal changed
 
 const BERTHS := 4
@@ -125,6 +127,14 @@ func repack(ship: OwnedShip) -> void:
 # worst first).
 func load_goods(ship: OwnedShip, commodity: Commodity, count: int, condition := 1.0) -> void:
 	ship.add_crates(commodity, count, condition)
+	changed.emit()
+
+
+# A Transfer: this many Crates of a Commodity move from one owned ship to another, each keeping its
+# Crate condition (the worst first). Any fuel pushed past the receiving ship's cap is sold back and
+# Handling started by the caller.
+func transfer_goods(from: OwnedShip, to: OwnedShip, commodity: Commodity, count: int) -> void:
+	to.put_crates(commodity, from.take_crates(commodity, count))
 	changed.emit()
 
 
@@ -258,9 +268,10 @@ func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
 	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(contract_load), 0.0)
 
 
-# Takes a ship out of the Hangar for good; never the ship in service.
+# Takes a ship out of the Hangar for good; never the ship in service nor one holding Goods.
 func sell(ship: OwnedShip) -> void:
 	assert(ship != in_service, "the ship in service can't be sold")
+	assert(ship.crates_aboard() == 0, "a ship holding Goods can't be sold")
 	ships.erase(ship)
 	changed.emit()
 

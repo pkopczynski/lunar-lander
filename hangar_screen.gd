@@ -8,7 +8,7 @@ extends RefCounted
 #
 # The Ship page shows the ship's name, IN SERVICE tag, wireframe and fitted upgrades (NO UPGRADES
 # when none) on the left,
-# CONDITION, FUEL, DRY MASS, CARGO, PARACHUTE (PACKED, USED in red, or – without one) and VALUE in
+# CONDITION, FUEL, DRY MASS, CARGO, GOODS (Crates aboard), PARACHUTE (PACKED, USED in red, or – without one) and VALUE in
 # the middle, and its actions in a column on the right: PUT IN SERVICE (the Ship swap: free and instant, each ship keeps its own fuel; blocked with
 # Contracts and for a Wreck), UPGRADES (opens its `UpgradesScreen`, whose offers carry their own
 # blocks), FUEL (opens its `FuelScreen`; blocked for a Wreck), REPAIR €x (instant and always full, at the ship's `repair_cost(place)`, the station's in the Office;
@@ -16,7 +16,9 @@ extends RefCounted
 # NO DAMAGE at 100%), REPACK PARACHUTE €x (shown only with a parachute fitted: a Parachute repack at
 # the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
 # ALREADY PACKED, and when the balance can't pay it), TEST FLIGHT (a free Test flight of this ship from the
-# station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
+# station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts), TRANSFER GOODS (only on a
+# berthed ship's page: opens its `TransferScreen`; blocked when either ship is a Wreck, allowed with
+# Contracts) and SELL €x (blocked for the ship in service and for a ship holding Goods; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup,
 # and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs); Escape there leaves
 # the Workshop. A Wreck's
@@ -26,7 +28,7 @@ extends RefCounted
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, SELL, MARKET }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, TRANSFER_GOODS, SELL, MARKET }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
@@ -40,7 +42,8 @@ const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
 const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR, Action.MARKET]
 const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
-	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT", Action.SELL: "SELL ",
+	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT",
+	Action.TRANSFER_GOODS: "TRANSFER GOODS", Action.SELL: "SELL ",
 	Action.MARKET: "MARKET"}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
@@ -57,6 +60,8 @@ const ALREADY_IN_SERVICE := "ALREADY IN SERVICE"
 const CONTRACTS_LOCK := "LOCKED: CONTRACTS ACCEPTED"
 const IN_SERVICE_CANT_BE_SOLD := "THE SHIP IN SERVICE CAN'T BE SOLD"
 const WRECK_REASON := "WRECK: REPAIR IT FIRST"
+const WRECK_IN_SERVICE_REASON := "WRECK IN SERVICE: REPAIR IT FIRST"
+const GOODS_ABOARD := "SELL OR TRANSFER ITS GOODS FIRST"
 
 const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
 const ROW_PADDING := TransportOffersScreen.ROW_PADDING
@@ -143,6 +148,8 @@ func take_action() -> void:
 			office.open_fuel_screen(owned)
 		Action.MARKET:
 			office.open_screen(Office.Screen.MARKET)
+		Action.TRANSFER_GOODS:
+			office.open_transfer_screen(owned)
 		Action.REPAIR:
 			var place := office.place
 			var cost := owned.repair_cost(place)
@@ -207,6 +214,7 @@ func status() -> Array[Array]:
 	return [["CONDITION", condition_text(ship)],
 		["FUEL", "%s / %s" % [Office.litres(ship.fuel).trim_suffix(" L"), Office.litres(ship.tank())]],
 		["DRY MASS", Office.kg(ship.dry_mass())], ["CARGO", Office.kg(ship.full_tank_cargo())],
+		["GOODS", MarketScreen.CRATES_TEXT % ship.crates_aboard()],
 		["PARACHUTE", parachute_text(ship)], ["VALUE", Economy.eur(ship.value())]]
 
 
@@ -219,7 +227,7 @@ func fitted_lines() -> PackedStringArray:
 
 
 # The actions the page shows: all but MARKET in the Office (REPACK PARACHUTE only with a parachute
-# fitted), FUEL, REPAIR and MARKET in a Workshop.
+# fitted, TRANSFER GOODS only on a berthed ship's page), FUEL, REPAIR and MARKET in a Workshop.
 func shown_actions() -> Array[Action]:
 	if office.in_workshop():
 		return WORKSHOP_ACTIONS
@@ -228,6 +236,8 @@ func shown_actions() -> Array[Action]:
 	all.erase(Action.MARKET)
 	if not ship.has_parachute():
 		all.erase(Action.REPACK_PARACHUTE)
+	if ship == hangar.in_service:
+		all.erase(Action.TRANSFER_GOODS)
 	return all
 
 
@@ -285,9 +295,16 @@ func action_reason(which: Action) -> String:
 				return WRECK_REASON
 			if not economy.contracts.is_empty():
 				return CONTRACTS_LOCK
+		Action.TRANSFER_GOODS:
+			if ship.is_wreck():
+				return WRECK_REASON
+			if hangar.in_service.is_wreck():
+				return WRECK_IN_SERVICE_REASON
 		Action.SELL:
 			if ship == hangar.in_service:
 				return IN_SERVICE_CANT_BE_SOLD
+			if ship.crates_aboard() > 0:
+				return GOODS_ABOARD
 	return ""
 
 
@@ -395,7 +412,7 @@ func draw_page(area: Rect2) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, office.palette.error if is_alarming(pair[1]) else office.palette.value)
 		y += Office.TEXT_SIZE + Office.LINE_GAP
 
-	# A long column (seven actions with a parachute fitted) is squeezed to fit, buttons lower, each
+	# A long column (eight actions on a berthed ship with a parachute fitted) is squeezed to fit, buttons lower, each
 	# keeping its reason's line.
 	var shown := shown_actions()
 	var step := minf(ACTION_STEP, area.size.y / shown.size())
