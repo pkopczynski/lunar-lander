@@ -407,6 +407,8 @@ func open_screen(which: Screen) -> void:
 		transport_offers.focus = TransportOffersScreen.Column.OFFERS
 	elif which == Screen.MARKET:
 		market_screen.open()
+	elif which == Screen.BANK_ACCOUNT:
+		bank_account.open()
 	on_trade_tabs = false
 
 

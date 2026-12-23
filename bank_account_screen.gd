@@ -7,7 +7,8 @@ extends RefCounted
 # The pilot, the balance and the transactions, each opening to show how its payout was worked out:
 # input, observable text and drawing. The Office creates it and calls it while that screen shows.
 # A row's amount is white for a gain (or €0) and red for a loss; the rest of the row stays green,
-# and the selected row is all black on its green bar.
+# and the selected row is all black on its green bar. It always opens on the newest transaction,
+# all closed (`open()`), wherever the cursor was left.
 
 # The rows and details share the Transport offers list's layout.
 const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
@@ -23,7 +24,14 @@ var list: ExpandableList
 func _init(owner: Office, owner_economy: Economy) -> void:
 	office = owner
 	economy = owner_economy
-	list = ExpandableList.new(func() -> Array: return owner_economy.transactions, no_button, measure, 0.0)
+	open()
+
+
+# Every opening starts afresh: the newest transaction selected, all closed, scrolled to the top.
+func open() -> void:
+	# A local, so the closure doesn't hold this screen (a reference cycle through the list).
+	var transactions_of := economy
+	list = ExpandableList.new(func() -> Array: return transactions_of.transactions, no_button, measure, 0.0)
 
 
 func tick(delta: float) -> void:
