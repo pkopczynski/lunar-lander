@@ -258,8 +258,12 @@ _Avoid_: Quote, rate
 The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold: unloading, cancelling a mission, a free flight and recovery after being stranded never take them off.
 _Avoid_: Cargo (that's carried for a contract), stock, inventory
 
+**Wander**:
+How far a place's price for a commodity has drifted on its own: a random step every 30 real seconds while the world runs (never while the office shows), pulled back toward the middle and kept within the commodity's volatility, at every place whether the pilot is there or not. A new career starts each at a random point in its band.
+_Avoid_: Drift (that's the planet clock's), fluctuation, noise
+
 **Saturation**:
-How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average.
+How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average. It fades back toward none with a half-life of 6 minutes while the world runs.
 _Avoid_: Slippage, price impact
 
 **Room**:

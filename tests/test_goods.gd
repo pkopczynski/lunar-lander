@@ -218,7 +218,7 @@ func test_continue_brings_back_the_goods_aboard_and_the_market_they_moved() -> v
 	check(trade().rows()[ALLOYS_ROW] == PackedStringArray(["ALLOYS", "", "€2 232", "€2 019", "3"]),
 		"three Alloys should be aboard at a risen price, got %s" % trade().rows()[ALLOYS_ROW])
 	await frames(1)
-	check(int(read_save().get("version", 0)) == 3, "the save should be version 3, got %s" % read_save().get("version"))
+	check(int(read_save().get("version", 0)) == CareerSave.VERSION, "the save should be the current version, got %s" % read_save().get("version"))
 	await open_title()
 	await press(&"ui_accept")
 	await wait_for_terminal()
@@ -243,7 +243,9 @@ func test_an_older_save_continues_with_empty_holds_and_a_fresh_market() -> void:
 	await wait_for_terminal()
 	check(economy().balance == 31000, "a version 2 save should load, balance %d" % economy().balance)
 	await open_trade()
-	check(trade().rows()[ALLOYS_ROW] == PackedStringArray(["ALLOYS", "", "€2 205", "€1 995", "0"]),
+	# A fresh Market: each price at a random point in its band (Alloys at the station: €2 205 ± 12%).
+	var alloys := market().ask(Market.STATION, Commodity.ALLOYS)
+	check(trade().rows()[ALLOYS_ROW][4] == "0" and alloys >= 1940 and alloys <= 2470 and alloys != 2205,
 		"an older save should have an empty hold and a fresh Market, got %s" % trade().rows()[ALLOYS_ROW])
 	check_near(lander().load_mass, 0.0, 0.01, "an empty hold should weigh nothing")
 

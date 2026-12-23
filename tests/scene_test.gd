@@ -21,10 +21,12 @@ func start(scene_tree: SceneTree) -> void:
 # Starts a New career, as a fresh start of the game does with no save: the throwaway save folder is
 # emptied, a fresh main scene loads, and NEW CAREER (selected without a save) is pressed on the Title
 # screen. R never restarts anything. Waits for the Terminal to power on unless wait_for_power is false.
+# The Market starts flat (`flatten_market()`), so prices read as the tables give them.
 func start_over(wait_for_power := true) -> void:
 	await clear_saves()
 	await open_title()
 	await press(&"ui_accept")
+	flatten_market()
 	if wait_for_power:
 		await wait_for_terminal()
 
@@ -464,6 +466,13 @@ func trade() -> MarketScreen:
 
 func market() -> Market:
 	return main().get_node("Market")
+
+
+# Every Place and Commodity pair's Wander at ×1, where a New career scatters them in their bands.
+func flatten_market() -> void:
+	for place in Market.places():
+		for commodity in Commodity.ALL:
+			market().set_wander(place, commodity, 1.0)
 
 
 # Selects the offer's row and opens its details.
