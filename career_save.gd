@@ -11,7 +11,7 @@ extends Node
 # Goods per Commodity name as its Crates and, for Delicate and Fragile ones, each Crate's condition), the per-type name counters, the ship in service, the offer
 # pool with each offer's time left, the next offer number, the Contracts and the delivery phase, the
 # planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
-# Wander and Saturation, by Place and Commodity name), and the flight-under-way marker
+# Wander and Saturation, by Place and Commodity name, and its world time), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -181,7 +181,7 @@ func set_aside() -> void:
 
 
 # Brings a save from an older version up to VERSION, one step per version. A new step goes at the
-# end as `if version == 2: ...` then `version = 3`.
+# end as `if version == 3: ...` then `version = 4`.
 static func migrate(data: Dictionary) -> Dictionary:
 	var version := int(data.version)
 	# 1 → 2: the flight-under-way marker. A version 1 save had none, so no flight was under way.
@@ -193,8 +193,10 @@ static func migrate(data: Dictionary) -> Dictionary:
 	if version == 2:
 		data.market = {}
 		version = 3
-	# 3 → 4: Crate condition. A version 3 save held each Commodity's Goods as a count of Crates, all
-	# intact: each becomes {"crates": n} without conditions.
+	# 3 → 4: Crate condition and prices that wander. A version 3 save held each Commodity's Goods as a
+	# count of Crates, all intact: each becomes {"crates": n} without conditions. Its Wander never moved
+	# from ×1, so it's dropped: each pair starts at a random point in its band, as a new Career's does.
+	# Saturation is kept, and world time starts at 0.
 	if version == 3:
 		var hangar_data: Variant = data.get("hangar", {})
 		if hangar_data is Dictionary:
@@ -203,6 +205,13 @@ static func migrate(data: Dictionary) -> Dictionary:
 				if goods is Dictionary:
 					for commodity_name: String in goods:
 						goods[commodity_name] = {"crates": goods[commodity_name]}
+		var market_data: Variant = data.get("market", {})
+		if market_data is Dictionary:
+			for pairs: Variant in market_data.values():
+				if pairs is Dictionary:
+					for pair: Variant in pairs.values():
+						if pair is Dictionary:
+							pair.erase("wander")
 		version = 4
 	data.version = version
 	return data
@@ -287,9 +296,9 @@ static func build_goods(ship: OwnedShip) -> Dictionary:
 	return goods
 
 
-# Per Place name, per Commodity name: its Wander and Saturation.
+# Per Place name, per Commodity name: its Wander and Saturation; and the world time (`world_time`).
 func build_market() -> Dictionary:
-	var data := {}
+	var data := {"world_time": market.world_time}
 	for place in Market.places():
 		var pairs := {}
 		for commodity in Commodity.ALL:
@@ -413,7 +422,9 @@ func restore_economy(data: Dictionary) -> void:
 	economy.resume(phase if phase != null else Economy.Phase.NONE)
 
 
+# A pair or factor the save doesn't hold keeps the Market's own: a New career's.
 func restore_market(data: Dictionary) -> void:
+	market.world_time = float(data.get("world_time", 0.0))
 	for place in Market.places():
 		var pairs: Variant = data.get(Transaction.place_name(place), {})
 		if not pairs is Dictionary:
@@ -422,8 +433,10 @@ func restore_market(data: Dictionary) -> void:
 			var pair: Variant = pairs.get(commodity.name, {})
 			if not pair is Dictionary:
 				continue
-			market.set_wander(place, commodity, float(pair.get("wander", 1.0)))
-			market.set_saturation(place, commodity, float(pair.get("saturation", 1.0)))
+			if pair.has("wander"):
+				market.set_wander(place, commodity, float(pair.wander))
+			if pair.has("saturation"):
+				market.set_saturation(place, commodity, float(pair.saturation))
 
 
 static func restore_offer(data: Dictionary) -> TransportOffer:
