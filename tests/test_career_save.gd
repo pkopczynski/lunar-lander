@@ -205,6 +205,27 @@ func test_an_older_save_without_the_marker_comes_back() -> void:
 	check(office().main_notice() == "", "a version 1 save has no flight under way")
 
 
+# Contracts paid twice as much before the Market (€15 000 a passenger, €6 000 a tonne): an offer
+# and a Contract saved then keep what they paid.
+func test_offers_and_contracts_from_an_older_save_keep_their_reward() -> void:
+	var old_offer := {"number": 1, "title": "Tourist hop", "trader": "Old Trader", "passengers": 2,
+		"cargo_mass": 0.0, "deadline": 120.0, "time_left": 500.0, "passenger_reward": 30000, "cargo_reward": 0,
+		"destination": "VALLEY"}
+	var old_contract := {"number": 2, "title": "Supplies", "trader": "Old Trader", "passengers": 0,
+		"cargo_mass": 2000.0, "deadline": 120.0, "time_left": 500.0, "passenger_reward": 0, "cargo_reward": 12000,
+		"destination": "VALLEY"}
+	await plant_save(JSON.stringify({"version": 3, "economy": {"balance": 20000, "offers": [old_offer],
+		"contracts": [old_contract], "last_offer_number": 2}}))
+	await reload_and_continue()
+	await open_transport_offers()
+	var offer: TransportOffer = economy().offers.filter(
+		func(listed: TransportOffer) -> bool: return listed.number == 1).front()
+	await open_details(offer)
+	var row := economy().offers.find(offer)
+	check("VALUE €30 000" in offers().details(row), "the saved offer should still pay €30 000: %s" % offers().details(row))
+	check("TOTAL VALUE €12 000" in offers().summary(), "the saved Contract should still pay €12 000: %s" % offers().summary())
+
+
 func test_the_save_carries_a_version_and_lives_in_the_test_folder() -> void:
 	await frames(1)
 	check(career_save().folder == save_folder(), "tests should save to the throwaway folder, not %s" % career_save().folder)
