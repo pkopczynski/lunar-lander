@@ -10,9 +10,10 @@ extends Node
 # to 0.3×–5× the Base price. A Place asks the Middle price × 1.05 and pays × 0.95, in whole euros
 # (halves rounded up): that Spread is why buying and selling at one Place never pays.
 #
-# Deals: `quote(place, commodity, crates)` prices buying (crates above 0) or selling (below 0) Crate
-# by Crate: each Crate bought multiplies the pair's Saturation by `SATURATION_STEP` before the next is
-# priced, each sold divides it, compounding, so a big deal gets a worse average. `trade(quote)` makes
+# Deals: `quote(place, commodity, crates, conditions)` prices buying (crates above 0) or selling
+# (below 0) Crate by Crate, a sold Crate fetching the pay price × its Crate condition: each Crate
+# bought multiplies the pair's Saturation by `SATURATION_STEP` before the next is priced, each sold
+# divides it, compounding, so a big deal gets a worse average. `trade(quote)` makes
 # the quoted deal's Saturation stick and emits `changed`, so the CareerSave writes; the money and the
 # Crates are the Economy's and the Hangar's, which the Office moves.
 #
@@ -50,6 +51,8 @@ class Quote:
 	var commodity: Commodity
 	var crates: int
 	var prices: Array[int] = []
+	# A sale's Crate conditions, Crate by Crate as `prices`.
+	var conditions: Array[float] = []
 
 	func total() -> int:
 		var sum := 0
@@ -109,8 +112,10 @@ func pay(place: Location, commodity: Commodity) -> int:
 	return roundi(middle(place, commodity) * PAY_PERCENT / 100.0)
 
 
-# Buying (crates above 0) or selling (below 0) this many Crates here now, priced Crate by Crate.
-func quote(place: Location, commodity: Commodity, crates: int) -> Quote:
+# Buying (crates above 0) or selling (below 0) this many Crates here now, priced Crate by Crate. A
+# sale's Crates fetch the pay price × their Crate condition, in sale order (`conditions`, the worst
+# first; intact without one).
+func quote(place: Location, commodity: Commodity, crates: int, conditions: Array[float] = []) -> Quote:
 	var deal := Quote.new()
 	deal.place = place
 	deal.commodity = commodity
@@ -118,7 +123,11 @@ func quote(place: Location, commodity: Commodity, crates: int) -> Quote:
 	var factor := saturation(place, commodity)
 	for i in absi(crates):
 		var percent := ASK_PERCENT if crates > 0 else PAY_PERCENT
-		deal.prices.append(roundi(middle_at(place, commodity, factor) * percent / 100.0))
+		var price := roundi(middle_at(place, commodity, factor) * percent / 100.0)
+		if crates < 0 and i < conditions.size():
+			price = roundi(price * conditions[i])
+			deal.conditions.append(conditions[i])
+		deal.prices.append(price)
 		factor = factor * SATURATION_STEP if crates > 0 else factor / SATURATION_STEP
 	return deal
 

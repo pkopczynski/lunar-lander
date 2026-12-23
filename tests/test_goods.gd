@@ -218,7 +218,7 @@ func test_continue_brings_back_the_goods_aboard_and_the_market_they_moved() -> v
 	check(trade().rows()[ALLOYS_ROW] == PackedStringArray(["ALLOYS", "", "€2 232", "€2 019", "3"]),
 		"three Alloys should be aboard at a risen price, got %s" % trade().rows()[ALLOYS_ROW])
 	await frames(1)
-	check(int(read_save().get("version", 0)) == 3, "the save should be version 3, got %s" % read_save().get("version"))
+	check(int(read_save().get("version", 0)) == 4, "the save should be version 4, got %s" % read_save().get("version"))
 	await open_title()
 	await press(&"ui_accept")
 	await wait_for_terminal()

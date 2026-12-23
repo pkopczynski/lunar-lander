@@ -5,11 +5,15 @@ extends RefCounted
 # ship in service's column on the right. Each row shows the Commodity's name, its Fragility icon
 # (FRAGILE a red cracked glass, DELICATE a white egg, none for Sturdy), what this Place ASKS and PAYS
 # for a Crate, and the Crates ABOARD. The row under the cursor is inverted, its icon turning black.
+# A row with damaged Crates aboard adds a red `4 DAMAGED` (`damaged_text()`) before ABOARD.
 #
 # Return on a row's name opens it, and Return again closes it; any number of rows stay open (an
 # `ExpandableList` keeps them and the cursor). An open row shows the Crates of that Commodity aboard
-# the ship in service (`ABOARD 12`, one block per Crate) and the Crates control (`< BUY +5 >`,
-# `< SELL -3 >`, `< 0 CRATES >`) with `TOTAL €x` or `YOU GET €x` beside it. The cursor has two stops
+# the ship in service (`ABOARD 12`, one block per Crate: full for intact, a red outline filled to its
+# Crate condition for a damaged one; `crate_blocks()`), the Crates in words (`condition_text()`:
+# `8 INTACT   4 DAMAGED, SELL AT 38-76%`) and the Crates control (`< BUY +5 >`, `< SELL -3 >`,
+# `< 0 CRATES >`) with `TOTAL €x` or `YOU GET €x` beside it. A sale takes the worst Crates first,
+# each fetching the pay price × its Crate condition. The cursor has two stops
 # on an open row, its name and its control; Up/Down walk every stop in order, and only the stop under
 # the cursor is lit. Left/Right on a control set its Crates one per press, and a held key repeats
 # after REPEAT_DELAY, ever faster (`tick()`); the Crates stop at every Crate aboard (selling) and at
@@ -41,8 +45,8 @@ const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
 const ROW_PADDING := TransportOffersScreen.ROW_PADDING
 # The column heads' line above the rows, and where ASKS and PAYS start, as shares of the list's width.
 const HEADS_HEIGHT := 24.0
-const ASKS_SHARE := 0.5
-const PAYS_SHARE := 0.7
+const ASKS_SHARE := 0.38
+const PAYS_SHARE := 0.56
 const ICON_GAP := 10.0
 const ICON_SIZE := 20.0
 # The Fragility icons as line strokes in a unit square, top-left origin. FRAGILE: the packaging
@@ -82,6 +86,10 @@ const NOT_ENOUGH_CREDIT := "NOT ENOUGH CREDIT: %s SHORT"
 const CREDIT_TEXT := "CREDIT %s"
 const TOTAL_TEXT := "TOTAL %s"
 const YOU_GET_TEXT := "YOU GET %s"
+const DAMAGED_TEXT := "%d DAMAGED"
+const INTACT_TEXT := "%d INTACT"
+const SELL_AT_TEXT := "%s, SELL AT %s"
+const WORDS_GAP := "   "
 const MORE_ABOVE := "MORE ABOVE"
 const MORE_BELOW := "MORE BELOW"
 const MORE_GAP := "   "
@@ -101,8 +109,9 @@ const COLUMN_LABEL_WIDTH := 80.0
 const BAR_HEIGHT := 16.0
 # How far the FUEL CAP line reaches above and below the bar.
 const CAP_OVERHANG := 4.0
-# An open row's lines under it: the Crates aboard, the Crates control with its total, its reason.
-const DETAIL_LINES := 3
+# An open row's lines under it: the Crates aboard, their condition in words, the Crates control with
+# its total, its reason.
+const DETAIL_LINES := 4
 const DETAIL_LINE_HEIGHT := Office.TEXT_SIZE + Office.LINE_GAP
 const CONTROL_SIZE := Vector2(220, 26)
 # The control's stop takes the bottom of the details: the control's line and the reason's.
@@ -243,7 +252,7 @@ func amount(index := -1) -> int:
 
 # The deal a row's Crates control holds, priced Crate by Crate at this Place.
 func quote(index := -1) -> Market.Quote:
-	return market.quote(office.place, commodity(index), amount(index))
+	return market.quote(office.place, commodity(index), amount(index), hangar.in_service.conditions(commodity(index)))
 
 
 # The Crates being bought (above 0) or sold (below 0) on the row under the cursor, if it's open.
@@ -302,6 +311,36 @@ func on_control() -> bool:
 
 func aboard_text(index := -1) -> String:
 	return ABOARD_TEXT % aboard(commodity(index))
+
+
+# A row's red `4 DAMAGED` (its damaged Crates aboard), or "" with none.
+func damaged_text(index: int) -> String:
+	var count := hangar.in_service.damaged_crates(Commodity.ALL[index]).size()
+	return DAMAGED_TEXT % count if count > 0 else ""
+
+
+# A row's Crates aboard in words (the cursor's row by default): `8 INTACT   4 DAMAGED, SELL AT
+# 38-76%`, either part only when it has Crates; "" with none aboard.
+func condition_text(index := -1) -> String:
+	var worn := hangar.in_service.damaged_crates(commodity(index))
+	var intact := aboard(commodity(index)) - worn.size()
+	var parts := PackedStringArray()
+	if intact > 0:
+		parts.append(INTACT_TEXT % intact)
+	if not worn.is_empty():
+		var worst := roundi(worn.front() * 100.0)
+		var best := roundi(worn.back() * 100.0)
+		var range_text := ("%d%%" % worst) if worst == best else ("%d-%d%%" % [worst, best])
+		parts.append(SELL_AT_TEXT % [DAMAGED_TEXT % worn.size(), range_text])
+	return WORDS_GAP.join(parts)
+
+
+# A row's blocks (the cursor's row by default), one per Crate aboard as its Crate condition: the
+# intact first, then the damaged from the best to the worst.
+func crate_blocks(index := -1) -> Array[float]:
+	var blocks := hangar.in_service.conditions(commodity(index))
+	blocks.reverse()
+	return blocks
 
 
 func crates_text(index := -1) -> String:
@@ -436,6 +475,11 @@ func draw(area: Rect2) -> void:
 			office.draw_text(lines[i][3], baseline + Vector2(width * PAYS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
 				HORIZONTAL_ALIGNMENT_LEFT, value)
 			office.draw_text(lines[i][4], baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT, ink)
+			var damaged := damaged_text(i)
+			if damaged != "":
+				var aboard_width := office.text_width(lines[i][4], Office.TEXT_SIZE) + Office.LINE_GAP
+				office.draw_text(damaged, baseline, Office.TEXT_SIZE, width - aboard_width, HORIZONTAL_ALIGNMENT_RIGHT,
+					Office.BLACK if lit else palette.error)
 		y += ROW_HEIGHT
 		var open_height := measure(Commodity.ALL[i]).y * list.open_share(Commodity.ALL[i])
 		if open_height > 0.0:
@@ -447,8 +491,9 @@ func draw(area: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, palette.dim_ink)
 
 
-# An open row's lines: ABOARD n and a block per Crate, the Crates control with its total beside it,
-# and its red reason; only what lies inside clip is drawn.
+# An open row's lines: ABOARD n and a block per Crate (full for intact, a red outline filled to its
+# Crate condition for a damaged one), the Crates in words, the Crates control with its total beside
+# it, and its red reason; only what lies inside clip is drawn.
 func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 	var palette := office.palette
 	ExpandableList.draw_clipped_rect(office.terminal, box, clip, Color(palette.ink, DETAILS_ALPHA))
@@ -458,12 +503,20 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 		var aboard_line := aboard_text(index)
 		office.draw_text(aboard_line, Vector2(x, baseline), Office.TEXT_SIZE)
 		var block_x := x + office.text_width(aboard_line, Office.TEXT_SIZE) + Office.LINE_GAP
-		for i in aboard(commodity(index)):
+		for block in crate_blocks(index):
 			if block_x + CRATE_BLOCK > box.end.x - ROW_PADDING:
 				break
-			office.terminal.draw_rect(Rect2(block_x, baseline - CRATE_BLOCK, CRATE_BLOCK, CRATE_BLOCK), palette.value)
+			var square := Rect2(block_x, baseline - CRATE_BLOCK, CRATE_BLOCK, CRATE_BLOCK)
+			if block >= 1.0:
+				office.terminal.draw_rect(square, palette.value)
+			else:
+				var fill := CRATE_BLOCK * block
+				office.terminal.draw_rect(Rect2(square.position.x, square.end.y - fill, CRATE_BLOCK, fill), palette.error)
+				office.terminal.draw_rect(square, palette.error, false, 1.0)
 			block_x += CRATE_BLOCK + CRATE_GAP
-	var control := Rect2(Vector2(x, box.position.y + DETAIL_LINE_HEIGHT + ROW_PADDING / 2.0), CONTROL_SIZE)
+	if ExpandableList.line_fits(baseline + DETAIL_LINE_HEIGHT, Office.TEXT_SIZE, clip):
+		office.draw_text(condition_text(index), Vector2(x, baseline + DETAIL_LINE_HEIGHT), Office.TEXT_SIZE)
+	var control := Rect2(Vector2(x, box.position.y + 2.0 * DETAIL_LINE_HEIGHT + ROW_PADDING / 2.0), CONTROL_SIZE)
 	if clip.encloses(control):
 		office.draw_action(control, crates_text(index), "", control_lit(index))
 		var total_baseline := Vector2(control.end.x + Office.LINE_GAP, control.get_center().y + Office.TEXT_SIZE / 2.0)
