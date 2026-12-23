@@ -18,7 +18,7 @@ Career (a New career → saved on every change, continued from the Title screen,
 │                  └──< Goods: Crates per Commodity (with Crate condition), until sold or a crash
 │     └── in service ──► Ship (Lander): one Ship state, Load; flies the
 │                        owned ship's effective numbers and its fuel in tank
-├── Market: per Place (station + 3 pads) × Commodity, Wander and Saturation; world time
+├── Market: per Place (station + 3 pads) × Commodity, Wander and Saturation; per Place, its last-seen prices and stamp; world time
 └── Planet clock: Local time + current Location + drift count
 
 Mission = Destination + Start period + 0..n Contracts (0 = Free flight)

@@ -3,7 +3,14 @@ extends Node
 # Every Place's Market: what each Place asks and pays for each Commodity. A Place is the station
 # (`STATION`, null, as the Office's `place` is) or one of the pads (a `Location`); `places()` lists them
 # in the order `Commodity.roles` uses. It keeps, per Place and Commodity pair, the Wander and the
-# Saturation, and the world time (`world_time`).
+# Saturation, each Place's last-seen prices, and the world time (`world_time`).
+#
+# Last-seen prices: while the ship in service is Docked at the station or Landed on a pad (`is_at()`,
+# from the Lander's state and the PlanetClock's location), that Place's whole board is recorded every
+# frame and after each deal, stamped with the world time; leaving freezes it. Flying past records
+# nothing. A New career (`_ready()`) records every Place at its start (`see_all()`), as the CareerSave
+# does for a save without them. `seen_ask()`, `seen_pay()` and `seen_at()` read a Place's board, live
+# while there; `price_age_hours()` is its Price age, one in-game hour per `HOUR_SECONDS` of world time.
 #
 # Movement, in world time (real seconds while the tree runs): every `WANDER_INTERVAL` each pair at
 # every Place, the pilot there or not, takes a mean-reverting random step within its Volatility band
@@ -26,7 +33,8 @@ extends Node
 # API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
 # `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
 # `role(place, commodity)`, `wander(place, commodity)` and `saturation(place, commodity)`; tests and
-# the CareerSave set a pair up with `set_wander()` and `set_saturation()`, and tests seed the `rng`
+# the CareerSave set a pair up with `set_wander()` and `set_saturation()` (and a Place's last-seen
+# prices with `set_seen()`), and tests seed the `rng`
 # with `reseed()`. It runs
 # with the default (pausable) process mode, so the market's time stops while the Office or the
 # Title screen pauses the tree. Attached to `Market`.
@@ -53,6 +61,8 @@ const WANDER_KEEP := 0.85
 const WANDER_STEP_SHARE := 0.2
 # Seconds of world time for any Saturation to fade halfway back to none.
 const SATURATION_HALF_LIFE := 360.0
+# Seconds of world time to one in-game hour of Price age.
+const HOUR_SECONDS := 30.0
 
 # Seedable, so tests are deterministic.
 var rng := RandomNumberGenerator.new()
@@ -62,6 +72,14 @@ var world_time := 0.0
 # Per Place (places() order), per Commodity (Commodity.ALL order).
 var _wander: Array[Array] = []
 var _saturation: Array[Array] = []
+# Last-seen prices: per Place (places() order), what it asked and paid for each Commodity
+# (Commodity.ALL order) when the pilot was last there, and the world time then.
+var _seen_asks: Array[Array] = []
+var _seen_pays: Array[Array] = []
+var _seen_at: Array[float] = []
+
+@onready var lander: Lander = $"../Lander"
+@onready var clock: PlanetClock = $"../PlanetClock"
 
 
 # A deal priced Crate by Crate at one Place: `crates` above 0 buys, below 0 sells, and `prices` holds
@@ -101,11 +119,16 @@ func _init() -> void:
 		ones.fill(1.0)
 		_wander.append(ones)
 		_saturation.append(ones.duplicate())
+		_seen_asks.append([])
+		_seen_pays.append([])
+		_seen_at.append(0.0)
 
 
+# A New career: every Wander scattered, and every Place seen as it starts.
 func _ready() -> void:
 	rng.randomize()
 	scatter_wander()
+	see_all()
 
 
 # Every pair's Wander at a random point in its band, as a New career starts.
@@ -120,6 +143,7 @@ func scatter_wander() -> void:
 # the tree is paused.
 func _physics_process(delta: float) -> void:
 	advance(delta)
+	see_here()
 
 
 # World time moves on by this many seconds: each pair takes a Wander step at every whole
@@ -208,6 +232,7 @@ func quote(place: Location, commodity: Commodity, crates: int, conditions: Array
 func trade(deal: Quote) -> void:
 	var at := pair(deal.place, deal.commodity)
 	_saturation[at.x][at.y] *= pow(SATURATION_STEP, deal.crates)
+	see_here()
 	changed.emit()
 
 
@@ -234,3 +259,69 @@ func set_wander(place: Location, commodity: Commodity, factor: float) -> void:
 func set_saturation(place: Location, commodity: Commodity, factor: float) -> void:
 	var at := pair(place, commodity)
 	_saturation[at.x][at.y] = factor
+
+
+# Last-seen prices
+
+# The ship in service is Docked at the station (STATION) or Landed on this pad: that Place's board
+# is live, and recorded as it goes.
+func is_at(place: Location) -> bool:
+	if place == STATION:
+		return lander.state == Lander.State.DOCKED
+	return lander.state == Lander.State.LANDED and clock.location == place
+
+
+# Records the board of the Place the ship is Docked or Landed at, if any: leaving freezes the last.
+func see_here() -> void:
+	for place in places():
+		if is_at(place):
+			see(place)
+
+
+# Every Place's board recorded now, as a New career (or an older save, on load) starts.
+func see_all() -> void:
+	for place in places():
+		see(place)
+
+
+# Records a Place's whole board, what it asks and pays for every Commodity, stamped with world time now.
+func see(place: Location) -> void:
+	var asks := []
+	var pays := []
+	for commodity in Commodity.ALL:
+		asks.append(ask(place, commodity))
+		pays.append(pay(place, commodity))
+	set_seen(place, asks, pays, world_time)
+
+
+# Sets a Place's last-seen board: asks and pays in Commodity.ALL order, and its world-time stamp. For
+# the CareerSave.
+func set_seen(place: Location, asks: Array, pays: Array, at: float) -> void:
+	var index := place_index(place)
+	_seen_asks[index] = asks
+	_seen_pays[index] = pays
+	_seen_at[index] = at
+
+
+# What a Place asked for a Commodity when last seen; live while there.
+func seen_ask(place: Location, commodity: Commodity) -> int:
+	if is_at(place):
+		return ask(place, commodity)
+	return _seen_asks[place_index(place)][Commodity.ALL.find(commodity)]
+
+
+# What a Place paid for a Commodity when last seen; live while there.
+func seen_pay(place: Location, commodity: Commodity) -> int:
+	if is_at(place):
+		return pay(place, commodity)
+	return _seen_pays[place_index(place)][Commodity.ALL.find(commodity)]
+
+
+# The world time a Place's board was last recorded; now while there.
+func seen_at(place: Location) -> float:
+	return world_time if is_at(place) else _seen_at[place_index(place)]
+
+
+# A Place's Price age in whole in-game hours, rounded down.
+func price_age_hours(place: Location) -> int:
+	return floori((world_time - seen_at(place)) / HOUR_SECONDS)

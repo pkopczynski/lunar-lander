@@ -8,7 +8,10 @@ extends RefCounted
 # A row with damaged Crates aboard adds a red `4 DAMAGED` (`damaged_text()`) before ABOARD.
 #
 # Return on a row's name opens it, and Return again closes it; any number of rows stay open (an
-# `ExpandableList` keeps them and the cursor). An open row shows the Crates of that Commodity aboard
+# `ExpandableList` keeps them and the cursor). An open row shows every Place (`place_lines()`), this
+# one on top with its role and what it ASKS and PAYS now (`NOW`), the others with their role and
+# their last-seen PAYS with its Price age (`3 H AGO`), bright when above this Place's ask
+# (`place_bright()`). Under them, the Crates of that Commodity aboard
 # the ship in service (`ABOARD 12`, one block per Crate: full for intact, a red outline filled to its
 # Crate condition for a damaged one; `crate_blocks()`), the Crates in words (`condition_text()`:
 # `8 INTACT   4 DAMAGED, SELL AT 38-76%`) and the Crates control (`< BUY +5 >`, `< SELL -3 >`,
@@ -75,6 +78,12 @@ const ABOARD_TEXT := "ABOARD %d"
 const BUY_TEXT := "< BUY +%d >"
 const SELL_TEXT := "< SELL -%d >"
 const NONE_TEXT := "< 0 CRATES >"
+const ROLE_TEXT := {Commodity.Role.PRODUCER: "PRODUCES", Commodity.Role.NEUTRAL: "", Commodity.Role.CONSUMER: "NEEDS"}
+const NOW_TEXT := "NOW"
+const HOURS_AGO := "%d H AGO"
+const DAYS_AGO := "%d D AGO"
+# Where an open row's Place lines put the role, as a share of the list's width.
+const ROLE_SHARE := 0.22
 const BUY_QUESTION := "BUY %d %s FOR %s?"
 const SELL_QUESTION := "SELL %d %s FOR %s?"
 const BOUGHT_NOTICE := "%d %s BOUGHT"
@@ -109,9 +118,10 @@ const COLUMN_LABEL_WIDTH := 80.0
 const BAR_HEIGHT := 16.0
 # How far the FUEL CAP line reaches above and below the bar.
 const CAP_OVERHANG := 4.0
-# An open row's lines under it: the Crates aboard, their condition in words, the Crates control with
-# its total, its reason.
-const DETAIL_LINES := 4
+# An open row's lines under it: one per Place, the Crates aboard, their condition in words, the
+# Crates control with its total, its reason.
+const PLACE_LINES := 4
+const DETAIL_LINES := PLACE_LINES + 4
 const DETAIL_LINE_HEIGHT := Office.TEXT_SIZE + Office.LINE_GAP
 const CONTROL_SIZE := Vector2(220, 26)
 # The control's stop takes the bottom of the details: the control's line and the reason's.
@@ -285,6 +295,47 @@ func rows() -> Array[PackedStringArray]:
 			Economy.eur(market.ask(office.place, each)), Economy.eur(market.pay(office.place, each)),
 			str(aboard(each))]))
 	return lines
+
+
+# An open row's Places (the cursor's row by default), this one on top: [name, role, ASKS, PAYS, age].
+# This Place shows what it asks and pays now and `NOW`; the others only what they paid when last
+# seen, with its Price age (`3 H AGO`, `2 D AGO` past a day) and no ASKS ("").
+func place_lines(index := -1) -> Array[PackedStringArray]:
+	var of := commodity(index)
+	var lines: Array[PackedStringArray] = []
+	for place in places_in_order():
+		var role: String = ROLE_TEXT[market.role(place, of)]
+		if place == office.place:
+			lines.append(PackedStringArray([Transaction.place_name(place), role, Economy.eur(market.ask(place, of)),
+				Economy.eur(market.pay(place, of)), NOW_TEXT]))
+		else:
+			lines.append(PackedStringArray([Transaction.place_name(place), role, "",
+				Economy.eur(market.seen_pay(place, of)), age_text(place)]))
+	return lines
+
+
+# This Place, then the others in Market order.
+func places_in_order() -> Array[Location]:
+	var order: Array[Location] = [office.place]
+	for place in Market.places():
+		if place != office.place:
+			order.append(place)
+	return order
+
+
+# A Place's Price age: `3 H AGO`, whole hours rounded down, or `2 D AGO` past a day.
+func age_text(place: Location) -> String:
+	var hours := market.price_age_hours(place)
+	return DAYS_AGO % (hours / 24) if hours >= 24 else HOURS_AGO % hours
+
+
+# A Place line's PAYS is bright: this Place's own, or another's last-seen pay above what this Place
+# asks now; dim otherwise.
+func place_bright(line: int, index := -1) -> bool:
+	if line == 0:
+		return true
+	var of := commodity(index)
+	return market.seen_pay(places_in_order()[line], of) > market.ask(office.place, of)
 
 
 # Crates of this Commodity aboard the ship in service.
@@ -499,6 +550,8 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 	ExpandableList.draw_clipped_rect(office.terminal, box, clip, Color(palette.ink, DETAILS_ALPHA))
 	var x := box.position.x + ROW_PADDING
 	var baseline := box.position.y + DETAIL_LINE_HEIGHT - Office.LINE_GAP / 2.0
+	draw_places(index, Rect2(x, baseline, box.size.x - 2.0 * ROW_PADDING, 0.0), clip)
+	baseline += PLACE_LINES * DETAIL_LINE_HEIGHT
 	if ExpandableList.line_fits(baseline, Office.TEXT_SIZE, clip):
 		var aboard_line := aboard_text(index)
 		office.draw_text(aboard_line, Vector2(x, baseline), Office.TEXT_SIZE)
@@ -516,7 +569,8 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 			block_x += CRATE_BLOCK + CRATE_GAP
 	if ExpandableList.line_fits(baseline + DETAIL_LINE_HEIGHT, Office.TEXT_SIZE, clip):
 		office.draw_text(condition_text(index), Vector2(x, baseline + DETAIL_LINE_HEIGHT), Office.TEXT_SIZE)
-	var control := Rect2(Vector2(x, box.position.y + 2.0 * DETAIL_LINE_HEIGHT + ROW_PADDING / 2.0), CONTROL_SIZE)
+	var control := Rect2(Vector2(x, box.position.y + (PLACE_LINES + 2.0) * DETAIL_LINE_HEIGHT + ROW_PADDING / 2.0),
+		CONTROL_SIZE)
 	if clip.encloses(control):
 		office.draw_action(control, crates_text(index), "", control_lit(index))
 		var total_baseline := Vector2(control.end.x + Office.LINE_GAP, control.get_center().y + Office.TEXT_SIZE / 2.0)
@@ -525,6 +579,29 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 	if ExpandableList.line_fits(box.end.y - ROW_PADDING, Office.TEXT_SIZE, clip):
 		office.draw_text(reason(index), Vector2(x, box.end.y - ROW_PADDING), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.error)
+
+
+# An open row's Place lines, from the first baseline (`line.position`) across `line.size.x`: each
+# Place's name (this one's in white), its role, this one's ASKS and its PAYS under the list's own
+# ASKS and PAYS heads (PAYS bright or dim, as `place_bright()`) and, at the right, its age; only
+# lines inside clip are drawn.
+func draw_places(index: int, line: Rect2, clip: Rect2) -> void:
+	var palette := office.palette
+	var lines := place_lines(index)
+	for i in lines.size():
+		var baseline := Vector2(line.position.x, line.position.y + i * DETAIL_LINE_HEIGHT)
+		if not ExpandableList.line_fits(baseline.y, Office.TEXT_SIZE, clip):
+			continue
+		office.draw_text(lines[i][0], baseline, Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT,
+			palette.value if i == 0 else palette.ink)
+		office.draw_text(lines[i][1], baseline + Vector2(line.size.x * ROLE_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
+			HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
+		office.draw_text(lines[i][2], baseline + Vector2(line.size.x * ASKS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
+			HORIZONTAL_ALIGNMENT_LEFT, palette.value)
+		office.draw_text(lines[i][3], baseline + Vector2(line.size.x * PAYS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
+			HORIZONTAL_ALIGNMENT_LEFT, palette.value if place_bright(i, index) else palette.dim_ink)
+		office.draw_text(lines[i][4], baseline, Office.TEXT_SIZE, line.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
+			palette.dim_ink)
 
 
 # Right of the list: the ship in service's name, LOAD, GOODS and ROOM, the hold bar, then what's

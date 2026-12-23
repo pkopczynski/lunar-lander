@@ -270,6 +270,14 @@ _Avoid_: Drift (that's the planet clock's), fluctuation, noise
 How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average. It fades back toward none with a half-life of 6 minutes while the world runs.
 _Avoid_: Slippage, price impact
 
+**Last-seen prices**:
+A place's asking and paying prices for every commodity as the pilot saw them when last docked or landed there, with their price age. While the ship is there they're live, the pilot's own deals included; they freeze on undocking or take-off, and flying past records nothing. A new career starts having seen all four places. They're the career's, so a ship swap changes nothing.
+_Avoid_: Remote prices, live prices
+
+**Price age**:
+World time since a place's last-seen prices were recorded, shown in in-game time: 30 real seconds is an hour, whole hours rounded down (`3 H AGO`), in days past a day (`2 D AGO`), and `NOW` for the place the ship is at. It never grows while the office shows.
+_Avoid_: Staleness
+
 **Room**:
 How many more crates the ship in service can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
 _Avoid_: Space, free capacity

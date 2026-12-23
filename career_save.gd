@@ -11,7 +11,8 @@ extends Node
 # Goods per Commodity name as its Crates and, for Delicate and Fragile ones, each Crate's condition), the per-type name counters, the ship in service, the offer
 # pool with each offer's time left, the next offer number, the Contracts and the delivery phase, the
 # planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
-# Wander and Saturation, by Place and Commodity name, and its world time), and the flight-under-way marker
+# Wander and Saturation, by Place and Commodity name, its world time, and each Place's last-seen
+# prices with the world time they were seen at), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -196,7 +197,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 	# 3 → 4: Crate condition and prices that wander. A version 3 save held each Commodity's Goods as a
 	# count of Crates, all intact: each becomes {"crates": n} without conditions. Its Wander never moved
 	# from ×1, so it's dropped: each pair starts at a random point in its band, as a new Career's does.
-	# Saturation is kept, and world time starts at 0.
+	# Saturation is kept, and world time starts at 0. It had no last-seen prices: every Place is seen
+	# as loaded (`restore_market()`), as a new Career sees them at its start.
 	if version == 3:
 		var hangar_data: Variant = data.get("hangar", {})
 		if hangar_data is Dictionary:
@@ -296,15 +298,23 @@ static func build_goods(ship: OwnedShip) -> Dictionary:
 	return goods
 
 
-# Per Place name, per Commodity name: its Wander and Saturation; and the world time (`world_time`).
+# Per Place name, per Commodity name: its Wander and Saturation; the world time (`world_time`); and
+# per Place name its last-seen prices (`last_seen`: `asks` and `pays` per Commodity name, and the
+# world time they were seen at, `seen_at`).
 func build_market() -> Dictionary:
-	var data := {"world_time": market.world_time}
+	var last_seen := {}
+	var data := {"world_time": market.world_time, "last_seen": last_seen}
 	for place in Market.places():
 		var pairs := {}
+		var asks := {}
+		var pays := {}
 		for commodity in Commodity.ALL:
 			pairs[commodity.name] = {"wander": market.wander(place, commodity),
 				"saturation": market.saturation(place, commodity)}
+			asks[commodity.name] = market.seen_ask(place, commodity)
+			pays[commodity.name] = market.seen_pay(place, commodity)
 		data[Transaction.place_name(place)] = pairs
+		last_seen[Transaction.place_name(place)] = {"seen_at": market.seen_at(place), "asks": asks, "pays": pays}
 	return data
 
 
@@ -422,7 +432,9 @@ func restore_economy(data: Dictionary) -> void:
 	economy.resume(phase if phase != null else Economy.Phase.NONE)
 
 
-# A pair or factor the save doesn't hold keeps the Market's own: a New career's.
+# A pair or factor the save doesn't hold keeps the Market's own: a New career's. Every Place is seen
+# as restored, then the save's last-seen prices replace that where it holds them whole: a save
+# without them (an older one) has seen every Place on load.
 func restore_market(data: Dictionary) -> void:
 	market.world_time = float(data.get("world_time", 0.0))
 	for place in Market.places():
@@ -437,6 +449,27 @@ func restore_market(data: Dictionary) -> void:
 				market.set_wander(place, commodity, float(pair.wander))
 			if pair.has("saturation"):
 				market.set_saturation(place, commodity, float(pair.saturation))
+	market.see_all()
+	var last_seen: Variant = data.get("last_seen", {})
+	if last_seen is Dictionary:
+		for place in Market.places():
+			restore_seen(place, last_seen.get(Transaction.place_name(place)))
+
+
+# A Place's last-seen prices, if the save holds a price for every Commodity.
+func restore_seen(place: Location, seen: Variant) -> void:
+	if not seen is Dictionary or not seen.get("asks") is Dictionary or not seen.get("pays") is Dictionary:
+		return
+	var asks := []
+	var pays := []
+	for commodity in Commodity.ALL:
+		var ask: Variant = seen.asks.get(commodity.name)
+		var pay: Variant = seen.pays.get(commodity.name)
+		if not (ask is float or ask is int) or not (pay is float or pay is int):
+			return
+		asks.append(int(ask))
+		pays.append(int(pay))
+	market.set_seen(place, asks, pays, float(seen.get("seen_at", market.world_time)))
 
 
 static func restore_offer(data: Dictionary) -> TransportOffer:
