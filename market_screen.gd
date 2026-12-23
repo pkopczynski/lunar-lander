@@ -31,9 +31,9 @@ extends RefCounted
 # (`Hangar.handling_time()`, the fuel pumped out included). Return on a control (`confirm()`) refuses
 # a deal with a reason (its reason as a red notice), else asks first (`BUY 3 ALLOYS FOR €6 642?`, with
 # red `SELLS 3 000 L FUEL FOR €1 800` and `THIS LEAVES YOU AT -€x` when a purchase ends below €0);
-# Yes has the Economy book it (and the fuel buy-back as its own FUEL Transaction, at
-# `OwnedShip.buy_back_price()`), the Hangar move the Crates, pump the fuel out and hold the ship for
-# Handling, and the Market keep its Saturation, then notices `3 ALLOYS BOUGHT: HANDLING 1 S` (or `SOLD`).
+# Yes has the Economy book it, the Hangar move the Crates, the Economy sell the fuel back as its own
+# FUEL Transaction (at `OwnedShip.buy_back_price()`) and hold the ship for Handling
+# (`Economy.handle_crates()`, as a Transfer does), and the Market keep its Saturation, then notices `3 ALLOYS BOUGHT: HANDLING 1 S` (or `SOLD`).
 #
 # The right column (`ship_lines()`): the ship in service's name, LOAD (its Contracts' passengers and
 # Cargo), GOODS (Crates aboard) and ROOM (`24 CRATES, AFTER 19` while the row under the cursor holds
@@ -249,11 +249,8 @@ func confirm() -> void:
 	var handling := HANDLING_TEXT % Hangar.handling_seconds(deal.crates, sold)
 	var on_yes := func() -> void:
 		economy.pay_for_goods(ship, deal)
-		if sold > 0.0:
-			economy.pay_for_fuel(ship, -sold, at)
-			hangar.refuel(ship, -sold)
 		hangar.load_goods(ship, deal.commodity, deal.crates)
-		hangar.handle(Hangar.handling_time(deal.crates, sold))
+		economy.handle_crates(ship, deal.crates, sold, at)
 		market.trade(deal)
 		amounts[deal.commodity] = 0
 		office.show_notice((BOUGHT_NOTICE if deal.buying() else SOLD_NOTICE) % [count, deal.commodity.name, handling])
@@ -451,11 +448,16 @@ func reason(index := -1) -> String:
 func note(index := -1) -> String:
 	if amount(index) == 0:
 		return ""
+	return deal_note(amount(index), fuel_sold(index), fuel_sold(index))
+
+
+# What else moving this many Crates does (a deal or a Transfer): SELLS 625 L FUEL when it sells fuel
+# (kg) back, then HANDLING n S, counting the fuel pumped out of the ship in service (kg).
+static func deal_note(crates: int, sold: float, pumped_out: float) -> String:
 	var parts := PackedStringArray()
-	var sold := fuel_sold(index)
 	if sold > 0.0:
 		parts.append(SELLS_FUEL_TEXT % Office.litres(sold))
-	parts.append(HANDLING_TEXT % Hangar.handling_seconds(amount(index), sold))
+	parts.append(HANDLING_TEXT % Hangar.handling_seconds(crates, pumped_out))
 	return NOTE_GAP.join(parts)
 
 

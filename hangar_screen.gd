@@ -17,7 +17,7 @@ extends RefCounted
 # the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
 # ALREADY PACKED, and when the balance can't pay it), TEST FLIGHT (a free Test flight of this ship from the
 # station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts), TRANSFER GOODS (only on a
-# berthed ship's page: opens its `TransferScreen`; blocked when either ship is a Wreck, allowed with
+# berthed ship's page: opens its `TransferScreen`; blocked when either ship is a Wreck, `WRECK IN SERVICE` for the ship in service; allowed with
 # Contracts) and SELL €x (blocked for the ship in service and for a ship holding Goods; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup,
 # and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs); Escape there leaves

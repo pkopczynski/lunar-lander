@@ -16,8 +16,8 @@ extends RefCounted
 #
 # Return asks first (`MOVE 5 FOOD TO MULE 1?`, with a red `SELLS 1 000 L FUEL FOR €600` when it sells
 # fuel back); Yes has the Hangar move the Crates with their Crate conditions (`Hangar.transfer_goods()`),
-# sells the fuel back at the station price as its own FUEL Transaction, holds the ship in service for
-# Handling and notices `5 FOOD MOVED TO MULE 1: HANDLING 1 S`. A Transfer is free: no Transaction
+# then the Economy sells the fuel back at the station price as its own FUEL Transaction and holds the
+# ship in service for Handling (`Economy.handle_crates()`, as a deal at the Market does), and it notices `5 FOOD MOVED TO MULE 1: HANDLING 1 S`. A Transfer is free: no Transaction
 # of its own. Escape goes back to the Ship page, on TRANSFER GOODS. The Office creates it and calls it
 # while the screen shows; it never edits a ship itself. Drawn in the Office's palette.
 
@@ -88,13 +88,9 @@ func confirm() -> void:
 	var count := absi(amount)
 	var sold := fuel_sold()
 	var handling := MarketScreen.HANDLING_TEXT % Hangar.handling_seconds(count, pumped_out())
-	var held := Hangar.handling_time(count, pumped_out())
 	var on_yes := func() -> void:
-		if sold > 0.0:
-			economy.pay_for_fuel(to, -sold)
-			hangar.refuel(to, -sold)
 		hangar.transfer_goods(from, to, of, count)
-		hangar.handle(held)
+		economy.handle_crates(to, count, sold)
 		amount = 0
 		office.show_notice(MOVED_NOTICE % [count, of.name, to.name, handling])
 	office.ask(MOVE_QUESTION % [count, of.name, to.name], "", on_yes,
@@ -147,11 +143,7 @@ func crates_text() -> String:
 func note() -> String:
 	if amount == 0:
 		return ""
-	var parts := PackedStringArray()
-	if fuel_sold() > 0.0:
-		parts.append(MarketScreen.SELLS_FUEL_TEXT % Office.litres(fuel_sold()))
-	parts.append(MarketScreen.HANDLING_TEXT % Hangar.handling_seconds(amount, pumped_out()))
-	return MarketScreen.NOTE_GAP.join(parts)
+	return MarketScreen.deal_note(amount, fuel_sold(), pumped_out())
 
 
 # Each ship's Room, the ship in service's first.

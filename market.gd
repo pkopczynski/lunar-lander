@@ -72,14 +72,19 @@ var world_time := 0.0
 # Per Place (places() order), per Commodity (Commodity.ALL order).
 var _wander: Array[Array] = []
 var _saturation: Array[Array] = []
-# Last-seen prices: per Place (places() order), what it asked and paid for each Commodity
-# (Commodity.ALL order) when the pilot was last there, and the world time then.
-var _seen_asks: Array[Array] = []
-var _seen_pays: Array[Array] = []
-var _seen_at: Array[float] = []
+# Last-seen prices: per Place (places() order), its board when the pilot was last there.
+var _seen: Array[Board] = []
 
 @onready var lander: Lander = $"../Lander"
 @onready var clock: PlanetClock = $"../PlanetClock"
+
+
+# A Place's board as seen once: what it asked and paid for each Commodity (Commodity.ALL order), and
+# the world time then.
+class Board:
+	var asks: Array = []
+	var pays: Array = []
+	var at := 0.0
 
 
 # A deal priced Crate by Crate at one Place: `crates` above 0 buys, below 0 sells, and `prices` holds
@@ -119,9 +124,7 @@ func _init() -> void:
 		ones.fill(1.0)
 		_wander.append(ones)
 		_saturation.append(ones.duplicate())
-		_seen_asks.append([])
-		_seen_pays.append([])
-		_seen_at.append(0.0)
+		_seen.append(Board.new())
 
 
 # A New career: every Wander scattered, and every Place seen as it starts.
@@ -297,29 +300,30 @@ func see(place: Location) -> void:
 # Sets a Place's last-seen board: asks and pays in Commodity.ALL order, and its world-time stamp. For
 # the CareerSave.
 func set_seen(place: Location, asks: Array, pays: Array, at: float) -> void:
-	var index := place_index(place)
-	_seen_asks[index] = asks
-	_seen_pays[index] = pays
-	_seen_at[index] = at
+	var board := Board.new()
+	board.asks = asks
+	board.pays = pays
+	board.at = at
+	_seen[place_index(place)] = board
 
 
 # What a Place asked for a Commodity when last seen; live while there.
 func seen_ask(place: Location, commodity: Commodity) -> int:
 	if is_at(place):
 		return ask(place, commodity)
-	return _seen_asks[place_index(place)][Commodity.ALL.find(commodity)]
+	return _seen[place_index(place)].asks[Commodity.ALL.find(commodity)]
 
 
 # What a Place paid for a Commodity when last seen; live while there.
 func seen_pay(place: Location, commodity: Commodity) -> int:
 	if is_at(place):
 		return pay(place, commodity)
-	return _seen_pays[place_index(place)][Commodity.ALL.find(commodity)]
+	return _seen[place_index(place)].pays[Commodity.ALL.find(commodity)]
 
 
 # The world time a Place's board was last recorded; now while there.
 func seen_at(place: Location) -> float:
-	return world_time if is_at(place) else _seen_at[place_index(place)]
+	return world_time if is_at(place) else _seen[place_index(place)].at
 
 
 # A Place's Price age in whole in-game hours, rounded down.

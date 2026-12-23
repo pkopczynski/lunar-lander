@@ -197,7 +197,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 	# 3 → 4: Crate condition and prices that wander. A version 3 save held each Commodity's Goods as a
 	# count of Crates, all intact: each becomes {"crates": n} without conditions. Its Wander never moved
 	# from ×1, so it's dropped: each pair starts at a random point in its band, as a new Career's does.
-	# Saturation is kept, and world time starts at 0. It had no last-seen prices: every Place is seen
+	# Saturation is kept, and world time starts at 0. (Goods and Saturation are kept, not wiped: version 3
+	# saves come from 0.23.0, where players already hold Crates.) It had no last-seen prices: every Place is seen
 	# as loaded (`restore_market()`), as a new Career sees them at its start.
 	if version == 3:
 		var hangar_data: Variant = data.get("hangar", {})
