@@ -3,13 +3,14 @@ extends RefCounted
 # The Market screen (the Trade desk), the TRADE screen's MARKET tab at the station and every pad
 # Workshop's MARKET (in the whole body, `Office.market_area()`): input, observable text and drawing
 # for the Commodity list on the left, about 63% of the width, and the ship in service's column on
-# the right. Each row shows the Commodity's name, its Fragility icon
+# the right. Each row shows a chevron (the `ExpandableList`'s, right while closed, down while open),
+# the Commodity's name, its Fragility icon
 # (FRAGILE a red cracked glass, DELICATE a white egg, none for Sturdy), what this Place ASKS and PAYS
 # for a Crate, and the Crates ABOARD. The row under the cursor is inverted, its icon turning black.
 # A row with damaged Crates aboard adds a red `4 DAMAGED` (`damaged_text()`) before ABOARD.
 #
 # Return on a row's name opens it, and Return again closes it; any number of rows stay open (an
-# `ExpandableList` keeps them and the cursor). An open row shows every Place (`place_lines()`), this
+# `ExpandableList` keeps them and the cursor). An open row shows, indented under its name, every Place (`place_lines()`), this
 # one on top with its role and what it ASKS and PAYS now (`NOW`), the others with their role and
 # their last-seen PAYS with its Price age (`3 H AGO`), bright when above this Place's ask
 # (`place_bright()`). Under them, the Crates of that Commodity aboard
@@ -46,7 +47,8 @@ extends RefCounted
 #
 # `key_hint()` gives the Office the hint for an open row's stops. Up from the top row and Escape are
 # the Office's (the TRADE tabs and the main screen, or in a Workshop no tabs and the Ship page).
-# Drawn in the Office's `palette`, so a Workshop's MARKET is orange. The Office creates it, calls it
+# Drawn in the Office's `palette`, so a Workshop's MARKET is orange; the column heads, the right
+# column's labels, CARGO, the Places' roles and ages and the MORE line in its label ink (`label_color()`). The Office creates it, calls it
 # while the MARKET screen shows and ticks it every frame; the Market prices it at the Office's
 # `place` (the pad, in a Workshop), and it deals only with the ship in service.
 
@@ -534,6 +536,11 @@ func icon_color(index: int) -> Color:
 		else office.palette.value
 
 
+# The colour the column heads, the right column's labels and CARGO are drawn in.
+func label_color() -> Color:
+	return office.palette.label
+
+
 # The row is inverted: its name is under the cursor, and the cursor isn't on the TRADE tabs.
 func is_lit(index: int) -> bool:
 	return index == list.selected_index() and not list.on_button() and not office.on_trade_tabs
@@ -550,7 +557,7 @@ func control_lit(index := -1) -> bool:
 func draw(area: Rect2) -> void:
 	var palette := office.palette
 	var view := list_area(area)
-	list.follow(view.size.y)
+	list.begin_draw(view.size.y)
 	var column_x := view.end.x + COLUMN_GAP
 	draw_ship_column(Rect2(column_x, area.position.y, area.end.x - column_x, area.size.y))
 	var width := view.size.x - 2.0 * ROW_PADDING
@@ -558,9 +565,9 @@ func draw(area: Rect2) -> void:
 	var heads_y := area.position.y + Office.TEXT_SIZE
 	for head: Array in [[COMMODITY_HEAD, 0.0], [ASKS_HEAD, ASKS_SHARE], [PAYS_HEAD, PAYS_SHARE]]:
 		office.draw_text(head[0], Vector2(x + width * head[1], heads_y), Office.TEXT_SIZE, -1.0,
-			HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
+			HORIZONTAL_ALIGNMENT_LEFT, label_color())
 	office.draw_text(ABOARD_HEAD, Vector2(x, heads_y), Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT,
-		palette.dim_ink)
+		label_color())
 	# Drawing has no clipping, so tints are cut to the list and lines outside it are skipped.
 	var y := view.position.y - list.scroll
 	var lines := rows()
@@ -569,14 +576,15 @@ func draw(area: Rect2) -> void:
 		var lit := is_lit(i)
 		ExpandableList.draw_clipped_rect(office.terminal, box, view, palette.ink if lit else palette.row_tint(i))
 		var baseline := Vector2(x, box.get_center().y + Office.TEXT_SIZE / 2.0)
+		var ink := Office.BLACK if lit else palette.ink
+		var name_x := list.draw_chevron(office.terminal, Commodity.ALL[i], box, baseline, Office.TEXT_SIZE, view, ink)
 		if ExpandableList.line_fits(baseline.y, Office.TEXT_SIZE, view):
-			var ink := Office.BLACK if lit else palette.ink
 			var value := Office.BLACK if lit else palette.value
-			office.draw_text(lines[i][0], baseline, Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, ink)
+			office.draw_text(lines[i][0], Vector2(name_x, baseline.y), Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, ink)
 			var icon_top := box.get_center().y - ICON_SIZE / 2.0
 			if Commodity.ALL[i].fragility != Commodity.Fragility.STURDY \
 					and icon_top >= view.position.y and icon_top + ICON_SIZE <= view.end.y:
-				draw_icon(i, Vector2(x + office.text_width(lines[i][0], Office.TEXT_SIZE) + ICON_GAP, icon_top))
+				draw_icon(i, Vector2(name_x + office.text_width(lines[i][0], Office.TEXT_SIZE) + ICON_GAP, icon_top))
 			office.draw_text(lines[i][2], baseline + Vector2(width * ASKS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
 				HORIZONTAL_ALIGNMENT_LEFT, value)
 			office.draw_text(lines[i][3], baseline + Vector2(width * PAYS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
@@ -592,28 +600,32 @@ func draw(area: Rect2) -> void:
 		if open_height > 0.0:
 			# Open details grow from the row, cut to their height so far.
 			var clip := Rect2(view.position.x, y, view.size.x, open_height).intersection(view)
-			draw_details(i, Rect2(view.position.x, y, view.size.x, measure(Commodity.ALL[i]).y), clip)
+			var details := Rect2(view.position.x, y, view.size.x, measure(Commodity.ALL[i]).y)
+			ExpandableList.draw_clipped_rect(office.terminal, details, clip, Color(palette.ink, DETAILS_ALPHA))
+			draw_details(i, list.details_box(Commodity.ALL[i], box, name_x, y, details.size.y), Rect2(x, 0.0, width, 0.0),
+				clip)
 			y += open_height
 	office.draw_text(more_text(), Vector2(view.position.x, view.end.y + MORE_LINE), Office.TEXT_SIZE, view.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER, palette.dim_ink)
+		HORIZONTAL_ALIGNMENT_CENTER, palette.label)
 
 
-# An open row's lines: ABOARD n and a block per Crate (full for intact, a red outline filled to its
-# Crate condition for a damaged one), the Crates in words, the Crates control with its total beside
-# it, and its red reason; only what lies inside clip is drawn.
-func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
+# An open row's lines in its details box (indented under the row's name, short of its right edge):
+# ABOARD n and a block per Crate (full for intact, a red outline filled to its Crate condition for a
+# damaged one), the Crates in words, the Crates control with its total beside it, and its red reason;
+# only what lies inside clip is drawn. `columns` is the list's text span (x and width), which the
+# Place lines' prices line up under.
+func draw_details(index: int, box: Rect2, columns: Rect2, clip: Rect2) -> void:
 	var palette := office.palette
-	ExpandableList.draw_clipped_rect(office.terminal, box, clip, Color(palette.ink, DETAILS_ALPHA))
-	var x := box.position.x + ROW_PADDING
+	var x := box.position.x
 	var baseline := box.position.y + DETAIL_LINE_HEIGHT - Office.LINE_GAP / 2.0
-	draw_places(index, Rect2(x, baseline, box.size.x - 2.0 * ROW_PADDING, 0.0), clip)
+	draw_places(index, Rect2(x, baseline, box.size.x, 0.0), columns, clip)
 	baseline += PLACE_LINES * DETAIL_LINE_HEIGHT
 	if ExpandableList.line_fits(baseline, Office.TEXT_SIZE, clip):
 		var aboard_line := aboard_text(index)
 		office.draw_text(aboard_line, Vector2(x, baseline), Office.TEXT_SIZE)
 		var block_x := x + office.text_width(aboard_line, Office.TEXT_SIZE) + Office.LINE_GAP
 		for block in crate_blocks(index):
-			if block_x + CRATE_BLOCK > box.end.x - ROW_PADDING:
+			if block_x + CRATE_BLOCK > box.end.x:
 				break
 			var square := Rect2(block_x, baseline - CRATE_BLOCK, CRATE_BLOCK, CRATE_BLOCK)
 			if block >= 1.0:
@@ -640,9 +652,9 @@ func draw_details(index: int, box: Rect2, clip: Rect2) -> void:
 
 # An open row's Place lines, from the first baseline (`line.position`) across `line.size.x`: each
 # Place's name (this one's in white), its role, this one's ASKS and its PAYS under the list's own
-# ASKS and PAYS heads (PAYS bright or dim, as `place_bright()`) and, at the right, its age; only
-# lines inside clip are drawn.
-func draw_places(index: int, line: Rect2, clip: Rect2) -> void:
+# ASKS and PAYS heads (shares of `columns`, the list's text span; PAYS bright or dim, as
+# `place_bright()`) and, at the right, its age; only lines inside clip are drawn.
+func draw_places(index: int, line: Rect2, columns: Rect2, clip: Rect2) -> void:
 	var palette := office.palette
 	var lines := place_lines(index)
 	for i in lines.size():
@@ -651,14 +663,15 @@ func draw_places(index: int, line: Rect2, clip: Rect2) -> void:
 			continue
 		office.draw_text(lines[i][0], baseline, Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT,
 			palette.value if i == 0 else palette.ink)
-		office.draw_text(lines[i][1], baseline + Vector2(line.size.x * ROLE_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
-			HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
-		office.draw_text(lines[i][2], baseline + Vector2(line.size.x * ASKS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
+		var column_at := func(share: float) -> Vector2: return Vector2(columns.position.x + columns.size.x * share, baseline.y)
+		office.draw_text(lines[i][1], column_at.call(ROLE_SHARE), Office.TEXT_SIZE, -1.0,
+			HORIZONTAL_ALIGNMENT_LEFT, palette.label)
+		office.draw_text(lines[i][2], column_at.call(ASKS_SHARE), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.value)
-		office.draw_text(lines[i][3], baseline + Vector2(line.size.x * PAYS_SHARE, 0.0), Office.TEXT_SIZE, -1.0,
+		office.draw_text(lines[i][3], column_at.call(PAYS_SHARE), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.value if place_bright(i, index) else palette.dim_ink)
 		office.draw_text(lines[i][4], baseline, Office.TEXT_SIZE, line.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
-			palette.dim_ink)
+			palette.label)
 
 
 # Right of the list: the ship in service's name, LOAD, GOODS and ROOM, the hold bar, then what's
@@ -673,14 +686,14 @@ func draw_ship_column(column: Rect2) -> void:
 	for pair: Array in column_pairs():
 		y += Office.TEXT_SIZE + Office.LINE_GAP / 2.0
 		office.draw_text(pair[0], Vector2(x, y), Office.TEXT_SIZE, COLUMN_LABEL_WIDTH, HORIZONTAL_ALIGNMENT_LEFT,
-			palette.dim_ink)
+			label_color())
 		office.draw_text(pair[1], Vector2(x + COLUMN_LABEL_WIDTH, y), Office.TEXT_SIZE, column.size.x - COLUMN_LABEL_WIDTH,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.value)
 	y += Office.LINE_GAP
 	var frame := Rect2(x, y, column.size.x, BAR_HEIGHT)
 	var cap_x := draw_hold_bar(frame)
 	y = frame.end.y + Office.TEXT_SIZE + CAP_OVERHANG
-	office.draw_text(CARGO_LABEL, Vector2(x, y), Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
+	office.draw_text(CARGO_LABEL, Vector2(x, y), Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, label_color())
 	if cap_x >= 0.0:
 		var label_width := office.text_width(FUEL_CAP_LABEL, Office.TEXT_SIZE)
 		office.draw_text(FUEL_CAP_LABEL, Vector2(clampf(cap_x - label_width / 2.0, x, frame.end.x - label_width), y),

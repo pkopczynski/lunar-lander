@@ -929,13 +929,13 @@ func market_area(body: Rect2) -> Rect2:
 
 
 # The TRADE screen's tabs at the top of the body, over a dim rule: the open tab outlined, inverted
-# while the cursor is on the tabs, the other one dim.
+# while the cursor is on the tabs, the other one in label ink.
 func draw_trade_tabs(body: Rect2) -> void:
 	var x := body.position.x
 	for tab: Screen in TRADE_TABS:
 		var label: String = TRADE_TAB_LABELS[tab]
 		var box := Rect2(x, body.position.y, text_width(label, TEXT_SIZE) + 2.0 * TAB_PADDING, TAB_HEIGHT)
-		var color := palette.dim_ink
+		var color := palette.label
 		if tab == screen:
 			color = BLACK if on_trade_tabs else palette.ink
 			if on_trade_tabs:

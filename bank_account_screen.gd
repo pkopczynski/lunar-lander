@@ -112,7 +112,7 @@ func draw(area: Rect2) -> void:
 	office.draw_label_value(BALANCE_LABEL, Economy.eur(economy.balance), Vector2(area.position.x, y), Office.STAT_SIZE)
 
 	var column := list_area(area)
-	list.follow(column.size.y)
+	list.begin_draw(column.size.y)
 	var selected_index := list.selected_index()
 	# Drawing has no clipping, so tints are cut to the column and lines outside it are skipped.
 	y = column.position.y - list.scroll
@@ -124,8 +124,9 @@ func draw(area: Rect2) -> void:
 		var color := Office.BLACK if selected else Office.GREEN
 		var baseline := Vector2(row.position.x + ROW_PADDING, row.get_center().y + Office.TEXT_SIZE / 2.0)
 		var width := row.size.x - 2.0 * ROW_PADDING
+		var name_x := list.draw_chevron(office.terminal, transaction, row, baseline, Office.TEXT_SIZE, column, color)
 		if ExpandableList.line_fits(baseline.y, Office.TEXT_SIZE, column):
-			office.draw_text(transaction.label(), baseline, Office.TEXT_SIZE, width,
+			office.draw_text(transaction.label(), Vector2(name_x, baseline.y), Office.TEXT_SIZE, width - (name_x - baseline.x),
 				HORIZONTAL_ALIGNMENT_LEFT, color)
 			var amount := Economy.eur(transaction.payout)
 			office.draw_text(amount, baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT, amount_color(i))
@@ -137,7 +138,8 @@ func draw(area: Rect2) -> void:
 			# Open details grow from the row on a stronger tint, cut to their height so far.
 			var clip := Rect2(column.position.x, y, column.size.x, open_height).intersection(column)
 			ExpandableList.draw_clipped_rect(office.terminal, clip, column, Office.DETAILS_TINT)
-			draw_details(transaction, Vector2(baseline.x, y), width, clip)
+			var details := list.details_box(transaction, row, name_x, y, measure(transaction).y)
+			draw_details(transaction, details.position, details.size.x, clip)
 			y += open_height
 	list.draw_markers(office.terminal, column, Office.GREEN)
 
