@@ -130,8 +130,9 @@ func test_a_used_parachute_is_repacked_on_the_ship_page_for_10_percent_of_its_pr
 	check(economy().balance == 4000, "the repack costs €6 000, balance %s" % economy().balance)
 	check(office().notice() == "SPARROW 1'S PARACHUTE REPACKED", "a notice confirms, got '%s'" % office().notice())
 	check(hangar_screen().page_lines().has("PARACHUTE PACKED"), "the Ship page shows PACKED, got %s" % hangar_screen().page_lines())
-	check(hangar_screen().action_reason(HangarScreen.Action.REPACK_PARACHUTE) == HangarScreen.ALREADY_PACKED,
-		"a packed parachute can't be repacked, reasons %s" % hangar_screen().reasons())
+	await press(&"ui_accept")
+	check(office().popup == Office.PopupKind.NONE and hangar_screen().shown_reason() == HangarScreen.ALREADY_PACKED,
+		"a packed parachute can't be repacked, shows '%s'" % hangar_screen().shown_reason())
 	await press(&"ui_cancel")
 	await press(&"ui_cancel")
 	await open_bank_account()
@@ -165,14 +166,16 @@ func test_repack_is_allowed_with_contracts_but_blocked_for_a_wreck_or_without_th
 	economy().balance = 6000
 	await open_hangar()
 	await open_ship_page(ship)
-	check(hangar_screen().action_reason(HangarScreen.Action.REPACK_PARACHUTE) == "",
-		"Contracts don't block a repack, reasons %s" % hangar_screen().reasons())
+	check(not hangar_screen().label_of(HangarScreen.Action.REPACK_PARACHUTE) in hangar_screen().blocked(),
+		"Contracts don't block a repack, blocked %s" % hangar_screen().blocked())
 	economy().balance = 5000
-	check(hangar_screen().action_reason(HangarScreen.Action.REPACK_PARACHUTE) == ShipyardScreen.NOT_ENOUGH_MONEY % "€1 000",
-		"a repack needs the money, reasons %s" % hangar_screen().reasons())
+	await select_action(HangarScreen.Action.REPACK_PARACHUTE)
+	check(office().popup == Office.PopupKind.NONE and hangar_screen().shown_reason() == ShipyardScreen.NOT_ENOUGH_MONEY % "€1 000",
+		"a repack needs the money, shows '%s'" % hangar_screen().shown_reason())
 	ship.condition = 0.0
-	check(hangar_screen().action_reason(HangarScreen.Action.REPACK_PARACHUTE) == HangarScreen.WRECK_REASON,
-		"a Wreck can't be repacked, reasons %s" % hangar_screen().reasons())
+	await press(&"ui_accept")
+	check(hangar_screen().shown_reason() == HangarScreen.WRECK_REASON,
+		"a Wreck can't be repacked, shows '%s'" % hangar_screen().shown_reason())
 
 
 func test_repack_shows_only_with_a_parachute_and_never_in_a_workshop() -> void:

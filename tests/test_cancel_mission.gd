@@ -99,7 +99,9 @@ func test_offers_and_ship_swap_are_locked_during_the_mission_and_unlock_after_ca
 	var mule := hangar().buy(ShipType.MULE)
 	await open_hangar()
 	await open_ship_page(mule)
-	check(hangar_screen().reasons()[0] == "LOCKED: CONTRACTS ACCEPTED", "ship swap should be locked during the mission")
+	await select_action(HangarScreen.Action.PUT_IN_SERVICE)
+	check(office().popup == Office.PopupKind.NONE and hangar_screen().shown_reason() == "LOCKED: CONTRACTS ACCEPTED",
+		"ship swap should be locked during the mission")
 	await press(&"ui_cancel")
 	await press(&"ui_cancel")
 	await open_transport_offers()
@@ -109,7 +111,7 @@ func test_offers_and_ship_swap_are_locked_during_the_mission_and_unlock_after_ca
 	await press(&"ui_cancel")
 	await open_hangar()
 	await open_ship_page(mule)
-	check(hangar_screen().reasons()[0] == "", "ship swap should unlock after cancelling")
+	check(not "PUT IN SERVICE" in hangar_screen().blocked(), "ship swap should unlock after cancelling")
 	await put_in_service()
 	check(lander().ship_type == ShipType.MULE, "the Mule should be chosen after cancelling")
 

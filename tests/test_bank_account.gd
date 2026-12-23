@@ -54,6 +54,22 @@ func test_up_down_select_transactions_and_several_open_at_once_until_return_clos
 	check(bank().details(2).size() == 7, "the third should stay open, shows %s" % bank().details(2))
 
 
+func test_the_bank_account_always_opens_on_the_newest_transaction() -> void:
+	await deliver([known_offer(1, 0.0), known_offer(0, 1000.0), known_offer(2, 0.0)], 5.0)
+	await open_bank_account()
+	await press(&"ui_down")
+	await press(&"ui_down")
+	await press(&"ui_cancel")
+	await open_bank_account()
+	check(bank().list.selected_index() == 0, "reopening should select the newest transaction, on %d" % bank().list.selected_index())
+	await press(&"ui_down")
+	await press(&"ui_cancel")
+	await deliver([known_offer(1, 0.0)], 5.0)
+	await open_bank_account()
+	check(bank().list.selected_index() == 0 and bank().rows().size() == 4,
+		"a newer transaction should be selected on opening, on %d of %s" % [bank().list.selected_index(), bank().rows()])
+
+
 func test_escape_on_an_open_transaction_closes_it_then_returns_to_the_main_screen() -> void:
 	await deliver([known_offer(1, 0.0)], 5.0)
 	await open_bank_account()

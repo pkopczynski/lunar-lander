@@ -407,6 +407,8 @@ func open_screen(which: Screen) -> void:
 		transport_offers.focus = TransportOffersScreen.Column.OFFERS
 	elif which == Screen.MARKET:
 		market_screen.open()
+	elif which == Screen.BANK_ACCOUNT:
+		bank_account.open()
 	on_trade_tabs = false
 
 
@@ -993,8 +995,10 @@ func draw_main_lines(area: Rect2) -> void:
 
 
 # A button the player may not be able to take: its label and a price, inverted while selected.
-# A blocked one is dimmed, with its red reason under it; an unaffordable price is red.
-func draw_action(button: Rect2, label: String, price: String, selected: bool, reason := "", price_red := false) -> void:
+# A blocked one is dimmed, with its red reason under it unless show_reason is false (the Ship page
+# shows it only after Return); an unaffordable price is red.
+func draw_action(button: Rect2, label: String, price: String, selected: bool, reason := "", price_red := false,
+		show_reason := true) -> void:
 	var blocked := reason != ""
 	var lit := palette.dim_ink if blocked else palette.ink
 	if selected:
@@ -1009,7 +1013,7 @@ func draw_action(button: Rect2, label: String, price: String, selected: bool, re
 	draw_text(label, baseline, TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, label_color)
 	draw_text(price, baseline + Vector2(text_width(label, TEXT_SIZE), 0.0), TEXT_SIZE, -1.0,
 		HORIZONTAL_ALIGNMENT_LEFT, price_color)
-	if blocked:
+	if blocked and show_reason:
 		draw_text(reason, Vector2(button.position.x, button.end.y + LINE_GAP + TEXT_SIZE), TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.error)
 

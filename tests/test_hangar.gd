@@ -41,12 +41,37 @@ func test_return_on_a_ship_opens_its_ship_page() -> void:
 func test_the_ship_in_service_cant_be_sold() -> void:
 	await open_hangar()
 	await press(&"ui_accept")
-	check(hangar_screen().reasons() == PackedStringArray(["ALREADY IN SERVICE", "", "", "NO DAMAGE", "", "THE SHIP IN SERVICE CAN'T BE SOLD"]),
-		"every action but UPGRADES, FUEL and TEST FLIGHT should be blocked for an undamaged ship in service, reasons %s" % hangar_screen().reasons())
+	check(hangar_screen().blocked() == PackedStringArray(["PUT IN SERVICE", "REPAIR €0", "SELL €125 000"]),
+		"every action but UPGRADES, FUEL and TEST FLIGHT should be blocked for an undamaged ship in service, blocked %s" % hangar_screen().blocked())
 	await select_action(HangarScreen.Action.SELL)
 	check(office().popup == Office.PopupKind.NONE, "Return on a blocked SELL should not ask")
-	check(office().notice() == "THE SHIP IN SERVICE CAN'T BE SOLD", "Return should show the reason, got %s" % office().notice())
+	check(hangar_screen().shown_reason() == "THE SHIP IN SERVICE CAN'T BE SOLD", "Return should show the reason, got %s"
+		% hangar_screen().shown_reason())
 	check(hangar().ships.size() == 1 and economy().balance == 20000, "nothing should be sold")
+
+
+func test_a_blocked_actions_reason_shows_only_after_return_until_the_cursor_moves() -> void:
+	await open_hangar()
+	await press(&"ui_accept")
+	check(hangar_screen().reasons() == PackedStringArray(["", "", "", "", "", ""]),
+		"no reason should show before Return, shows %s" % hangar_screen().reasons())
+	await select_action(HangarScreen.Action.SELL)
+	check(hangar_screen().reasons() == PackedStringArray(["", "", "", "", "", "THE SHIP IN SERVICE CAN'T BE SOLD"]),
+		"Return on SELL should show only its reason, shows %s" % hangar_screen().reasons())
+	await press(&"ui_up")
+	check(hangar_screen().reasons() == PackedStringArray(["", "", "", "", "", ""]),
+		"moving the cursor should hide the reason, shows %s" % hangar_screen().reasons())
+	await press(&"ui_up")
+	await press(&"ui_accept")
+	check(hangar_screen().shown_reason() == "NO DAMAGE", "Return on REPAIR should show NO DAMAGE, shows '%s'"
+		% hangar_screen().shown_reason())
+	await press(&"ui_cancel")
+	await press(&"ui_accept")
+	await press(&"ui_down")
+	await press(&"ui_down")
+	await press(&"ui_down")
+	check(hangar_screen().selected_action().begins_with("REPAIR") and hangar_screen().shown_reason() == "",
+		"leaving the Ship page should hide the reason, shows '%s'" % hangar_screen().shown_reason())
 
 
 func test_put_in_service_swaps_instantly_and_each_ship_keeps_its_own_fuel() -> void:
@@ -54,7 +79,8 @@ func test_put_in_service_swaps_instantly_and_each_ship_keeps_its_own_fuel() -> v
 	lander().ship.fuel = 1200.0
 	var mule := await buy_ship(ShipType.MULE)
 	mule.fuel = 3000.0
-	check(hangar_screen().reasons()[0] == "", "a berth ship should be free to put in service")
+	check(hangar_screen().blocked() == PackedStringArray(["REPAIR €0"]), "a berth ship should be free to put in service, blocked %s"
+		% hangar_screen().blocked())
 	await select_action(HangarScreen.Action.PUT_IN_SERVICE)
 	check(office().popup_text() == "PUT MULE 1 IN SERVICE?", "the swap should ask first, got %s" % office().popup_text())
 	await press(&"ui_accept")
@@ -75,11 +101,11 @@ func test_put_in_service_is_blocked_with_contracts() -> void:
 	economy().balance = 400000
 	var mule := await buy_ship(ShipType.MULE)
 	economy().contracts.append(known_offer(1, 0.0))
-	check(hangar_screen().reasons()[0] == "LOCKED: CONTRACTS ACCEPTED", "Contracts should block the swap, reasons %s"
-		% hangar_screen().reasons())
+	check("PUT IN SERVICE" in hangar_screen().blocked(), "Contracts should block the swap, blocked %s" % hangar_screen().blocked())
 	await select_action(HangarScreen.Action.PUT_IN_SERVICE)
 	check(office().popup == Office.PopupKind.NONE, "Return on a locked PUT IN SERVICE should not ask")
-	check(office().notice() == "LOCKED: CONTRACTS ACCEPTED", "Return should show the reason, got %s" % office().notice())
+	check(hangar_screen().shown_reason() == "LOCKED: CONTRACTS ACCEPTED", "Return should show the reason, got %s"
+		% hangar_screen().shown_reason())
 	check(hangar().in_service != mule and lander().ship_type == ShipType.SPARROW, "the Sparrow should stay in service")
 
 
@@ -115,7 +141,7 @@ func test_selling_is_allowed_in_debt() -> void:
 	economy().balance = 250000
 	var sparrow := await buy_ship(ShipType.SPARROW)
 	economy().balance = -50000
-	check(hangar_screen().action_reason(HangarScreen.Action.SELL) == "", "debt should not block selling, reasons %s" % hangar_screen().reasons())
+	check(not "SELL €125 000" in hangar_screen().blocked(), "debt should not block selling, blocked %s" % hangar_screen().blocked())
 	await select_action(HangarScreen.Action.SELL)
 	await press(&"ui_accept")
 	check(economy().balance == 75000 and not sparrow in hangar().ships, "selling in debt should pay €125 000, balance %d"

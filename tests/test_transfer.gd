@@ -22,8 +22,7 @@ func test_a_ship_swap_leaves_the_goods_in_the_berth_and_the_market_deals_with_th
 	await open_ship_page(sparrow)
 	check(hangar_screen().page_lines().has("GOODS 12 CRATES"), "SPARROW 1's page should show its Goods, got %s"
 		% hangar_screen().page_lines())
-	check(hangar_screen().action_reason(HangarScreen.Action.PUT_IN_SERVICE) == "",
-		"Goods should never lock the Ship swap, got '%s'" % hangar_screen().action_reason(HangarScreen.Action.PUT_IN_SERVICE))
+	check(not "PUT IN SERVICE" in hangar_screen().blocked(), "Goods should never lock the Ship swap, blocked %s" % hangar_screen().blocked())
 	await put_in_service()
 	check(hangar().in_service == sparrow and sparrow.crates(Commodity.ORE) == 12, "the Ore should come back into service with SPARROW 1")
 
@@ -34,11 +33,11 @@ func test_a_ship_holding_goods_cant_be_sold() -> void:
 	hangar().load_goods(mule, Commodity.ORE, 3)
 	await press(&"ui_cancel")
 	await open_ship_page(mule)
-	check(hangar_screen().action_reason(HangarScreen.Action.SELL) == GOODS_FIRST,
-		"SELL should be blocked while MULE 1 holds Goods, got '%s'" % hangar_screen().action_reason(HangarScreen.Action.SELL))
+	check(hangar_screen().label_of(HangarScreen.Action.SELL) in hangar_screen().blocked(),
+		"SELL should be blocked while MULE 1 holds Goods, blocked %s" % hangar_screen().blocked())
 	await select_action(HangarScreen.Action.SELL)
-	check(office().popup == Office.PopupKind.NONE and office().notice() == GOODS_FIRST and office().notice_red,
-		"Return on SELL should only show the reason, got '%s'" % office().notice())
+	check(office().popup == Office.PopupKind.NONE and hangar_screen().shown_reason() == GOODS_FIRST,
+		"Return on SELL should only show the reason, got '%s'" % hangar_screen().shown_reason())
 	check(mule in hangar().ships, "MULE 1 should not be sold")
 
 
@@ -125,8 +124,8 @@ func test_a_transfer_is_allowed_with_contracts_whose_cargo_counts_in_the_room() 
 	await accept(offer)
 	await back_to_main()
 	var mule := await open_mule_transfer()
-	check(hangar_screen().action_reason(HangarScreen.Action.PUT_IN_SERVICE) == HangarScreen.CONTRACTS_LOCK,
-		"Contracts should still lock the Ship swap")
+	check(hangar_screen().blocked() == PackedStringArray(["PUT IN SERVICE", "REPAIR €0", "TEST FLIGHT"]),
+		"Contracts should still lock the Ship swap, blocked %s" % hangar_screen().blocked())
 	check(office().screen == Office.Screen.TRANSFER, "Contracts should not block TRANSFER GOODS")
 	hangar().load_goods(mule, Commodity.ORE, 100)
 	await move_to_row(ORE_ROW)
@@ -140,16 +139,15 @@ func test_a_wreck_cant_take_part_in_a_transfer() -> void:
 	var mule := await buy_ship(ShipType.MULE)
 	mule.condition = 0.0
 	await frames(1)
-	check(hangar_screen().action_reason(HangarScreen.Action.TRANSFER_GOODS) == HangarScreen.WRECK_REASON,
-		"a wrecked berthed ship can't transfer, got '%s'" % hangar_screen().action_reason(HangarScreen.Action.TRANSFER_GOODS))
+	await select_action(HangarScreen.Action.TRANSFER_GOODS)
+	check(office().screen == Office.Screen.SHIP_PAGE and hangar_screen().shown_reason() == HangarScreen.WRECK_REASON,
+		"a wrecked berthed ship can't transfer, got '%s'" % hangar_screen().shown_reason())
 	mule.condition = 1.0
 	hangar().in_service.condition = 0.0
 	await frames(1)
-	check(hangar_screen().action_reason(HangarScreen.Action.TRANSFER_GOODS) == HangarScreen.WRECK_IN_SERVICE_REASON,
-		"a wrecked ship in service can't transfer, got '%s'" % hangar_screen().action_reason(HangarScreen.Action.TRANSFER_GOODS))
-	await select_action(HangarScreen.Action.TRANSFER_GOODS)
-	check(office().screen == Office.Screen.SHIP_PAGE and office().notice() == HangarScreen.WRECK_IN_SERVICE_REASON,
-		"Return should only show the reason, got '%s'" % office().notice())
+	await press(&"ui_accept")
+	check(office().screen == Office.Screen.SHIP_PAGE and hangar_screen().shown_reason() == HangarScreen.WRECK_IN_SERVICE_REASON,
+		"a wrecked ship in service can't transfer, got '%s'" % hangar_screen().shown_reason())
 
 
 # Buys a Mule from the main screen and opens its TRANSFER GOODS screen. Returns the Mule.
