@@ -32,18 +32,18 @@ func test_test_flight_is_blocked_for_a_wreck_and_with_contracts() -> void:
 	mule.condition = 0.0
 	await open_hangar()
 	await open_ship_page(mule)
-	check(hangar_screen().action_reason(HangarScreen.Action.TEST_FLIGHT) == HangarScreen.WRECK_REASON,
-		"a Wreck's TEST FLIGHT should read %s" % HangarScreen.WRECK_REASON)
+	check("TEST FLIGHT" in hangar_screen().blocked(), "a Wreck's TEST FLIGHT should be blocked, blocked %s" % hangar_screen().blocked())
 	await select_action(HangarScreen.Action.TEST_FLIGHT)
-	check(office().popup == Office.PopupKind.NONE and office().notice() == HangarScreen.WRECK_REASON,
-		"Return on a Wreck's TEST FLIGHT should only show its reason")
+	check(office().popup == Office.PopupKind.NONE and hangar_screen().shown_reason() == HangarScreen.WRECK_REASON,
+		"Return on a Wreck's TEST FLIGHT should only show its reason, shows '%s'" % hangar_screen().shown_reason())
 
 	mule.condition = 1.0
-	check(hangar_screen().action_reason(HangarScreen.Action.TEST_FLIGHT) == "", "a sound berth ship can be test-flown")
+	check(not "TEST FLIGHT" in hangar_screen().blocked(), "a sound berth ship can be test-flown")
 	economy().contracts.append(known_offer(1, 0.0))
-	check(hangar_screen().action_reason(HangarScreen.Action.TEST_FLIGHT) == HangarScreen.CONTRACTS_LOCK,
-		"TEST FLIGHT should be blocked with Contracts")
+	check("TEST FLIGHT" in hangar_screen().blocked(), "TEST FLIGHT should be blocked with Contracts")
 	await select_action(HangarScreen.Action.TEST_FLIGHT)
+	check(hangar_screen().shown_reason() == HangarScreen.CONTRACTS_LOCK,
+		"Return should show the Contracts lock, shows '%s'" % hangar_screen().shown_reason())
 	check(office().popup == Office.PopupKind.NONE and office().showing, "a blocked TEST FLIGHT starts nothing")
 	check(hangar_screen().label_of(HangarScreen.Action.TEST_FLIGHT) == "TEST FLIGHT", "the action reads TEST FLIGHT")
 
