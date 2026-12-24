@@ -15,7 +15,7 @@ Every Place's Market: the Commodities, each Place's role for each, how a Market 
   | Electronics | €7 500 | Precious | Swingy (±25%) | Fragile | needs | needs | needs | produces |
 
   A Place that produces a Commodity is its Producer, one that needs it its Consumer, and otherwise it's neutral. Roles never change. Volatility is how far the Wander may take a price either way (below); Fragility is how many times the ship's Condition loss a Crate takes (Sturdy ×0, Delicate ×1, Fragile ×2).
-- **Middle price** = Base price × role factor (Producer ×0.7, neutral ×1.0, Consumer ×1.3) × Wander × Saturation × Event factor, kept between 0.3× and 5× the Base price. The Event factor is ×1 for now; Wander moves on its own and Saturation with each deal (below).
+- **Middle price** = Base price × role factor (Producer ×0.7, neutral ×1.0, Consumer ×1.3) × Wander × Saturation × Event factor, kept between 0.3× and 5× the Base price. Wander moves on its own, Saturation with each deal, and the Event factor with Market events (below); with no event under way it's ×1.
 - **Spread:** a Place asks the Middle price × 1.05 and pays the Middle price × 0.95, in whole euros per Crate (halves round up), so buying and selling at the same Place never pays. At the station, for example, Water (needed) asks €1 229 and pays €1 112 at a Wander of ×1, and Alloys (produced) asks €2 205 and pays €1 995.
 - **Buying and selling** happen at every Place, for the ship in service: Docked at the station (TRADE's MARKET tab) or Landed on a pad (its Workshop's MARKET, Unloading included), see [`office.md`](office.md); never during Loading or in flight. Each Place deals at its own prices, and a deal moves only that Place's. A deal is priced **Crate by Crate**: each Crate bought multiplies that Place and Commodity's Middle price by 1.004 before the next Crate is priced (its Saturation), and each Crate sold divides it by 1.004, compounding, so a big deal gets a worse average. The quote and the deal agree, and the Saturation stays after the deal, fading back (below). Stock and demand are unlimited. Money moves at once, one Bank account line per deal, naming the Place (`GOODS  STATION  BUY 24 ALLOYS`, `GOODS  MINE  SELL 12 ORE`). At the station, at a Wander of ×1, 24 Alloys cost €2 205 for the first Crate up to €2 417 for the last, €55 426 in all.
 - **Goods aboard:** Crates belong to the owned ship they're in, 100 kg each, and are part of its Load: they count in its total mass, its fuel cap, the maximum capacity (Goods and Cargo together), the full-Tank cargo, `OVERLOADED` and `FUEL LIMITED`. The **Room** is how many more Crates fit under the maximum capacity (less any Contracts' Cargo) and the Maximum weight (less the Contract load; fuel not counted). Goods stay aboard across any number of trips until sold: Unloading (at the right pad or a wrong one), cancelling a mission, a free flight and Recovery after Stranded leave them. They never stop an offer from being accepted other than by taking capacity. A purchase that would leave more fuel than the new fuel cap sells the excess back (Fuel buy-back, below). A crash loses every Crate aboard; Stranded keeps them. A Ship swap leaves them aboard the old ship in its berth, so a berthed ship works as storage; Contracts still lock the Ship swap, Goods don't. A ship holding Goods can't be sold (`SELL OR TRANSFER ITS GOODS FIRST`).
@@ -26,6 +26,42 @@ Every Place's Market: the Commodities, each Place's role for each, how a Market 
 - **Credit limit:** a purchase of Goods may take the balance down to −€20 000, also from a balance already in debt; past it the deal is refused with `NOT ENOUGH CREDIT: €x SHORT`. The check counts the net cost, the Goods less any fuel bought back, while TOTAL stays the Goods price. Selling Goods always works. Fuel, Repair, Recovery and fees may still go deeper; ships, upgrades and repacks still can't be bought below €0.
 - **Wander:** every 30 seconds of Market time, each Place and Commodity pair takes a random step that pulls it back toward ×1 (it keeps 85% of its distance from ×1, plus a random step of about a fifth of the band), kept within its Volatility band (Steady ±5%, Moderate ±12%, Swingy ±25%). It moves at every Place, whether the pilot is there or not, each pair on its own: no trend is shared across Places. A New career starts each pair at a random point in its band.
 - **Saturation fades** toward none with a half-life of 6 minutes of Market time, the same for every Commodity: a deal's push on the price halves as a power, so ×2 becomes ×1.41 after 6 minutes and ×1.19 after 12. A worked route recovers.
+- **Market events:** something happens on the planet and pushes particular Commodities at particular Places up or down. Each event is an entry from the **Event pool** (`event_pool.gd`): a headline, 0–3 **Effects** (a Place, or every Place, a Commodity and a peak factor), a weight for the draw (none for an entry that only ever follows another) and at most one Follow-up (the entry it may lead to, a chance and a delay from its start; stored, not acted on yet). An entry with no Effects is a Rumour and moves nothing. The first pool, all numbers placeholders: weight 1 unless noted, *R* a Rumour, ↳ a Follow-up-only entry (weight 0) with its parent's chance and delay.
+
+  | Entry | Effects (peak) | Follow-up |
+  |---|---|---|
+  | *R* GREENHOUSE PESTS SPOTTED IN THE VALLEY | none | 50%, 4 min → VALLEY CROP BLIGHT |
+  | ↳ VALLEY CROP BLIGHT | Food @ Valley ×2.5 | 40%, 8 min → FOOD SHORTAGE IN METROPOLIS |
+  | ↳ FOOD SHORTAGE IN METROPOLIS | Food @ Metropolis ×2 | |
+  | BUMPER HARVEST IN THE VALLEY | Food @ Valley ×0.5 | |
+  | *R* MINERS REPORT TREMORS | none | 60%, 4 min → CAVE-IN AT THE MINE |
+  | ↳ CAVE-IN AT THE MINE | Ore @ Mine ×3, Medicine @ Mine ×2.5 | 70%, 12 min → MINE REOPENS |
+  | ↳ MINE REOPENS | Ore @ Mine ×0.5 | |
+  | ICE SEAM STRUCK AT THE MINE | Water @ Mine ×0.4 | |
+  | RICH VEIN AT THE MINE | Ore @ Mine ×0.4 | |
+  | *R* SMELTER CREWS REPORT FAULTS | none | 60%, 4 min → STATION SMELTER BREAKDOWN |
+  | ↳ STATION SMELTER BREAKDOWN | Alloys @ Station ×3, Ore @ Station ×0.5 | 60%, 10 min → SMELTER BACK ONLINE |
+  | ↳ SMELTER BACK ONLINE | Ore @ Station ×2 | |
+  | SMELTER OVERPRODUCTION | Alloys @ Station ×0.5 | |
+  | *R* CRACKS FOUND IN METROPOLIS RESERVOIR | none | 60%, 3 min → RESERVOIR LEAK IN METROPOLIS |
+  | ↳ RESERVOIR LEAK IN METROPOLIS | Water @ Metropolis ×3 | |
+  | *R* COUGHING REPORTED AT THE MINE | none | 50%, 4 min → FEVER AT THE MINE |
+  | ↳ FEVER AT THE MINE | Medicine @ Mine ×4 | 50%, 6 min → FEVER REACHES METROPOLIS |
+  | ↳ FEVER REACHES METROPOLIS | Medicine @ Metropolis ×3 | |
+  | MEDICAL SHIPMENT REACHES THE MINE | Medicine @ Mine ×0.5 | |
+  | BIOLAB CONTAMINATION IN THE VALLEY | Medicine @ Valley ×3 | |
+  | *R* FAB WORKERS THREATEN STRIKE | none | 50%, 4 min → FAB STRIKE IN METROPOLIS |
+  | ↳ FAB STRIKE IN METROPOLIS | Electronics @ Metropolis ×2.5 | |
+  | NEW FAB LINE IN METROPOLIS | Electronics @ Metropolis ×0.6 | |
+  | *R* METROPOLIS PLANS NEW DISTRICT | none | 70%, 5 min → CONSTRUCTION BOOM IN METROPOLIS |
+  | ↳ CONSTRUCTION BOOM IN METROPOLIS | Alloys @ Metropolis ×2.5 | |
+  | VALLEY IRRIGATION PROJECT | Alloys @ Valley ×2, Electronics @ Valley ×2 | |
+  | *R* SUNSPOT ACTIVITY RISING (weight 0.5) | none | 40%, 3 min → SOLAR STORM |
+  | ↳ SOLAR STORM | Electronics @ every Place ×1.8 | |
+  | SUPPLY FREIGHTER AT THE STATION | Food @ Station ×0.5, Water @ Station ×0.5 | |
+
+- **The event curve:** from the moment an event fires, each of its Effects rises from ×1 to its peak over 2 minutes of Market time, holds at the peak for a random 6–10 minutes (rolled once per event), then fades back to ×1 over 8 minutes, and the event ends. Both slopes are straight lines. The Effect multiplies into the Middle price on top of Wander and Saturation, and the 0.3×–5× clamp still holds: FEVER AT THE MINE's ×4 on Medicine, needed there, stops at 5× its Base price. Like Wander, it stands still while the Office or the Title screen shows. A Rumour is under way for the same time and moves nothing.
+- **The draw:** for now an event fires only from the Tester panel's NEXT MARKET EVENT, which draws at once: a weighted random pick among the drawable entries, skipping any entry that would move a Place and Commodity pair an event under way already moves (every Place counts for an every-Place Effect) and the entry drawn last. The events under way (each one's entry, start and rolled hold) and the last entry drawn are saved with the Career; a save from before events has none under way and none drawn.
 - **Last-seen prices:** the pilot knows every other Place's prices only as they were when last there. While Docked at the station or Landed on a pad, that Place's whole board (what it asks and pays for all six Commodities) is live and recorded, the pilot's own deals included; undocking or taking off freezes it, stamped with the Market time. Flying past or approaching records nothing. A New career starts having seen all four Places at its start. What the pilot knows belongs to the Career, not a ship: a Ship swap changes nothing. An open row on the Market lists every Place, this one on top with its role and what it ASKS and PAYS now and `NOW`; the others show their role and only their last-seen PAYS with its **Price age**, bright when it's more than this Place asks now and dim otherwise. Every Place's role always shows, however old its prices.
 - **Price age** is Market time since the snapshot, in in-game time: 30 real seconds is an hour, whole hours rounded down (`3 H AGO`), and in days past a day (`2 D AGO`). Like the Market time it stops while the Office shows.
 - **Market time** is the world's time, real seconds while the world runs: the Market stops while the Office or the Title screen pauses the world, so reading the Terminal never costs a price, and runs while flying and while a pad's Workshop shows. It isn't the planet clock's local time. Wander, Saturation, the Market time and each Place's last-seen prices with their stamp are saved with the Career; a save from before prices wandered keeps its Saturation, starts each Wander at a random point in its band and has seen all four Places as loaded.

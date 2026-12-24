@@ -19,8 +19,8 @@ extends Node
 # `SATURATION_HALF_LIFE`. Neither emits `changed`: the next Career change saves them.
 #
 # Prices: the Middle price is the Base price × the Place's role factor (Producer ×0.7, neutral ×1,
-# Consumer ×1.3) × Wander × Saturation × the Event factor (×1 until Market events exist), clamped
-# to 0.3×–5× the Base price. A Place asks the Middle price × 1.05 and pays × 0.95, in whole euros
+# Consumer ×1.3) × Wander × Saturation × the Event factor (below), clamped to 0.3×–5× the Base
+# price. A Place asks the Middle price × 1.05 and pays × 0.95, in whole euros
 # (halves rounded up): that Spread is why buying and selling at one Place never pays.
 #
 # Deals: `quote(place, commodity, crates, conditions)` prices buying (crates above 0) or selling
@@ -29,6 +29,17 @@ extends Node
 # divides it, compounding, so a big deal gets a worse average. `trade(quote)` makes
 # the quoted deal's Saturation stick and emits `changed`, so the CareerSave writes; the money and the
 # Crates are the Economy's and the Hangar's, which the Office moves.
+#
+# Market events (`events`, each a `Market.Event`): an Event pool entry (`EventPool`) fired at a
+# world time, rolling a hold of `EVENT_HOLD_MIN`–`EVENT_HOLD_MAX`. Each of its Effects multiplies its
+# pair's Event factor, rising from ×1 to its peak over `EVENT_RISE`, holding, then fading back over
+# `EVENT_FADE`, after which the event ends (in `advance()`, so it pauses with world time). Events on one
+# pair multiply. `fire_next()` is the draw (weighted by each entry's weight, skipping entries that would
+# move a pair an event under way moves and the last entry drawn, `last_drawn`): the Tester panel's
+# NEXT MARKET EVENT, and later the event timer. `fire_named()` fires an entry whatever is under way
+# (tests, and later Follow-ups), `add_event()` puts one back as the CareerSave restores it. Firing
+# emits `changed`; an event ending doesn't. A Rumour (an entry without Effects) is under way for the same
+# time and moves nothing.
 #
 # API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
 # `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
@@ -63,6 +74,12 @@ const WANDER_STEP_SHARE := 0.2
 const SATURATION_HALF_LIFE := 360.0
 # Seconds of world time to one in-game hour of Price age.
 const HOUR_SECONDS := 30.0
+# A Market event's curve, in seconds of world time: each Effect rises from ×1 to its peak, holds there
+# a random time in the hold range, then fades back to ×1, and the event ends.
+const EVENT_RISE := 120.0
+const EVENT_HOLD_MIN := 360.0
+const EVENT_HOLD_MAX := 600.0
+const EVENT_FADE := 480.0
 
 # Seedable, so tests are deterministic.
 var rng := RandomNumberGenerator.new()
@@ -74,6 +91,10 @@ var _wander: Array[Array] = []
 var _saturation: Array[Array] = []
 # Last-seen prices: per Place (places() order), its board when the pilot was last there.
 var _seen: Array[Board] = []
+# The Market events under way, oldest first.
+var events: Array[Event] = []
+# The entry the last draw picked (`fire_next()`), never picked twice in a row; null before any draw.
+var last_drawn: EventPool.Entry
 
 @onready var lander: Lander = $"../Lander"
 @onready var clock: PlanetClock = $"../PlanetClock"
@@ -105,6 +126,26 @@ class Quote:
 
 	func buying() -> bool:
 		return crates > 0
+
+
+# A Market event under way: its Event pool entry, the world time it started and the hold it rolled.
+class Event:
+	var entry: EventPool.Entry
+	var started := 0.0
+	var hold := 0.0
+
+	func ends() -> float:
+		return started + EVENT_RISE + hold + EVENT_FADE
+
+	# Where one of its Effects has pushed the price at this world time: ×1 up to the peak over the
+	# rise, the peak through the hold, back to ×1 over the fade.
+	func factor(effect: EventPool.Effect, time: float) -> float:
+		var since := time - started
+		if since < EVENT_RISE:
+			return lerpf(1.0, effect.peak, maxf(since, 0.0) / EVENT_RISE)
+		if since < EVENT_RISE + hold:
+			return effect.peak
+		return lerpf(effect.peak, 1.0, minf((since - EVENT_RISE - hold) / EVENT_FADE, 1.0))
 
 
 static func places() -> Array[Location]:
@@ -150,13 +191,16 @@ func _physics_process(delta: float) -> void:
 
 
 # World time moves on by this many seconds: each pair takes a Wander step at every whole
-# WANDER_INTERVAL passed.
+# WANDER_INTERVAL passed, and events past their fade end.
 func advance(seconds: float) -> void:
 	var steps := floori((world_time + seconds) / WANDER_INTERVAL) - floori(world_time / WANDER_INTERVAL)
 	world_time += seconds
 	fade_saturation(seconds)
 	for i in steps:
 		step_wander()
+	for i in range(events.size() - 1, -1, -1):
+		if world_time >= events[i].ends():
+			events.remove_at(i)
 
 
 # Every pair's Saturation fades toward ×1 over this many seconds: its push on the price (as a power)
@@ -249,9 +293,14 @@ func saturation(place: Location, commodity: Commodity) -> float:
 	return _saturation[at.x][at.y]
 
 
-# Market events will move this; until then every price is at ×1.
-func event_factor(_place: Location, _commodity: Commodity) -> float:
-	return 1.0
+# Where the events under way have pushed this pair's price now: ×1 with none.
+func event_factor(place: Location, commodity: Commodity) -> float:
+	var factor := 1.0
+	for event in events:
+		for effect in event.entry.effects:
+			if effect.hits(place, commodity):
+				factor *= event.factor(effect, world_time)
+	return factor
 
 
 func set_wander(place: Location, commodity: Commodity, factor: float) -> void:
@@ -329,3 +378,68 @@ func seen_at(place: Location) -> float:
 # A Place's Price age in whole in-game hours, rounded down.
 func price_age_hours(place: Location) -> int:
 	return floori((world_time - seen_at(place)) / HOUR_SECONDS)
+
+
+# Market events
+
+# The next draw fires now: a weighted random pick among the drawable entries, skipping any that would
+# move a pair an event under way already moves, and the last entry drawn. Returns the entry fired, or
+# null when none can be. The Tester panel's NEXT MARKET EVENT.
+func fire_next() -> EventPool.Entry:
+	var busy := busy_pairs()
+	var candidates: Array[EventPool.Entry] = []
+	var total := 0.0
+	for each in EventPool.ALL:
+		if each.drawable() and each != last_drawn and not each.pairs().any(func(at: Vector2i) -> bool: return at in busy):
+			candidates.append(each)
+			total += each.weight
+	if candidates.is_empty():
+		return null
+	var roll := rng.randf() * total
+	var picked := candidates[-1]
+	for each in candidates:
+		roll -= each.weight
+		if roll < 0.0:
+			picked = each
+			break
+	last_drawn = picked
+	fire(picked)
+	return picked
+
+
+# The named entry fires now, whatever else is under way. For tests.
+func fire_named(headline: String) -> Event:
+	return fire(EventPool.named(headline))
+
+
+# An entry fires now, rolling its hold; the CareerSave writes.
+func fire(entry: EventPool.Entry) -> Event:
+	var event := add_event(entry, world_time, rng.randf_range(EVENT_HOLD_MIN, EVENT_HOLD_MAX))
+	changed.emit()
+	return event
+
+
+# An event under way from this world time with this hold, as fired or as the CareerSave restores it.
+func add_event(entry: EventPool.Entry, started: float, hold: float) -> Event:
+	var event := Event.new()
+	event.entry = entry
+	event.started = started
+	event.hold = hold
+	events.append(event)
+	return event
+
+
+# Every pair an event under way moves.
+func busy_pairs() -> Array[Vector2i]:
+	var busy: Array[Vector2i] = []
+	for event in events:
+		busy.append_array(event.entry.pairs())
+	return busy
+
+
+# The headlines of the events under way, oldest first.
+func event_headlines() -> PackedStringArray:
+	var headlines := PackedStringArray()
+	for event in events:
+		headlines.append(event.entry.headline)
+	return headlines

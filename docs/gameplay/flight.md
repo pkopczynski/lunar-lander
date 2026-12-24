@@ -44,6 +44,7 @@ Tuning values are constants at the top of each script: world layout in `world.gd
   - **BACK TO STATION** (action): the ship is Docked in the parking spot, upright and at rest, keeping fuel, Condition, Load and Contracts (the delivery clock keeps running), free; the usual "ENTER THE OFFICE?" popup follows once the panel closes.
   - **BACK TO PAD** (action): from anywhere in flight, deep space included, the ship is Landed on the current location's pad, upright and at rest, keeping its ship, fuel and Load. As on a real landing, unloading starts while delivering and "ENTER THE WORKSHOP?" follows.
   - Both teleports are dimmed while the ship is Crashed, Stranded or Docked, and while the Terminal shows (the Office or a Workshop); BACK TO STATION also while unloading on a pad.
+  - **NEXT MARKET EVENT** (action, always available): fires the Market's next draw at once, starting a Market event (see [`market.md`](market.md)).
 - There is no win state: the Bank account balance is the only measure of a Career, and a crash costs money but doesn't end it. You can fly between the station and the pad, docking and landing as often as you like.
 
 Deliberately not built yet: a score or high-score table, HUD readouts (speed, altitude), terrain generation, sound, explosions, multiple levels.

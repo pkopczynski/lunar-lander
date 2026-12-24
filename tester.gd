@@ -19,8 +19,9 @@ extends CanvasLayer
 # The switches act from outside through the owners' public operations: Auto-refuel tops the ship in
 # service's fuel up to its fuel cap every frame (`Hangar.top_up()`), Auto-repair repairs it after each
 # `Lander.damaged` (`Hangar.repair()`), Immune sets `Lander.immune`. The money options are Tester
-# adjustments (`Economy.make_tester_adjustment()`), and the teleports are `Lander.return_to_station()`
-# and `Lander.reset_to_pad()`. `tag_text()` is the `TESTER: FUEL · REPAIR · IMMUNE` marker the HUD
+# adjustments (`Economy.make_tester_adjustment()`), the teleports are `Lander.return_to_station()`
+# and `Lander.reset_to_pad()`, and NEXT MARKET EVENT fires the Market's next draw at once
+# (`Market.fire_next()`). `tag_text()` is the `TESTER: FUEL · REPAIR · IMMUNE` marker the HUD
 # and the Terminal header show while Tester mode is on; `changed` tells them to redraw.
 # Attached to `Tester`; process mode Always. Must stay below `Lander` in `main.tscn`, so Auto-refuel
 # tops up after the Lander has burnt fuel in the same frame.
@@ -81,6 +82,7 @@ var stopped: Dictionary[Node, ProcessMode] = {}
 @onready var hangar: Hangar = $"../Hangar"
 @onready var economy: Economy = $"../Economy"
 @onready var office: Office = $"../Office"
+@onready var market: Market = $"../Market"
 @onready var panel: Control = $Panel
 
 
@@ -92,6 +94,7 @@ func _ready() -> void:
 	add_option(Economy.eur(-ADJUSTMENT), Kind.ACTION, always, economy.make_tester_adjustment.bind(-ADJUSTMENT))
 	add_option("BACK TO STATION", Kind.ACTION, can_return_to_station, lander.return_to_station)
 	add_option("BACK TO PAD", Kind.ACTION, can_teleport, lander.reset_to_pad)
+	add_option("NEXT MARKET EVENT", Kind.ACTION, always, market.fire_next)
 	lander.damaged.connect(repair_after_loss)
 	panel.draw.connect(draw_panel)
 	panel.visible = false

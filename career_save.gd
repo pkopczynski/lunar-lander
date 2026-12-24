@@ -11,8 +11,9 @@ extends Node
 # Goods per Commodity name as its Crates and, for Delicate and Fragile ones, each Crate's condition), the per-type name counters, the ship in service, the offer
 # pool with each offer's time left, the next offer number, the Contracts and the delivery phase, the
 # planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
-# Wander and Saturation, by Place and Commodity name, its world time, and each Place's last-seen
-# prices with the world time they were seen at), and the flight-under-way marker
+# Wander and Saturation, by Place and Commodity name, its world time, each Place's last-seen
+# prices with the world time they were seen at, the Market events under way (entry, start, hold) and
+# the last entry drawn), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -49,7 +50,7 @@ const TEMP_FILE := "career.json.tmp"
 const BAD_FILE := "career.bad.json"
 const DEFAULT_FOLDER := "user://"
 # The save format's version; bump it, and add a step to migrate(), whenever the format changes.
-const VERSION := 4
+const VERSION := 5
 const MAX_TRANSACTIONS := 200
 
 const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passengers", &"cargo_mass",
@@ -216,6 +217,13 @@ static func migrate(data: Dictionary) -> Dictionary:
 						if pair is Dictionary:
 							pair.erase("wander")
 		version = 4
+	# 4 → 5: Market events. A version 4 save had none: no event is under way and none was drawn yet.
+	if version == 4:
+		var market_data: Variant = data.get("market", {})
+		if market_data is Dictionary:
+			market_data.events = []
+			market_data.last_drawn = ""
+		version = 5
 	data.version = version
 	return data
 
@@ -299,12 +307,18 @@ static func build_goods(ship: OwnedShip) -> Dictionary:
 	return goods
 
 
-# Per Place name, per Commodity name: its Wander and Saturation; the world time (`world_time`); and
-# per Place name its last-seen prices (`last_seen`: `asks` and `pays` per Commodity name, and the
-# world time they were seen at, `seen_at`).
+# Per Place name, per Commodity name: its Wander and Saturation; the world time (`world_time`); per
+# Place name its last-seen prices (`last_seen`: `asks` and `pays` per Commodity name, and the world
+# time they were seen at, `seen_at`); the Market events under way (`events`: each one's entry by
+# headline, the world time it `started` and the `hold` it rolled) and the last entry drawn
+# (`last_drawn`, its headline, "" before any draw).
 func build_market() -> Dictionary:
 	var last_seen := {}
-	var data := {"world_time": market.world_time, "last_seen": last_seen}
+	var events := []
+	for event in market.events:
+		events.append({"entry": event.entry.headline, "started": event.started, "hold": event.hold})
+	var data := {"world_time": market.world_time, "last_seen": last_seen, "events": events,
+		"last_drawn": market.last_drawn.headline if market.last_drawn else ""}
 	for place in Market.places():
 		var pairs := {}
 		var asks := {}
@@ -433,9 +447,10 @@ func restore_economy(data: Dictionary) -> void:
 	economy.resume(phase if phase != null else Economy.Phase.NONE)
 
 
-# A pair or factor the save doesn't hold keeps the Market's own: a New career's. Every Place is seen
-# as restored, then the save's last-seen prices replace that where it holds them whole: a save
-# without them (an older one) has seen every Place on load.
+# A pair or factor the save doesn't hold keeps the Market's own: a New career's. Events whose entry
+# the Event pool no longer has are dropped. Every Place is seen as restored, then the save's
+# last-seen prices replace that where it holds them whole: a save without them (an older one) has
+# seen every Place on load.
 func restore_market(data: Dictionary) -> void:
 	market.world_time = float(data.get("world_time", 0.0))
 	for place in Market.places():
@@ -450,6 +465,14 @@ func restore_market(data: Dictionary) -> void:
 				market.set_wander(place, commodity, float(pair.wander))
 			if pair.has("saturation"):
 				market.set_saturation(place, commodity, float(pair.saturation))
+	var events: Variant = data.get("events", [])
+	if events is Array:
+		for event: Variant in events:
+			var entry := EventPool.named(str(event.get("entry", ""))) if event is Dictionary else null
+			if entry:
+				market.add_event(entry, float(event.get("started", market.world_time)),
+					float(event.get("hold", Market.EVENT_HOLD_MIN)))
+	market.last_drawn = EventPool.named(str(data.get("last_drawn", "")))
 	market.see_all()
 	var last_seen: Variant = data.get("last_seen", {})
 	if last_seen is Dictionary:

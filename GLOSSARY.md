@@ -251,7 +251,7 @@ A commodity's price per crate before any place's role or the market's movements:
 _Avoid_: List price, standard price
 
 **Middle price**:
-The price between what a place asks and what it pays: the base price × the place's role × the market's movements, kept between 0.3× and 5× the base price.
+The price between what a place asks and what it pays: the base price × the place's role × the market's movements (wander, saturation and any market event's effects), kept between 0.3× and 5× the base price.
 _Avoid_: Mid, fair price
 
 **Market price**:
@@ -269,6 +269,18 @@ _Avoid_: Drift (that's the planet clock's), fluctuation, noise
 **Saturation**:
 How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average. It fades back toward none with a half-life of 6 minutes while the world runs.
 _Avoid_: Slippage, price impact
+
+**Market event**:
+Something happening on the planet that pushes particular commodities' prices at particular places up or down for a while: each of its effects rises from ×1 to its peak over 2 real minutes, holds there 6 to 10, then fades back over 8, and the event ends. Its time is world time, so it stands still while the office shows. One comes from a draw out of the event pool (for now only the tester panel's NEXT MARKET EVENT).
+_Avoid_: Crisis, incident
+
+**Event pool**:
+The hand-written list of every market event that can happen: each entry has a headline, up to three effects, a weight for the draw (none for an entry that only ever follows another) and at most one follow-up. The draw picks by weight, never the entry it picked last, and never one that would move a commodity at a place another event already moves.
+_Avoid_: Event table, event deck
+
+**Effect**:
+One price a market event moves: a commodity at one place, or at every place, and the peak factor it's pushed to. It multiplies into the middle price on top of the wander and saturation, still kept between 0.3× and 5× the base price.
+_Avoid_: Modifier, impact
 
 **Last-seen prices**:
 A place's asking and paying prices for every commodity as the pilot saw them when last docked or landed there, with their price age. While the ship is there they're live, the pilot's own deals included; they freeze on undocking or take-off, and flying past records nothing. A new career starts having seen all four places. They're the career's, so a ship swap changes nothing.

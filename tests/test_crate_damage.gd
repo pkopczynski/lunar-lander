@@ -166,7 +166,7 @@ func test_continue_brings_back_each_crates_condition() -> void:
 	hangar().load_goods(ship, Commodity.ELECTRONICS, 3)
 	hangar().load_goods(ship, Commodity.ELECTRONICS, 1, 0.38)
 	await frames(1)
-	check(int(read_save().get("version", 0)) == 4, "the save should be version 4, got %s" % read_save().get("version"))
+	check(int(read_save().get("version", 0)) >= 4, "the save should be version 4 or later, got %s" % read_save().get("version"))
 	await open_title()
 	await press(&"ui_accept")
 	await wait_for_terminal()
