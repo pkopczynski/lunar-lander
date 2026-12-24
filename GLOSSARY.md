@@ -322,6 +322,14 @@ _Avoid_: Fuel dump, refund
 How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. The check counts the net cost: the goods less any fuel buy-back. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
 _Avoid_: Overdraft, loan
 
+**Debt clock**:
+How long the balance has been below €0 without a break, in real seconds of play: it runs in flight and in a workshop, never while the office or title screen shows. After 5 minutes in debt the first debt notice is due; it shows only on the next arrival (Docked, Landed or Recovery, never a test flight's). Any transaction that leaves the balance at €0 or above resets it, so a new debt starts again from the first notice. Saved with the career.
+_Avoid_: Debt timer, countdown
+
+**Debt notice**:
+The red full-screen panel over the terminal that a due stage of the debt clock shows on arrival, opening the office (or the pad's workshop, even after No) by itself. The first one, DEBT NOTICE, says what the pilot owes and that their spare assets will be confiscated if they don't pay it back within 10 H. Only RETURN on its one button, UNDERSTOOD, closes it.
+_Avoid_: Warning, popup, alert
+
 **Spread**:
 The gap between what a place asks (the middle price + 5%) and what it pays (− 5%), so buying and selling at the same place never pays.
 _Avoid_: Margin, fee, commission

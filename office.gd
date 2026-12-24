@@ -7,8 +7,12 @@ extends CanvasLayer
 # while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. After
 # an Abandoned flight the CareerSave sets `flight_abandoned`, and the main screen says
 # FLIGHT_ABANDONED_TEXT (`main_notice()`) until the Office closes. Buying, selling and the Ship swap go through the Hangar's and the
-# Economy's named operations; it never edits an owned ship itself. It never opens by itself: the
-# Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
+# Economy's named operations; it never edits an owned ship itself. It never opens by itself but on an
+# arrival with a Debt clock stage due (`Economy.due_stage()`; `arrival_stage`): docking or landing on a pad
+# then opens it (the pad's Workshop) whichever way the question is answered, and it, like Recovery, shows
+# the `DebtNotice` over the Terminal before anything else, marking the stage shown
+# (`show_due_notice()`); the notice takes every key until UNDERSTOOD. A Test flight's arrival never
+# does. The Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
 # `house_selected`; Down goes back) powers it off and opens the Title screen. While there's unseen
 # News (`Market.news_unseen`) the TRADE tile carries a white NEWS tag (`tile_tags()`,
 # `draw_corner_tag()`), as a Workshop's MARKET button does (`HangarScreen.tags()`); every frame a
@@ -242,6 +246,10 @@ var transfer_screen: TransferScreen
 var transport_offers: TransportOffersScreen
 var market_screen: MarketScreen
 var bank_account: BankAccountScreen
+var debt_notice: DebtNotice
+# The Debt clock stage that was due when the ship arrived (Docked or Landed) and was asked to enter,
+# shown whichever way the question is answered; NONE otherwise.
+var arrival_stage := Economy.DebtStage.NONE
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
@@ -262,10 +270,11 @@ func _ready() -> void:
 	transport_offers = TransportOffersScreen.new(self, economy)
 	market_screen = MarketScreen.new(self, market, economy, hangar)
 	bank_account = BankAccountScreen.new(self, economy)
+	debt_notice = DebtNotice.new(self, economy)
 	terminal.draw.connect(draw_terminal)
 	tester.changed.connect(terminal.queue_redraw)
 	lander.docked_at_station.connect(ask_to_enter)
-	lander.landed_on_pad.connect(ask_to_enter_workshop)
+	lander.landed_on_pad.connect(arrive_on_pad)
 	lander.recovery_requested.connect(recover)
 	economy.paid_out.connect(show_payout)
 
@@ -299,7 +308,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if powering:
 		return
-	if popup != PopupKind.NONE:
+	if showing and debt_notice.showing:
+		debt_notice.handle_input(event)
+		handled()
+	elif popup != PopupKind.NONE:
 		handle_popup_input(event)
 	elif not showing:
 		# R ends a Test flight at any moment, after asking.
@@ -505,6 +517,19 @@ func open() -> void:
 func recover() -> void:
 	hangar.recover()
 	open()
+	if not hangar.test_flight:
+		show_due_notice(economy.due_stage())
+
+
+# On an arrival with a Debt clock stage due, its Debt notice shows over the Terminal before anything
+# else, and the stage counts as shown.
+func show_due_notice(stage: Economy.DebtStage) -> void:
+	arrival_stage = Economy.DebtStage.NONE
+	if stage == Economy.DebtStage.NONE:
+		return
+	economy.show_debt_stage(stage)
+	debt_notice.open_stage(stage)
+	terminal.queue_redraw()
 
 
 # Powers the Terminal off, closes the Office, then calls after_closing: the flight
@@ -560,6 +585,7 @@ func close() -> void:
 	popup = PopupKind.NONE
 	flight_abandoned = false
 	payout_age = -1.0
+	debt_notice.close()
 	get_tree().paused = false
 
 
@@ -572,12 +598,15 @@ func drop_question() -> void:
 
 # Docking asks whether to enter the Office, over the flight view, once the ship is upright. The ship is held
 # until the ship is released: by No here, or by leaving the Office. A delivering ship is asked
-# too, so the mission can be cancelled.
+# too, so the mission can be cancelled. With a Debt clock stage due, either answer opens the Office on
+# its Debt notice.
 func ask_to_enter() -> void:
 	if hangar.test_flight:
 		ask_to_finish_test_flight()
 		return
-	if economy.phase != Economy.Phase.NONE and not economy.mission_under_way():
+	arrival_stage = economy.due_stage()
+	if economy.phase != Economy.Phase.NONE and not economy.mission_under_way() \
+			and arrival_stage == Economy.DebtStage.NONE:
 		return
 	ask_over_flight(null, PopupKind.ENTER_OFFICE, Choice.NO)
 
@@ -624,6 +653,13 @@ func enter_by_key() -> void:
 		open()
 
 
+# Landing on a pad is an arrival: with a Debt clock stage due (never on a Test flight), either answer
+# to the question opens the Workshop on its Debt notice.
+func arrive_on_pad() -> void:
+	arrival_stage = Economy.DebtStage.NONE if hangar.test_flight or showing else economy.due_stage()
+	ask_to_enter_workshop()
+
+
 # Landing on a pad (and Return while Landed) asks whether to enter its Workshop, over the flight
 # view, in the Workshop's orange. The ship is held until No, or until the Workshop is left; while
 # delivering too, since the Workshop doesn't stop unloading.
@@ -664,10 +700,14 @@ func show_popup(kind: PopupKind, default_button: Choice) -> void:
 
 func answer(choice: Choice) -> void:
 	match [popup, choice]:
-		[PopupKind.ENTER_OFFICE, Choice.YES]:
+		[PopupKind.ENTER_OFFICE, _] when choice == Choice.YES or arrival_stage != Economy.DebtStage.NONE:
+			var stage := arrival_stage
 			open()
-		[PopupKind.ENTER_WORKSHOP, Choice.YES]:
+			show_due_notice(stage)
+		[PopupKind.ENTER_WORKSHOP, _] when choice == Choice.YES or arrival_stage != Economy.DebtStage.NONE:
+			var stage := arrival_stage
 			open_workshop()
+			show_due_notice(stage)
 		[PopupKind.FINISH_TEST_FLIGHT, Choice.YES]:
 			finish_test_flight()
 		[PopupKind.ENTER_OFFICE, Choice.NO], [PopupKind.ENTER_WORKSHOP, Choice.NO], \
@@ -921,6 +961,8 @@ func draw_screen(view: Rect2) -> void:
 			palette.error if notice_red else palette.value)
 	if popup != PopupKind.NONE:
 		draw_popup(view)
+	if debt_notice.showing:
+		debt_notice.draw(view)
 
 
 # The payout float, its baseline ending at baseline_right (in the padding above the balance), in

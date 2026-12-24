@@ -31,6 +31,11 @@ extends Node
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
 # (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.
+# The Debt clock (`debt_seconds`, `debt_stage`, `stage_seconds`) counts the real seconds below €0 while
+# the tree isn't paused (`tick_debt_clock()`: in flight and a Workshop, never in the Office or on the
+# Title screen); `due_stage()` is what the next arrival shows (the first notice after
+# `DEBT_STAGE_SECONDS` in debt), the Office's arrival handlers mark it shown (`show_debt_stage()`), and
+# `record()` resets it all once the balance is at €0 or above. `set_debt_time()` is for tests.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
 # An offer ran out of time and left the pool without being accepted.
@@ -75,6 +80,12 @@ const UNLOADING_TEXT := "Unloading… %ds"
 
 # Each change of phase happens in one place, which checks the phase it leaves.
 enum Phase { NONE, LOADING, DELIVERING, UNLOADING }
+# The Debt clock's stages, in order: the last one shown. Later stages go at the end.
+enum DebtStage { NONE, FIRST_NOTICE }
+
+# A stage is due this many real seconds after the previous one was shown (the first notice: after
+# this long in debt). 300 s is 10 in-game hours of world time.
+const DEBT_STAGE_SECONDS := 300.0
 
 # May go negative.
 var balance := START_BALANCE
@@ -98,6 +109,11 @@ var loaded_at := 0.0
 var landed_at := 0.0
 var landed_location: Location
 var unloading_left := 0.0
+# The Debt clock: real seconds the balance has spent below €0 without a break, counted only while the
+# tree isn't paused; the last stage shown; and real seconds since it was shown.
+var debt_seconds := 0.0
+var debt_stage := DebtStage.NONE
+var stage_seconds := 0.0
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
@@ -114,6 +130,7 @@ func _ready() -> void:
 
 # Ticked in physics so the --fixed-fps tests stay deterministic.
 func _physics_process(delta: float) -> void:
+	tick_debt_clock(delta)
 	for offer in offers.duplicate():
 		offer.time_left -= delta
 		if offer.time_left <= 0.0:
@@ -292,11 +309,51 @@ func get_paid_for_ship(ship: OwnedShip) -> void:
 	record(Transaction.ship_sale(ship))
 
 
-# The one way the balance changes: by a Transaction, added newest first.
+# The one way the balance changes: by a Transaction, added newest first. One that leaves the balance
+# at €0 or above resets the Debt clock: a new debt starts again from the first notice.
 func record(transaction: Transaction) -> void:
 	transactions.push_front(transaction)
 	balance += transaction.payout
+	if balance >= 0:
+		set_debt_time(0.0)
+		debt_stage = DebtStage.NONE
 	changed.emit()
+
+
+# The Debt clock runs while the balance is below €0 and the tree isn't paused (never while the Office,
+# the Title screen or the Tester panel shows; a Workshop doesn't pause). A stage becoming due is a
+# Career change, so the save keeps it.
+func tick_debt_clock(delta: float) -> void:
+	if balance >= 0 or get_tree().paused:
+		return
+	var was_due := due_stage()
+	debt_seconds += delta
+	if debt_stage != DebtStage.NONE:
+		stage_seconds += delta
+	if due_stage() != was_due:
+		changed.emit()
+
+
+# The stage the next arrival shows, or NONE: the first notice once DEBT_STAGE_SECONDS in debt. Only
+# ever due: nothing happens until the pilot arrives somewhere.
+func due_stage() -> DebtStage:
+	if balance < 0 and debt_stage == DebtStage.NONE and debt_seconds >= DEBT_STAGE_SECONDS:
+		return DebtStage.FIRST_NOTICE
+	return DebtStage.NONE
+
+
+# The Debt notice for this stage appeared: it counts as shown, and the next stage's wait starts now.
+func show_debt_stage(stage: DebtStage) -> void:
+	debt_stage = stage
+	stage_seconds = 0.0
+	changed.emit()
+
+
+# Sets the seconds already spent in debt and since the last stage was shown, so tests needn't wait
+# real minutes. For tests, beside the Tester adjustment.
+func set_debt_time(in_debt: float, since_stage := 0.0) -> void:
+	debt_seconds = in_debt
+	stage_seconds = since_stage
 
 
 # How many euros short the balance is of paying this price without going below €0; 0 when it can.

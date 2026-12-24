@@ -91,6 +91,23 @@ none ──undocked (not a Test flight)──► under way {fuel, condition at u
 - Restored with it set: the ship in service gets the marker's fuel and Condition back (Docked at the station, as every restore), `Economy.cancel_mission(true)` cancels a DELIVERING mission's Contracts for the cancellation fee, each Transaction `abandoned`, and the Office's main screen shows `FLIGHT ABANDONED — CONTRACTS CANCELLED` until it closes (a free flight: no fee, no line); and the settled Career is saved at once, so it's settled only once.
 - Lifting off a pad doesn't set it: only undocking does. While the Office is open the ship is Docked, so leaving it for the Title screen is never an Abandoned flight.
 
+### Debt clock
+
+`Economy.debt_seconds`, `debt_stage` (`Economy.DebtStage`) and `stage_seconds`, saved with the Career (from save version 6):
+
+```
+not in debt ──a Transaction leaves the balance below €0──► in debt (counting)
+     ▲                                                         │ 5 min in debt
+     │                                                         ▼
+     │                                              first notice due ──next arrival──► FIRST_NOTICE shown
+     │                                                                                       │
+     └──────────── a Transaction leaves the balance at €0 or above (from any stage) ─────────┘
+```
+
+- The clock counts only while the tree isn't paused (`Economy.tick_debt_clock()`): never while the Office, the Title screen or the Tester panel shows, but in flight and in a Workshop.
+- A stage is only ever **due** (`Economy.due_stage()`); nothing happens in flight. It fires on the next arrival (Docked, Landed or Recovery, never a Test flight's), at most one per arrival, and counts as shown when its Debt notice appears (`Economy.show_debt_stage()`), which starts `stage_seconds`. The later stages (Confiscation, Bankruptcy) extend this from FIRST_NOTICE, each due 5 min after the one before was shown.
+- The reset is in `Economy.record()`, the one way the balance changes.
+
 ### Transport offer
 
 Generated (destination drawn first by pool share, the rest from that destination's Location profile) → listed with a time left → **expires**, or is **accepted** as a Contract (its time stops) → **removed** before loading (back to the pool in number order, same number, same time left) or **settled** at unloading, cancellation or a crash while it's aboard (gone for good, one Transaction).

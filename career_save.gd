@@ -14,7 +14,8 @@ extends Node
 # Wander and Saturation, by Place and Commodity name, its world time, each Place's last-seen
 # prices with the world time they were seen at, the Market events under way (entry, start, hold),
 # the last entry drawn, the event timer's next draw, the News list (headline, direction line, world
-# time) and the unseen-News marker), and the flight-under-way marker
+# time) and the unseen-News marker), the Debt clock (seconds in debt, the last stage shown by name and
+# seconds since it was shown), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -51,7 +52,7 @@ const TEMP_FILE := "career.json.tmp"
 const BAD_FILE := "career.bad.json"
 const DEFAULT_FOLDER := "user://"
 # The save format's version; bump it, and add a step to migrate(), whenever the format changes.
-const VERSION := 5
+const VERSION := 6
 const MAX_TRANSACTIONS := 200
 
 const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passengers", &"cargo_mass",
@@ -62,6 +63,7 @@ const TRANSACTION_FIELDS: Array[StringName] = [&"payout", &"reward", &"penalty",
 	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"buy_back", &"place", &"place_markup",
 	&"commodity", &"crates", &"first_price", &"last_price", &"crate_condition"]
 const DELIVERY_FIELDS: Array[StringName] = [&"delivery_time", &"loaded_at", &"landed_at", &"unloading_left"]
+const DEBT_FIELDS: Array[StringName] = [&"debt_seconds", &"stage_seconds"]
 
 # Where the save lives; "" turns saving off. Set it before the scene is ready.
 var folder := DEFAULT_FOLDER
@@ -231,6 +233,15 @@ static func migrate(data: Dictionary) -> Dictionary:
 			market_data.news = []
 			market_data.news_unseen = false
 		version = 5
+	# 5 → 6: the Debt clock. A version 5 save had none: its clock starts at zero (starting now, if its
+	# balance is already below €0), with no stage shown.
+	if version == 5:
+		var economy_data: Variant = data.get("economy", {})
+		if economy_data is Dictionary:
+			economy_data.debt_seconds = 0.0
+			economy_data.stage_seconds = 0.0
+			economy_data.debt_stage = "NONE"
+		version = 6
 	data.version = version
 	return data
 
@@ -262,8 +273,10 @@ func build_economy() -> Dictionary:
 		# Loading isn't kept: its Contracts come back not yet loaded.
 		"phase": Economy.Phase.find_key(Economy.Phase.NONE if economy.phase == Economy.Phase.LOADING else economy.phase),
 		"landed_location": economy.landed_location.name if economy.landed_location else "",
+		"debt_stage": Economy.DebtStage.find_key(economy.debt_stage),
 	}
 	data.merge(fields_of(economy, DELIVERY_FIELDS))
+	data.merge(fields_of(economy, DEBT_FIELDS))
 	return data
 
 
@@ -462,6 +475,9 @@ func restore_economy(data: Dictionary) -> void:
 	economy.next_offer_left = float(data.get("next_offer_left", 0.0))
 	set_fields(economy, data, DELIVERY_FIELDS)
 	economy.landed_location = location_named(data.get("landed_location", ""), null)
+	set_fields(economy, data, DEBT_FIELDS)
+	var stage: Variant = Economy.DebtStage.get(data.get("debt_stage", "NONE"))
+	economy.debt_stage = stage if stage != null else Economy.DebtStage.NONE
 	var phase: Variant = Economy.Phase.get(data.get("phase", "NONE"))
 	economy.resume(phase if phase != null else Economy.Phase.NONE)
 
