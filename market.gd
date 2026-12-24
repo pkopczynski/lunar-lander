@@ -37,9 +37,18 @@ extends Node
 # pair multiply. `fire_next()` is the draw (weighted by each entry's weight, skipping entries that would
 # move a pair an event under way moves and the last entry drawn, `last_drawn`): the Tester panel's
 # NEXT MARKET EVENT, and the event timer (below). `fire_named()` fires an entry whatever is under way
-# (tests, and later Follow-ups), `add_event()` puts one back as the CareerSave restores it. Firing
-# emits `changed`; an event ending doesn't. A Rumour (an entry without Effects) is under way for the same
-# time and moves nothing.
+# (tests), `add_event()` puts one back as the CareerSave restores it. Firing emits `changed`; an event
+# ending doesn't. A Rumour (an entry without Effects) is under way for the same time and moves nothing.
+#
+# Follow-ups: firing an entry with a Follow-up sets it pending (`pending`, each a `Market.Pending`),
+# due its delay after the start. `advance()` rolls each once it's due (`roll_follow_ups()`), apart from
+# the event timer: one that comes up fires through `follow()`, which goes through `fire()` too, so never
+# through `fire_next()` (it would move the timer and `last_drawn`). It's skipped if an Effect would move
+# a pair an unrelated event under way moves; on a pair its parent (the newest event under way of the
+# entry it follows) still moves, that Effect takes over: it starts from the parent's factor there (the
+# Event's `starts`) and the parent hands the Effect over (its `handed`), moving that pair no more. A
+# Follow-up that fails its roll or is skipped calls nothing: no News. It can outlast its parent.
+# `add_follow_up()` puts one back as the CareerSave restores it.
 #
 # The event timer: `advance()` draws (`fire_next()`) once world time reaches `next_draw`. A New career
 # (`_ready()`, or an older save on load) sets the first draw `FIRST_DRAW_MIN`–`FIRST_DRAW_MAX` in
@@ -126,6 +135,8 @@ var _seen: Array[Board] = []
 var events: Array[Event] = []
 # The entry the last draw picked (`fire_next()`), never picked twice in a row; null before any draw.
 var last_drawn: EventPool.Entry
+# The Follow-ups still to roll, in the order they were set.
+var pending: Array[Pending] = []
 # The world time of the event timer's next draw.
 var next_draw := 0.0
 # The last MAX_NEWS News items, newest first, and whether any came since a Market screen last showed.
@@ -172,24 +183,50 @@ class Quote:
 		return crates > 0
 
 
-# A Market event under way: its Event pool entry, the world time it started and the hold it rolled.
+# A Market event under way: its Event pool entry, the world time it started and the hold it rolled,
+# each Effect's starting factor (`starts`, in Effect order; ×1 unless it took over its pair from the
+# event's parent, and ×1 for any it doesn't list) and the Effects it has handed over to its own
+# Follow-up (`handed`, by index), which move nothing any more.
 class Event:
 	var entry: EventPool.Entry
 	var started := 0.0
 	var hold := 0.0
+	var starts: Array[float] = []
+	var handed: Array[int] = []
 
 	func ends() -> float:
 		return started + EVENT_RISE + hold + EVENT_FADE
 
-	# Where one of its Effects has pushed the price at this world time: ×1 up to the peak over the
-	# rise, the peak through the hold, back to ×1 over the fade.
-	func factor(effect: EventPool.Effect, time: float) -> float:
+	# Whether its Effect at this index still moves its pairs (not handed over to a Follow-up).
+	func moves(index: int) -> bool:
+		return not index in handed
+
+	# Where its Effect at this index has pushed the price at this world time: from its starting factor
+	# to the peak over the rise, the peak through the hold, back to ×1 over the fade.
+	func factor(index: int, time: float) -> float:
+		var peak := entry.effects[index].peak
 		var since := time - started
 		if since < EVENT_RISE:
-			return lerpf(1.0, effect.peak, maxf(since, 0.0) / EVENT_RISE)
+			var start := starts[index] if index < starts.size() else 1.0
+			return lerpf(start, peak, maxf(since, 0.0) / EVENT_RISE)
 		if since < EVENT_RISE + hold:
-			return effect.peak
-		return lerpf(effect.peak, 1.0, minf((since - EVENT_RISE - hold) / EVENT_FADE, 1.0))
+			return peak
+		return lerpf(peak, 1.0, minf((since - EVENT_RISE - hold) / EVENT_FADE, 1.0))
+
+	# Every pair the Effects it hasn't handed over move.
+	func pairs() -> Array[Vector2i]:
+		var all: Array[Vector2i] = []
+		for i in entry.effects.size():
+			if moves(i):
+				all.append_array(entry.effects[i].pairs())
+		return all
+
+
+# A Follow-up still to roll: the entry it follows from (`after`, whose `follow_up` it is) and the world
+# time it's due.
+class Pending:
+	var after: EventPool.Entry
+	var due := 0.0
 
 
 static func places() -> Array[Location]:
@@ -246,6 +283,7 @@ func advance(seconds: float) -> void:
 	for i in range(events.size() - 1, -1, -1):
 		if world_time >= events[i].ends():
 			events.remove_at(i)
+	roll_follow_ups()
 	if world_time >= next_draw:
 		fire_next()
 
@@ -344,9 +382,10 @@ func saturation(place: Location, commodity: Commodity) -> float:
 func event_factor(place: Location, commodity: Commodity) -> float:
 	var factor := 1.0
 	for event in events:
-		for effect in event.entry.effects:
-			if effect.hits(place, commodity):
-				factor *= event.factor(effect, world_time)
+		for i in event.entry.effects.size():
+			var effect := event.entry.effects[i]
+			if event.moves(i) and effect.hits(place, commodity):
+				factor *= event.factor(i, world_time)
 	return factor
 
 
@@ -467,9 +506,13 @@ func fire_named(headline: String) -> Event:
 	return fire(EventPool.named(headline))
 
 
-# An entry fires now, rolling its hold, and is announced as News; the CareerSave writes.
-func fire(entry: EventPool.Entry) -> Event:
-	var event := add_event(entry, world_time, rng.randf_range(EVENT_HOLD_MIN, EVENT_HOLD_MAX))
+# An entry fires now, rolling its hold, each Effect from its starting factor in `starts` (×1 for any
+# not listed), and is announced as News; its Follow-up, if any, is set to roll after its delay. The
+# CareerSave writes.
+func fire(entry: EventPool.Entry, starts: Array[float] = []) -> Event:
+	var event := add_event(entry, world_time, rng.randf_range(EVENT_HOLD_MIN, EVENT_HOLD_MAX), starts)
+	if entry.follow_up:
+		add_follow_up(entry, world_time + entry.follow_up.delay)
 	var item := add_news(entry.headline, direction_line(entry), world_time)
 	news_unseen = true
 	news.emit(item)
@@ -477,21 +520,76 @@ func fire(entry: EventPool.Entry) -> Event:
 	return event
 
 
-# An event under way from this world time with this hold, as fired or as the CareerSave restores it.
-func add_event(entry: EventPool.Entry, started: float, hold: float) -> Event:
+# An event under way from this world time with this hold, its Effects' starting factors and those
+# handed over, as fired or as the CareerSave restores it.
+func add_event(entry: EventPool.Entry, started: float, hold: float, starts: Array[float] = [],
+		handed: Array[int] = []) -> Event:
 	var event := Event.new()
 	event.entry = entry
 	event.started = started
 	event.hold = hold
+	event.starts = starts.duplicate()
+	event.handed = handed.duplicate()
 	events.append(event)
 	return event
+
+
+# The Follow-up of this entry is due at this world time, as fired or as the CareerSave restores it.
+func add_follow_up(after: EventPool.Entry, due: float) -> Pending:
+	var follow_up := Pending.new()
+	follow_up.after = after
+	follow_up.due = due
+	pending.append(follow_up)
+	return follow_up
+
+
+# Every Follow-up now due rolls its chance; one that comes up fires (`follow()`), one that doesn't
+# is forgotten, with no News.
+func roll_follow_ups() -> void:
+	for follow_up in pending.duplicate():
+		if world_time < follow_up.due:
+			continue
+		pending.erase(follow_up)
+		if rng.randf() < follow_up.after.follow_up.chance:
+			follow(follow_up.after)
+
+
+# The Follow-up of this entry fires now, apart from the event timer, unless one of its Effects would
+# move a pair an unrelated event under way moves: then it's skipped, with no News, and null returned.
+# An Effect on a pair its parent (the newest event under way of that entry) still moves takes over:
+# it starts from the parent's factor there, and the parent hands that Effect over.
+func follow(after: EventPool.Entry) -> Event:
+	var entry := EventPool.named(after.follow_up.entry)
+	var parent: Event = null
+	for event in events:
+		if event.entry == after:
+			parent = event
+	var held: Array[Vector2i] = []
+	for event in events:
+		if event != parent:
+			held.append_array(event.pairs())
+	var starts: Array[float] = []
+	var taken: Array[int] = []
+	for effect in entry.effects:
+		if effect.pairs().any(func(at: Vector2i) -> bool: return at in held):
+			return null
+		var start := 1.0
+		if parent:
+			for i in parent.entry.effects.size():
+				if parent.moves(i) and parent.entry.effects[i].pairs() == effect.pairs():
+					start = parent.factor(i, world_time)
+					taken.append(i)
+		starts.append(start)
+	if parent:
+		parent.handed.append_array(taken)
+	return fire(entry, starts)
 
 
 # Every pair an event under way moves.
 func busy_pairs() -> Array[Vector2i]:
 	var busy: Array[Vector2i] = []
 	for event in events:
-		busy.append_array(event.entry.pairs())
+		busy.append_array(event.pairs())
 	return busy
 
 

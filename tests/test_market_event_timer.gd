@@ -23,23 +23,28 @@ func test_the_next_market_event_comes_six_to_twelve_minutes_after_the_drawn_one_
 	market().reseed(3)
 	var drawn := market().fire_next()
 	check(drawn != null, "the draw should find an entry")
-	# Its 2-minute rise, 6 to 10 minutes held and 8-minute fade: 16 to 20 minutes under way.
+	# Its 2-minute rise, 6 to 10 minutes held and 8-minute fade: 16 to 20 minutes under way. Its
+	# Follow-ups, if any come, run apart from the timer, so only drawn (drawable) entries count here.
 	await seconds(16 * 60.0 - 2.0)
 	var waited := 16 * 60.0 - 2.0
-	while not market().event_headlines().is_empty() and waited < 20 * 60.0 + 2.0:
+	while not drawn_under_way().is_empty() and waited < 20 * 60.0 + 2.0:
 		await seconds(1.0)
 		waited += 1.0
-	check(market().event_headlines().is_empty(), "the drawn event should have ended, under way %s" % market().event_headlines())
+	check(drawn_under_way().is_empty(), "the drawn event should have ended, under way %s" % [drawn_under_way()])
 	await seconds(6 * 60.0 - 3.0)
-	check(market().event_headlines().is_empty(), "no event should come within 6 minutes of the last one ending, under way %s"
-		% market().event_headlines())
+	check(drawn_under_way().is_empty(), "no event should be drawn within 6 minutes of the last one ending, under way %s"
+		% [drawn_under_way()])
 	await seconds(6 * 60.0 + 3.0)
-	var headlines := market().event_headlines()
-	check(headlines.size() == 1, "one event should have come within 12 minutes of the last one ending, under way %s" % headlines)
+	var headlines := drawn_under_way()
+	check(headlines.size() == 1, "one event should have been drawn within 12 minutes of the last one ending, under way %s" % [headlines])
 	if headlines.size() == 1:
 		check(headlines[0] != drawn.headline, "the timer should never draw %s twice in a row" % drawn.headline)
-		check(EventPool.named(headlines[0]).drawable(), "the timer should draw a drawable entry, got %s" % headlines[0])
 
+
+# The events under way that a draw can pick (not Follow-up-only entries), oldest first.
+func drawn_under_way() -> Array:
+	return Array(market().event_headlines()).filter(
+		func(headline: String) -> bool: return EventPool.named(headline).drawable())
 
 
 func test_the_timer_stands_still_while_the_office_shows() -> void:

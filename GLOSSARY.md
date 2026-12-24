@@ -278,6 +278,14 @@ _Avoid_: Crisis, incident
 The hand-written list of every market event that can happen: each entry has a headline, up to three effects, a weight for the draw (none for an entry that only ever follows another) and at most one follow-up. The draw picks by weight, never the entry it picked last, and never one that would move a commodity at a place another event already moves.
 _Avoid_: Event table, event deck
 
+**Rumour**:
+A market event with no effects: a warning sign that moves no prices but may lead to the real event as its follow-up, so the pilot can position early and gamble on it. Its news has no direction line, and one that comes to nothing gets no further news.
+_Avoid_: False alarm, hint
+
+**Follow-up**:
+The market event another may lead to: rolled once at its chance when its delay from its parent's start is up, apart from the event timer. On a commodity and place its parent still moves it takes over, starting from the price's current factor there so it flows without a jump; one that would move a pair an unrelated event moves is skipped. A follow-up that doesn't fire is never news.
+_Avoid_: Sequel, chain event
+
 **Effect**:
 One price a market event moves: a commodity at one place, or at every place, and the peak factor it's pushed to. It multiplies into the middle price on top of the wander and saturation, still kept between 0.3× and 5× the base price.
 _Avoid_: Modifier, impact
