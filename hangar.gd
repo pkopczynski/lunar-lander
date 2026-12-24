@@ -23,7 +23,8 @@ extends Node
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
-# never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one.
+# never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one;
+# `berthed()` is every other owned ship (what Confiscation may take, through `remove()` and `sell()`).
 # `changed` tells the CareerSave of each change to the owned ships; `restore()` takes a saved Career's.
 #
 # A Test flight (`start_test_flight(ship)`, `end_test_flight()`, `test_flight` while one is under way)
@@ -336,6 +337,11 @@ func end_test_flight() -> OwnedShip:
 	lander.fly(in_service)
 	lander.start_docked()
 	return tested
+
+
+# The owned ships in berths: every one but the ship in service.
+func berthed() -> Array[OwnedShip]:
+	return ships.filter(func(ship: OwnedShip) -> bool: return ship != in_service)
 
 
 func full() -> bool:

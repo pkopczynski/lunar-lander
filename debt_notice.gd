@@ -4,12 +4,17 @@ extends RefCounted
 # in (the Office's or a Workshop's), with a headline, a few lines and one UNDERSTOOD button. While it
 # shows it takes every key; Return (on the one button) closes it and calls what comes after. The
 # Office opens it on an arrival with a Debt clock stage due (`open_stage()`), creates it, and calls
-# it while it shows. Later stages (Confiscation, Bankruptcy) open it with their own lines (`open()`).
+# it while it shows: the first notice, and Confiscation with a line per lot taken and whether the debt
+# is paid. Later stages (Bankruptcy) open it with their own lines (`open()`).
 
 const BUTTON_TEXT := "UNDERSTOOD"
 const FIRST_NOTICE_HEADLINE := "DEBT NOTICE"
 const OWE_TEXT := "YOU OWE %s."
 const FIRST_NOTICE_TEXT := "PAY IT BACK WITHIN %d H OR YOUR SPARE ASSETS WILL BE CONFISCATED."
+const CONFISCATION_HEADLINE := "CONFISCATION"
+const LOT_TEXT := "%s +%s"
+const PAID_TEXT := "DEBT PAID. THE REST IS YOURS."
+const STILL_OWE_TEXT := "YOU STILL OWE %s. PAY IT WITHIN %d H OR YOU WILL BE DECLARED BANKRUPT."
 const HEADLINE_SIZE := 48
 const LINE_SIZE := 24
 const BUTTON_SIZE := Vector2(220, 48)
@@ -30,13 +35,20 @@ func _init(owner: Office, owner_economy: Economy) -> void:
 	economy = owner_economy
 
 
-# The notice for a Debt clock stage, worded from the balance now. Times are world hours: one per
-# Market.HOUR_SECONDS of real time.
-func open_stage(stage: Economy.DebtStage) -> void:
+# The notice for a Debt clock stage, worded from the balance now (after any lots the stage took).
+# Times are world hours: one per Market.HOUR_SECONDS of real time.
+func open_stage(stage: Economy.DebtStage, lots: Array[Transaction] = []) -> void:
 	match stage:
 		Economy.DebtStage.FIRST_NOTICE:
 			open(FIRST_NOTICE_HEADLINE, PackedStringArray([OWE_TEXT % Economy.eur(-economy.balance),
 				FIRST_NOTICE_TEXT % stage_hours()]))
+		Economy.DebtStage.CONFISCATION:
+			var lines := PackedStringArray()
+			for lot in lots:
+				lines.append(LOT_TEXT % [lot.lot(), Economy.eur(lot.payout)])
+			lines.append(PAID_TEXT if economy.balance >= 0
+				else STILL_OWE_TEXT % [Economy.eur(-economy.balance), stage_hours()])
+			open(CONFISCATION_HEADLINE, lines)
 
 
 func open(headline_text: String, lines_text: PackedStringArray, after_call := Callable()) -> void:

@@ -34,8 +34,12 @@ extends Node
 # The Debt clock (`debt_seconds`, `debt_stage`, `stage_seconds`) counts the real seconds below €0 while
 # the tree isn't paused (`tick_debt_clock()`: in flight and a Workshop, never in the Office or on the
 # Title screen); `due_stage()` is what the next arrival shows (the first notice after
-# `DEBT_STAGE_SECONDS` in debt), the Office's arrival handlers mark it shown (`show_debt_stage()`), and
-# `record()` resets it all once the balance is at €0 or above. `set_debt_time()` is for tests.
+# `DEBT_STAGE_SECONDS` in debt, then Confiscation as long again after the first notice was shown), the
+# Office's arrival handlers mark it shown (`show_debt_stage()`), and `record()` resets it all once the
+# balance is at €0 or above. Confiscation (`confiscate()`) sells the spare assets at
+# `CONFISCATION_SHARE` through the Hangar's public operations, one Transaction a lot, until the balance
+# is at €0: berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
+# `set_debt_time()` is for tests.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
 # An offer ran out of time and left the pool without being accepted.
@@ -81,11 +85,13 @@ const UNLOADING_TEXT := "Unloading… %ds"
 # Each change of phase happens in one place, which checks the phase it leaves.
 enum Phase { NONE, LOADING, DELIVERING, UNLOADING }
 # The Debt clock's stages, in order: the last one shown. Later stages go at the end.
-enum DebtStage { NONE, FIRST_NOTICE }
+enum DebtStage { NONE, FIRST_NOTICE, CONFISCATION }
 
 # A stage is due this many real seconds after the previous one was shown (the first notice: after
 # this long in debt). 300 s is 10 in-game hours of world time.
 const DEBT_STAGE_SECONDS := 300.0
+# Confiscation sells each asset at this share of what the pilot would get for it themselves.
+const CONFISCATION_SHARE := 0.5
 
 # May go negative.
 var balance := START_BALANCE
@@ -334,19 +340,90 @@ func tick_debt_clock(delta: float) -> void:
 		changed.emit()
 
 
-# The stage the next arrival shows, or NONE: the first notice once DEBT_STAGE_SECONDS in debt. Only
-# ever due: nothing happens until the pilot arrives somewhere.
+# The stage the next arrival shows, or NONE: the first notice once DEBT_STAGE_SECONDS in debt, then
+# Confiscation DEBT_STAGE_SECONDS after the first notice was shown. Only ever due: nothing happens
+# until the pilot arrives somewhere, and one stage per arrival.
 func due_stage() -> DebtStage:
-	if balance < 0 and debt_stage == DebtStage.NONE and debt_seconds >= DEBT_STAGE_SECONDS:
-		return DebtStage.FIRST_NOTICE
+	if balance >= 0:
+		return DebtStage.NONE
+	match debt_stage:
+		DebtStage.NONE when debt_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.FIRST_NOTICE
+		DebtStage.FIRST_NOTICE when stage_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.CONFISCATION
 	return DebtStage.NONE
 
 
-# The Debt notice for this stage appeared: it counts as shown, and the next stage's wait starts now.
-func show_debt_stage(stage: DebtStage) -> void:
+# The Debt notice for this stage appeared: it counts as shown, the next stage's wait starts now, and
+# the stage does what it does. Returns the lots Confiscation took (each a Transaction), empty for any
+# other stage.
+func show_debt_stage(stage: DebtStage) -> Array[Transaction]:
 	debt_stage = stage
 	stage_seconds = 0.0
 	changed.emit()
+	if stage == DebtStage.CONFISCATION:
+		return confiscate()
+	return []
+
+
+# Confiscation: the pilot's spare assets are sold at CONFISCATION_SHARE of their price, one lot (one
+# Transaction) at a time, through the Hangar's public operations, until the balance is at €0 or above
+# (which resets the Debt clock) or nothing is left to take. The groups go in order, each taken whole
+# before the next: upgrades fitted to berthed ships, then berthed ships. The ship in service and its
+# upgrades are never taken. Returns the lots taken, in order.
+func confiscate() -> Array[Transaction]:
+	var lots: Array[Transaction] = []
+	for take_next: Callable in [confiscate_upgrade, confiscate_ship]:
+		while balance < 0:
+			var lot: Transaction = take_next.call()
+			if not lot:
+				break
+			lots.append(lot)
+	return lots
+
+
+# Euros Confiscation pays for an asset worth this much to the pilot.
+static func confiscated(worth: int) -> int:
+	return roundi(worth * CONFISCATION_SHARE)
+
+
+# Takes the upgrade fitted to a berthed ship with the highest removal refund, at half of it, and sells
+# back the fuel above the ship's smaller cap as removing it by hand does. Returns its lot, or null when
+# no berthed ship has an upgrade worth anything.
+func confiscate_upgrade() -> Transaction:
+	var best_ship: OwnedShip
+	var best: Upgrade
+	for ship in hangar.berthed():
+		for upgrade in ship.upgrades:
+			if not best or ship.removal_refund(upgrade) > best_ship.removal_refund(best):
+				best_ship = ship
+				best = upgrade
+	if not best or confiscated(best_ship.removal_refund(best)) <= 0:
+		return null
+	var refund := best_ship.removal_refund(best)
+	var lot := Transaction.confiscation(best_ship, refund, confiscated(refund), best)
+	record(lot)
+	var excess := hangar.fuel_above_cap_without(best_ship, best)
+	if excess > 0.0:
+		pay_for_fuel(best_ship, -excess)
+		hangar.refuel(best_ship, -excess)
+	hangar.remove(best_ship, best)
+	return lot
+
+
+# Takes the berthed ship with the highest sale price, at half of it. Returns its lot, or null when no
+# berthed ship is worth anything. A ship still holding Goods isn't taken.
+func confiscate_ship() -> Transaction:
+	var best: OwnedShip
+	for ship in hangar.berthed():
+		if ship.crates_aboard() == 0 and (not best or ship.sale_price() > best.sale_price()):
+			best = ship
+	if not best or confiscated(best.sale_price()) <= 0:
+		return null
+	var lot := Transaction.confiscation(best, best.sale_price(), confiscated(best.sale_price()))
+	record(lot)
+	hangar.sell(best)
+	return lot
 
 
 # Sets the seconds already spent in debt and since the last stage was shown, so tests needn't wait

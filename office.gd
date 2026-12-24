@@ -527,8 +527,7 @@ func show_due_notice(stage: Economy.DebtStage) -> void:
 	arrival_stage = Economy.DebtStage.NONE
 	if stage == Economy.DebtStage.NONE:
 		return
-	economy.show_debt_stage(stage)
-	debt_notice.open_stage(stage)
+	debt_notice.open_stage(stage, economy.show_debt_stage(stage))
 	terminal.queue_redraw()
 
 

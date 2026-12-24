@@ -100,12 +100,18 @@ not in debt ──a Transaction leaves the balance below €0──► in debt (
      ▲                                                         │ 5 min in debt
      │                                                         ▼
      │                                              first notice due ──next arrival──► FIRST_NOTICE shown
+     │                                                                                       │ 5 min since shown
+     │                                                                                       ▼
+     │                                              Confiscation due ──next arrival──► CONFISCATION shown
+     │                                                                          (lots sold; still in debt: counting on)
      │                                                                                       │
      └──────────── a Transaction leaves the balance at €0 or above (from any stage) ─────────┘
 ```
 
 - The clock counts only while the tree isn't paused (`Economy.tick_debt_clock()`): never while the Office, the Title screen or the Tester panel shows, but in flight and in a Workshop.
-- A stage is only ever **due** (`Economy.due_stage()`); nothing happens in flight. It fires on the next arrival (Docked, Landed or Recovery, never a Test flight's), at most one per arrival, and counts as shown when its Debt notice appears (`Economy.show_debt_stage()`), which starts `stage_seconds`. The later stages (Confiscation, Bankruptcy) extend this from FIRST_NOTICE, each due 5 min after the one before was shown.
+- A stage is only ever **due** (`Economy.due_stage()`); nothing happens in flight. It fires on the next arrival (Docked, Landed or Recovery, never a Test flight's), at most one per arrival, and counts as shown when its Debt notice appears (`Economy.show_debt_stage()`), which starts `stage_seconds`. Confiscation is due 5 min after FIRST_NOTICE was shown; Bankruptcy (not built yet) will follow it the same way.
+- **Confiscation** (`Economy.confiscate()`, run by `show_debt_stage(CONFISCATION)` after the stage is marked shown, so a debt it pays resets the clock as usual) sells the spare assets at `CONFISCATION_SHARE` (50%) of their worth through the Hangar's public operations (`Hangar.berthed()`, `remove()`, `sell()`), one Transaction (`Transaction.Kind.CONFISCATION`) per lot, stopping the moment the balance is at €0 or above. Its groups go in order, each a Callable that takes the next lot or returns null: upgrades fitted to berthed ships (highest removal refund first; the fuel above a smaller cap is sold back as removing by hand does), then berthed ships (highest sale price first, worked out after their upgrades are gone). An asset worth €0 is skipped, and a berthed ship still holding Goods isn't taken (Goods aren't confiscated yet).
+- **The ship in service and its upgrades are never confiscated**, so the pilot can always fly the debt down.
 - The reset is in `Economy.record()`, the one way the balance changes.
 
 ### Transport offer
