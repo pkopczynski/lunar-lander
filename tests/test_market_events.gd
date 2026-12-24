@@ -50,7 +50,7 @@ func test_an_event_holds_its_peak_six_to_ten_minutes_then_fades_back_over_eight_
 	check(market().event_headlines().is_empty(), "the event should have ended, under way %s" % market().event_headlines())
 
 
-func test_an_event_keeps_its_price_within_a_fifth_and_five_times_its_base() -> void:
+func test_an_event_keeps_its_price_within_three_tenths_and_five_times_its_base() -> void:
 	await open_workshop_market(Location.MINE)
 	market().fire_named("FEVER AT THE MINE")
 	market().fire_named("ICE SEAM STRUCK AT THE MINE")

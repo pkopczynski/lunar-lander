@@ -15,6 +15,13 @@ const MEDICINE_ROW := 4
 var changed_chances := {}
 
 
+func test_every_follow_up_names_an_entry_of_the_event_pool() -> void:
+	for entry in EventPool.ALL:
+		if entry.follow_up:
+			check(EventPool.named(entry.follow_up.entry) != null,
+				"%s should lead to an entry of the Event pool, names %s" % [entry.headline, entry.follow_up.entry])
+
+
 func test_a_follow_up_fires_once_its_delay_from_its_parents_start_is_up() -> void:
 	set_chance("MINERS REPORT TREMORS", 1.0)
 	await open_workshop_market(Location.MINE)
