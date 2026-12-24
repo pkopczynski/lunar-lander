@@ -11,10 +11,16 @@ extends RefCounted
 const ORANGE := Color(1.0, 0.62, 0.15)
 const WARM_WHITE := Color(1.0, 0.96, 0.9)
 const WARM_GLOW := Color(1.0, 0.88, 0.7)
+# The label ink's opacity over the main colour.
+const LABEL_ALPHA := 0.7
 
 # Lines, labels and lit buttons, and their dimmed form for blocked items and empty rows.
 var ink: Color
 var dim_ink: Color
+# Column heads, labels beside values and other secondary text: quieter than ink but still clearly
+# readable on black (above WCAG's 4.5:1 in both palettes), unlike dim_ink, which marks what can't
+# be used.
+var label: Color
 # Values next to labels, and prices.
 var value: Color
 var dim_value: Color
@@ -43,6 +49,7 @@ static func from_colors(main: Color, white: Color, glow_color: Color) -> Termina
 	var palette := TerminalPalette.new()
 	palette.ink = main
 	palette.dim_ink = Color(main, Office.DIM_GREEN.a)
+	palette.label = Color(main, LABEL_ALPHA)
 	palette.value = white
 	palette.dim_value = Color(white, Office.DIM_WHITE.a)
 	palette.error = Office.RED

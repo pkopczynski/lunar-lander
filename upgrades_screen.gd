@@ -240,7 +240,7 @@ func draw_list(area: Rect2) -> void:
 			var heading: String = entry
 			if not heading in Upgrade.CATEGORY_NAMES.values():
 				office.draw_text(heading, Vector2(area.position.x + SUB_HEADING_INSET, y + ROW_HEIGHT - 8.0),
-					Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
+					Office.TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.label)
 				y += ROW_HEIGHT
 			else:
 				office.draw_text(heading, Vector2(area.position.x, y + HEADING_HEIGHT - 10.0), Office.TEXT_SIZE, -1.0,

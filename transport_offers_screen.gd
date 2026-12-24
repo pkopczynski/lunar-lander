@@ -419,7 +419,7 @@ static func countdown_color(offer: TransportOffer) -> Color:
 
 func draw(area: Rect2) -> void:
 	var column := list_area(area)
-	list.follow(column.size.y)
+	list.begin_draw(column.size.y)
 	var selected_index := list.selected_index()
 	var on_button := list.on_button()
 	# Drawing has no clipping, so tints are cut to the column and lines outside it are skipped.
@@ -442,8 +442,9 @@ func draw(area: Rect2) -> void:
 		var color := Office.BLACK if selected else Office.GREEN if reason == "" else Office.DIM_GREEN
 		var baseline := Vector2(row.position.x + ROW_PADDING, row.get_center().y + Office.TEXT_SIZE / 2.0)
 		var width := row.size.x - 2.0 * ROW_PADDING
+		var name_x := list.draw_chevron(office.terminal, offer, row, baseline, Office.TEXT_SIZE, column, color)
 		if ExpandableList.line_fits(baseline.y, Office.TEXT_SIZE, column):
-			office.draw_text(offer.label(), baseline, Office.TEXT_SIZE, width,
+			office.draw_text(offer.label(), Vector2(name_x, baseline.y), Office.TEXT_SIZE, width - (name_x - baseline.x),
 				HORIZONTAL_ALIGNMENT_LEFT, color)
 			var countdown := PlanetClock.countdown(offer.time_left)
 			office.draw_text(countdown, baseline, Office.TEXT_SIZE, width, HORIZONTAL_ALIGNMENT_RIGHT,
@@ -468,7 +469,8 @@ func draw(area: Rect2) -> void:
 			var clip := Rect2(column.position.x, y, column.size.x, open_height).intersection(column)
 			ExpandableList.draw_clipped_rect(office.terminal, clip, column, Office.DETAILS_TINT)
 			var accept_selected := i == selected_index and on_button and has_cursor(Column.OFFERS)
-			draw_details(offer, Vector2(baseline.x, y), width, reason == "", accept_selected, clip)
+			var details := list.details_box(offer, row, name_x, y, heights.y)
+			draw_details(offer, details.position, details.size.x, reason == "", accept_selected, clip)
 			y += open_height
 	list.draw_markers(office.terminal, column, Office.GREEN)
 	if notice() != "":
