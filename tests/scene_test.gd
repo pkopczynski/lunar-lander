@@ -48,9 +48,17 @@ func open_title() -> void:
 	await tree.process_frame
 
 
-# The throwaway folder every test saves to, outside the game's user folder.
+# The throwaway folder every test saves to, outside the game's user folder. It is this run's own
+# (named by the process id), so runs in parallel don't overwrite each other's saves.
 static func save_folder() -> String:
-	return OS.get_temp_dir().path_join("one-small-delivery-tests")
+	return OS.get_temp_dir().path_join("one-small-delivery-tests-%d" % OS.get_process_id())
+
+
+# Deletes this run's save folder and every file in it, once the run is over.
+static func remove_save_folder() -> void:
+	for file in DirAccess.get_files_at(save_folder()):
+		DirAccess.remove_absolute(save_folder().path_join(file))
+	DirAccess.remove_absolute(save_folder())
 
 
 # Deletes every file in the test save folder, waiting first for any save the scene still has to write.
