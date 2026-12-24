@@ -283,7 +283,7 @@ One price a market event moves: a commodity at one place, or at every place, and
 _Avoid_: Modifier, impact
 
 **News**:
-What the market screens tell of the planet: one item per market event's start, its headline and which way it sends which commodities' prices where (`ORE AND MEDICINE PRICES RISING AT THE MINE`, none for a rumour), never by how much. The last 8 are kept with their age, read like a price age. News that came since a market screen last showed is unseen, and tags TRADE and the workshop's MARKET. It never refreshes last-seen prices.
+What the market screens, and briefly the HUD in flight, tell of the planet: one item per market event's start, its headline and which way it sends which commodities' prices where (`ORE AND MEDICINE PRICES RISING AT THE MINE`, none for a rumour), never by how much. The last 8 are kept with their age, read like a price age. News that came since a market screen last showed is unseen, and tags TRADE and the workshop's MARKET. It never refreshes last-seen prices.
 _Avoid_: Headlines, feed, ticker
 
 **Last-seen prices**:
