@@ -9,6 +9,8 @@ const POWER_TIMEOUT_FRAMES := 120
 const MAX_CURSOR_PRESSES := 40
 # How far above the pad `touch_down()` starts the ship.
 const OVER_PAD := 0.5
+# The event timer's next draw `quiet_market()` sets, in seconds of world time: past any test.
+const QUIET_DRAW := 1.0e7
 
 var tree: SceneTree
 var failures: Array[String] = []
@@ -26,12 +28,14 @@ func start(scene_tree: SceneTree) -> void:
 # emptied, a fresh main scene loads, and NEW CAREER (selected without a save) is pressed on the Title
 # screen. R never restarts anything. Waits for the Terminal to power on unless wait_for_power is false.
 # The Market starts flat (`flatten_market()`), so prices read as the tables give them, and every
-# Place's last-seen prices are recorded flat as well, as the New career records its own.
+# Place's last-seen prices are recorded flat as well, as the New career records its own. Its event
+# timer is held off (`quiet_market()`), so no Market event comes unless a test fires one.
 func start_over(wait_for_power := true) -> void:
 	await clear_saves()
 	await open_title()
 	await press(&"ui_accept")
 	flatten_market()
+	quiet_market()
 	market().see_all()
 	if wait_for_power:
 		await wait_for_terminal()
@@ -520,6 +524,11 @@ func flatten_market() -> void:
 	for place in Market.places():
 		for commodity in Commodity.ALL:
 			market().set_wander(place, commodity, 1.0)
+
+
+# Holds the Market's event timer off for longer than any test runs: no Market event comes on its own.
+func quiet_market() -> void:
+	market().next_draw = QUIET_DRAW
 
 
 # Selects the offer's row and opens its details.

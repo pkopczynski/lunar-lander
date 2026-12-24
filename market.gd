@@ -36,10 +36,17 @@ extends Node
 # `EVENT_FADE`, after which the event ends (in `advance()`, so it pauses with world time). Events on one
 # pair multiply. `fire_next()` is the draw (weighted by each entry's weight, skipping entries that would
 # move a pair an event under way moves and the last entry drawn, `last_drawn`): the Tester panel's
-# NEXT MARKET EVENT, and later the event timer. `fire_named()` fires an entry whatever is under way
+# NEXT MARKET EVENT, and the event timer (below). `fire_named()` fires an entry whatever is under way
 # (tests, and later Follow-ups), `add_event()` puts one back as the CareerSave restores it. Firing
 # emits `changed`; an event ending doesn't. A Rumour (an entry without Effects) is under way for the same
 # time and moves nothing.
+#
+# The event timer: `advance()` draws (`fire_next()`) once world time reaches `next_draw`. A New career
+# (`_ready()`, or an older save on load) sets the first draw `FIRST_DRAW_MIN`–`FIRST_DRAW_MAX` in
+# (`schedule_first_draw()`); every draw, the timer's or the Tester panel's, sets the next one
+# `DRAW_GAP_MIN`–`DRAW_GAP_MAX` after the drawn event ends (a Rumour's end too, Follow-up or not). A
+# draw that finds no entry leaves `next_draw` as it is, so the timer tries again each frame. It runs on
+# world time, so it stops while the Office or the Title screen shows.
 #
 # API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
 # `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
@@ -80,6 +87,12 @@ const EVENT_RISE := 120.0
 const EVENT_HOLD_MIN := 360.0
 const EVENT_HOLD_MAX := 600.0
 const EVENT_FADE := 480.0
+# The event timer, in seconds of world time: a New career's first draw comes a random time in the first
+# range in, and each later draw a random time in the gap range after the previous drawn event ends.
+const FIRST_DRAW_MIN := 180.0
+const FIRST_DRAW_MAX := 300.0
+const DRAW_GAP_MIN := 360.0
+const DRAW_GAP_MAX := 720.0
 
 # Seedable, so tests are deterministic.
 var rng := RandomNumberGenerator.new()
@@ -95,6 +108,8 @@ var _seen: Array[Board] = []
 var events: Array[Event] = []
 # The entry the last draw picked (`fire_next()`), never picked twice in a row; null before any draw.
 var last_drawn: EventPool.Entry
+# The world time of the event timer's next draw.
+var next_draw := 0.0
 
 @onready var lander: Lander = $"../Lander"
 @onready var clock: PlanetClock = $"../PlanetClock"
@@ -173,6 +188,7 @@ func _ready() -> void:
 	rng.randomize()
 	scatter_wander()
 	see_all()
+	schedule_first_draw()
 
 
 # Every pair's Wander at a random point in its band, as a New career starts.
@@ -191,7 +207,7 @@ func _physics_process(delta: float) -> void:
 
 
 # World time moves on by this many seconds: each pair takes a Wander step at every whole
-# WANDER_INTERVAL passed, and events past their fade end.
+# WANDER_INTERVAL passed, events past their fade end, and the event timer draws once `next_draw` is due.
 func advance(seconds: float) -> void:
 	var steps := floori((world_time + seconds) / WANDER_INTERVAL) - floori(world_time / WANDER_INTERVAL)
 	world_time += seconds
@@ -201,6 +217,8 @@ func advance(seconds: float) -> void:
 	for i in range(events.size() - 1, -1, -1):
 		if world_time >= events[i].ends():
 			events.remove_at(i)
+	if world_time >= next_draw:
+		fire_next()
 
 
 # Every pair's Saturation fades toward ×1 over this many seconds: its push on the price (as a power)
@@ -384,7 +402,8 @@ func price_age_hours(place: Location) -> int:
 
 # The next draw fires now: a weighted random pick among the drawable entries, skipping any that would
 # move a pair an event under way already moves, and the last entry drawn. Returns the entry fired, or
-# null when none can be. The Tester panel's NEXT MARKET EVENT.
+# null when none can be. The timer's next draw comes DRAW_GAP_MIN–DRAW_GAP_MAX after the drawn event
+# ends. The Tester panel's NEXT MARKET EVENT, and the event timer.
 func fire_next() -> EventPool.Entry:
 	var busy := busy_pairs()
 	var candidates: Array[EventPool.Entry] = []
@@ -403,8 +422,15 @@ func fire_next() -> EventPool.Entry:
 			picked = each
 			break
 	last_drawn = picked
-	fire(picked)
+	var event := fire(picked)
+	next_draw = event.ends() + rng.randf_range(DRAW_GAP_MIN, DRAW_GAP_MAX)
 	return picked
+
+
+# The event timer's first draw comes FIRST_DRAW_MIN–FIRST_DRAW_MAX from now, as a New career (or an
+# older save without a timer) starts.
+func schedule_first_draw() -> void:
+	next_draw = world_time + rng.randf_range(FIRST_DRAW_MIN, FIRST_DRAW_MAX)
 
 
 # The named entry fires now, whatever else is under way. For tests.

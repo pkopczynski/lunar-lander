@@ -271,7 +271,7 @@ How far the pilot's own deals have pushed a place's price for a commodity: each 
 _Avoid_: Slippage, price impact
 
 **Market event**:
-Something happening on the planet that pushes particular commodities' prices at particular places up or down for a while: each of its effects rises from ×1 to its peak over 2 real minutes, holds there 6 to 10, then fades back over 8, and the event ends. Its time is world time, so it stands still while the office shows. One comes from a draw out of the event pool (for now only the tester panel's NEXT MARKET EVENT).
+Something happening on the planet that pushes particular commodities' prices at particular places up or down for a while: each of its effects rises from ×1 to its peak over 2 real minutes, holds there 6 to 10, then fades back over 8, and the event ends. Its time is world time, so it stands still while the office shows. One comes from a draw out of the event pool: on its own, 3 to 5 minutes into a new career and then 6 to 12 minutes after the last drawn one ends, or at once from the tester panel's NEXT MARKET EVENT.
 _Avoid_: Crisis, incident
 
 **Event pool**:
