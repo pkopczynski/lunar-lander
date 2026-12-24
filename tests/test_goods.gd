@@ -9,7 +9,7 @@ func test_return_on_a_name_opens_its_row_with_the_crates_aboard_and_the_crates_c
 	await open_trade()
 	await walk_to_row(ALLOYS_ROW)
 	await press(&"ui_accept")
-	check(trade().open_row() == ALLOYS_ROW, "Return on ALLOYS should open its row")
+	check(trade().open_rows() == [ALLOYS_ROW], "Return on ALLOYS should open its row")
 	check(office().key_hint() == "UP DOWN MOVE   RETURN CLOSE   ESC BACK", "got hint %s" % office().key_hint())
 	check(trade().aboard_text() == "ABOARD 0", "the open row should read ABOARD 0, got %s" % trade().aboard_text())
 	check(trade().crates_text() == "< 0 CRATES >", "the Crates control should start at 0, got %s" % trade().crates_text())
@@ -26,7 +26,7 @@ func test_return_on_a_name_opens_its_row_with_the_crates_aboard_and_the_crates_c
 	await press(&"ui_up")
 	check(not trade().on_control() and trade().selected_row() == ALLOYS_ROW, "Up should go back to the row's name")
 	await press(&"ui_accept")
-	check(trade().open_row() == -1, "Return on the name again should close the row")
+	check(trade().open_rows().is_empty(), "Return on the name again should close the row")
 
 
 func test_a_purchase_asks_first_is_priced_crate_by_crate_and_puts_the_crates_aboard() -> void:
@@ -133,8 +133,7 @@ func test_goods_count_in_the_load_the_fuel_cap_and_the_room_beside_contract_carg
 	check(reason_for(too_big) == "OVERLOADED", "600 kg of cargo can't join 7 500 kg of Goods in 8 000 kg, got %s" % reason_for(too_big))
 	check(reason_for(fits) == "", "300 kg of cargo fits beside the Goods, got %s" % reason_for(fits))
 	await accept(fits)
-	while office().screen != Office.Screen.MAIN:
-		await press(&"ui_cancel")
+	await back_to_main()
 	await open_alloys_control()
 	for i in 5:
 		await press(&"ui_right")
@@ -218,7 +217,7 @@ func test_continue_brings_back_the_goods_aboard_and_the_market_they_moved() -> v
 	check(trade().rows()[ALLOYS_ROW] == PackedStringArray(["ALLOYS", "", "€2 232", "€2 019", "3"]),
 		"three Alloys should be aboard at a risen price, got %s" % trade().rows()[ALLOYS_ROW])
 	await frames(1)
-	check(int(read_save().get("version", 0)) == 3, "the save should be version 3, got %s" % read_save().get("version"))
+	check(int(read_save().get("version", 0)) == CareerSave.VERSION, "the save should be the current version, got %s" % read_save().get("version"))
 	await open_title()
 	await press(&"ui_accept")
 	await wait_for_terminal()
@@ -243,7 +242,9 @@ func test_an_older_save_continues_with_empty_holds_and_a_fresh_market() -> void:
 	await wait_for_terminal()
 	check(economy().balance == 31000, "a version 2 save should load, balance %d" % economy().balance)
 	await open_trade()
-	check(trade().rows()[ALLOYS_ROW] == PackedStringArray(["ALLOYS", "", "€2 205", "€1 995", "0"]),
+	# A fresh Market: each price at a random point in its band (Alloys at the station: €2 205 ± 12%).
+	var alloys := market().ask(Market.STATION, Commodity.ALLOYS)
+	check(trade().rows()[ALLOYS_ROW][4] == "0" and alloys >= 1940 and alloys <= 2470 and alloys != 2205,
 		"an older save should have an empty hold and a fresh Market, got %s" % trade().rows()[ALLOYS_ROW])
 	check_near(lander().load_mass, 0.0, 0.01, "an empty hold should weigh nothing")
 
@@ -260,10 +261,6 @@ func open_alloys_control() -> void:
 	await press(&"ui_accept")
 	await press(&"ui_down")
 	check(trade().on_control(), "Down should reach the open row's Crates control")
-
-
-func open_trade() -> void:
-	await open_tile(2)
 
 
 func walk_to_row(index: int) -> void:

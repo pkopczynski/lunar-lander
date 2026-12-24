@@ -1,7 +1,7 @@
 extends "res://tests/scene_test.gd"
 # The Workshop on every pad: landing asks "ENTER THE WORKSHOP?", Return asks again while Landed,
-# and the Workshop is the Terminal in orange, selling fuel (buy only) and repair at the pad's
-# place markup, without pausing the world. Pads never add fuel by themselves.
+# and the Workshop is the Terminal in orange, selling fuel and repair at the pad's
+# place markup (buying fuel back is in test_handling.gd), without pausing the world. Pads never add fuel by themselves.
 
 
 func test_landing_on_a_pad_asks_to_enter_the_workshop_with_no_selected() -> void:
@@ -39,8 +39,8 @@ func test_yes_opens_the_orange_workshop_on_the_landed_ships_page_and_the_world_r
 	check(office().palette == TerminalPalette.WORKSHOP, "the Workshop should be orange")
 	check(office().screen == Office.Screen.SHIP_PAGE and hangar_screen().ship == hangar().in_service,
 		"the Workshop should open on the Landed ship's page")
-	check(hangar_screen().actions() == PackedStringArray(["FUEL", "REPAIR €0"]),
-		"the Workshop should sell only fuel and repair, shows %s" % hangar_screen().actions())
+	check(hangar_screen().actions() == PackedStringArray(["FUEL", "REPAIR €0", "MARKET"]),
+		"the Workshop should sell only fuel and repair, and trade, shows %s" % hangar_screen().actions())
 	check(not tree.paused, "the Workshop shouldn't pause the world")
 	var minutes := clock().minutes
 	await seconds(1.0)
@@ -114,19 +114,6 @@ func test_valley_pad_fuel_for_a_mule_is_one_and_a_half_times_its_station_price()
 	await press(&"ui_accept")
 	# €0.60 × 1.5 × 0.6.
 	check(fuel_screen().lines().has("PRICE €0.54 / L"), "shows %s" % fuel_screen().lines())
-
-
-func test_the_workshop_sells_no_fuel_back() -> void:
-	await choose_ship()
-	lander().fuel = 2000.0
-	await land_on_pad()
-	await enter_workshop()
-	await press(&"ui_accept")
-	check(fuel_screen().amount_text() == "< BUY +1 000 L >", "the control, got %s" % fuel_screen().amount_text())
-	await press(&"ui_left")
-	await press(&"ui_left")
-	check(fuel_screen().amount_text() == "< BUY +0 L >", "Left should stop at nothing, got %s" % fuel_screen().amount_text())
-	check(fuel_screen().reason() == FuelScreen.NOTHING_CHOSEN, "nothing chosen, got %s" % fuel_screen().reason())
 
 
 func test_fuel_bought_on_credit_warns_in_red() -> void:

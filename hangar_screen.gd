@@ -8,7 +8,7 @@ extends RefCounted
 #
 # The Ship page shows the ship's name, IN SERVICE tag, wireframe and fitted upgrades (NO UPGRADES
 # when none) on the left,
-# CONDITION, FUEL, DRY MASS, CARGO, PARACHUTE (PACKED, USED in red, or – without one) and VALUE in
+# CONDITION, FUEL, DRY MASS, CARGO, GOODS (Crates aboard), PARACHUTE (PACKED, USED in red, or – without one) and VALUE in
 # the middle, and its actions in a column on the right: PUT IN SERVICE (the Ship swap: free and instant, each ship keeps its own fuel; blocked with
 # Contracts and for a Wreck), UPGRADES (opens its `UpgradesScreen`, whose offers carry their own
 # blocks), FUEL (opens its `FuelScreen`; blocked for a Wreck), REPAIR €x (instant and always full, at the ship's `repair_cost(place)`, the station's in the Office;
@@ -16,16 +16,20 @@ extends RefCounted
 # NO DAMAGE at 100%), REPACK PARACHUTE €x (shown only with a parachute fitted: a Parachute repack at
 # the ship's `repack_price()`; allowed with Contracts, as it changes no mass; blocked for a Wreck, with
 # ALREADY PACKED, and when the balance can't pay it), TEST FLIGHT (a free Test flight of this ship from the
-# station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts) and SELL €x (blocked for the ship in service; allowed in debt). In a pad's
-# Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup;
-# Escape there leaves the Workshop. A Wreck's
+# station, `Office.start_test_flight()`; blocked for a Wreck and with Contracts), TRANSFER GOODS (only on a
+# berthed ship's page: opens its `TransferScreen`; blocked when either ship is a Wreck, `WRECK IN SERVICE` for the ship in service; allowed with
+# Contracts) and SELL €x (blocked for the ship in service and for a ship holding Goods; allowed in debt). In a pad's
+# Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup,
+# and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs); Escape there leaves
+# the Workshop. A Wreck's
 # Condition reads WRECKED in red. Every action asks first;
-# a blocked one is dimmed with a red reason, and Return on it only shows that reason. Escape goes
+# a blocked one is dimmed, and Return on it only shows its red reason under it, until the cursor
+# moves or the page is left (`reasons()`, `shown_reason()`). Escape goes
 # back to the berths table. The Office creates it and calls it while either screen shows; it calls
 # the Hangar's and the Economy's named operations and never edits a ship. It draws in the Office's
 # palette (`Office.palette`), so a Workshop's page is orange.
 
-enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, SELL }
+enum Action { PUT_IN_SERVICE, UPGRADES, FUEL, REPAIR, REPACK_PARACHUTE, TEST_FLIGHT, TRANSFER_GOODS, SELL, MARKET }
 
 const BERTHS_TEXT := "BERTHS %d/%d"
 const EMPTY_BERTH_TEXT := "EMPTY BERTH: BUY A SHIP IN THE SHIPYARD"
@@ -37,9 +41,11 @@ const PACKED_TEXT := "PACKED"
 const USED_TEXT := "USED"
 const NO_UPGRADES := "NO UPGRADES"
 # The only actions a Workshop sells.
-const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR]
+const WORKSHOP_ACTIONS: Array[Action] = [Action.FUEL, Action.REPAIR, Action.MARKET]
 const ACTION_LABELS := {Action.PUT_IN_SERVICE: "PUT IN SERVICE", Action.UPGRADES: "UPGRADES", Action.FUEL: "FUEL", Action.REPAIR: "REPAIR ",
-	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT", Action.SELL: "SELL "}
+	Action.REPACK_PARACHUTE: "REPACK PARACHUTE ", Action.TEST_FLIGHT: "TEST FLIGHT",
+	Action.TRANSFER_GOODS: "TRANSFER GOODS", Action.SELL: "SELL ",
+	Action.MARKET: "MARKET"}
 const SERVICE_QUESTION := "PUT %s IN SERVICE?"
 const SELL_QUESTION := "SELL %s FOR %s?"
 const REPAIR_QUESTION := "REPAIR %s FOR %s?"
@@ -55,6 +61,8 @@ const ALREADY_IN_SERVICE := "ALREADY IN SERVICE"
 const CONTRACTS_LOCK := "LOCKED: CONTRACTS ACCEPTED"
 const IN_SERVICE_CANT_BE_SOLD := "THE SHIP IN SERVICE CAN'T BE SOLD"
 const WRECK_REASON := "WRECK: REPAIR IT FIRST"
+const WRECK_IN_SERVICE_REASON := "WRECK IN SERVICE: REPAIR IT FIRST"
+const GOODS_ABOARD := "SELL OR TRANSFER ITS GOODS FIRST"
 
 const ROW_HEIGHT := TransportOffersScreen.ROW_HEIGHT
 const ROW_PADDING := TransportOffersScreen.ROW_PADDING
@@ -75,6 +83,9 @@ var row := 0
 # The ship whose page is open, and the action under its cursor.
 var ship: OwnedShip
 var action := Action.PUT_IN_SERVICE
+# Whether Return on the blocked action under the cursor showed its reason; moving or opening the
+# page hides it again.
+var reason_revealed := false
 
 
 func _init(owner: Office, owner_hangar: Hangar, owner_economy: Economy) -> void:
@@ -86,6 +97,7 @@ func _init(owner: Office, owner_hangar: Hangar, owner_economy: Economy) -> void:
 func open_page(owned: OwnedShip, at := Action.PUT_IN_SERVICE) -> void:
 	ship = owned
 	action = at
+	reason_revealed = false
 	row = hangar.ships.find(owned)
 
 
@@ -111,9 +123,9 @@ func handle_page_input(event: InputEvent) -> bool:
 	var shown := shown_actions()
 	var index := shown.find(action)
 	if event.is_action_pressed("ui_up"):
-		action = shown[maxi(index - 1, 0)]
+		move_to(shown[maxi(index - 1, 0)])
 	elif event.is_action_pressed("ui_down"):
-		action = shown[mini(index + 1, shown.size() - 1)]
+		move_to(shown[mini(index + 1, shown.size() - 1)])
 	elif event.is_action_pressed("ui_accept"):
 		take_action()
 	elif event.is_action_pressed("ui_cancel"):
@@ -126,10 +138,15 @@ func handle_page_input(event: InputEvent) -> bool:
 	return true
 
 
+func move_to(which: Action) -> void:
+	if which != action:
+		reason_revealed = false
+	action = which
+
+
 func take_action() -> void:
-	var reason := action_reason(action)
-	if reason != "":
-		office.show_notice(reason, true)
+	if action_reason(action) != "":
+		reason_revealed = true
 		return
 	var owned := ship
 	match action:
@@ -139,6 +156,10 @@ func take_action() -> void:
 			office.open_upgrades_screen(owned)
 		Action.FUEL:
 			office.open_fuel_screen(owned)
+		Action.MARKET:
+			office.open_screen(Office.Screen.MARKET)
+		Action.TRANSFER_GOODS:
+			office.open_transfer_screen(owned)
 		Action.REPAIR:
 			var place := office.place
 			var cost := owned.repair_cost(place)
@@ -203,6 +224,7 @@ func status() -> Array[Array]:
 	return [["CONDITION", condition_text(ship)],
 		["FUEL", "%s / %s" % [Office.litres(ship.fuel).trim_suffix(" L"), Office.litres(ship.tank())]],
 		["DRY MASS", Office.kg(ship.dry_mass())], ["CARGO", Office.kg(ship.full_tank_cargo())],
+		["GOODS", MarketScreen.CRATES_TEXT % ship.crates_aboard()],
 		["PARACHUTE", parachute_text(ship)], ["VALUE", Economy.eur(ship.value())]]
 
 
@@ -214,20 +236,23 @@ func fitted_lines() -> PackedStringArray:
 	return names if not names.is_empty() else PackedStringArray([NO_UPGRADES])
 
 
-# The actions the page shows: all of them in the Office (REPACK PARACHUTE only with a parachute
-# fitted), FUEL and REPAIR in a Workshop.
+# The actions the page shows: all but MARKET in the Office (REPACK PARACHUTE only with a parachute
+# fitted, TRANSFER GOODS only on a berthed ship's page), FUEL, REPAIR and MARKET in a Workshop.
 func shown_actions() -> Array[Action]:
 	if office.in_workshop():
 		return WORKSHOP_ACTIONS
 	var all: Array[Action] = []
 	all.assign(Action.values())
+	all.erase(Action.MARKET)
 	if not ship.has_parachute():
 		all.erase(Action.REPACK_PARACHUTE)
+	if ship == hangar.in_service:
+		all.erase(Action.TRANSFER_GOODS)
 	return all
 
 
 # The action column's labels, top to bottom: PUT IN SERVICE, FUEL, REPAIR €62 500, SELL €125 000
-# (FUEL and REPAIR €x in a Workshop).
+# (FUEL, REPAIR €x and MARKET in a Workshop).
 func actions() -> PackedStringArray:
 	var texts := PackedStringArray()
 	for each: Action in shown_actions():
@@ -244,14 +269,30 @@ func label_of(which: Action) -> String:
 	return ACTION_LABELS[which] + action_price(which)
 
 
-# Each action's red reason, "" for one the player can take.
+# The red reason under each action: only the selected one's, after Return on it while it's blocked.
 func reasons() -> PackedStringArray:
 	var texts := PackedStringArray()
 	for each: Action in shown_actions():
-		texts.append(action_reason(each))
+		texts.append(shown_reason() if each == action else "")
 	return texts
 
 
+# The one red reason showing, under the selected action, or "".
+func shown_reason() -> String:
+	return action_reason(action) if reason_revealed else ""
+
+
+# The dimmed (blocked) actions' labels, top to bottom.
+func blocked() -> PackedStringArray:
+	var texts := PackedStringArray()
+	for each: Action in shown_actions():
+		if action_reason(each) != "":
+			texts.append(label_of(each))
+	return texts
+
+
+# Why the player can't take this action, "" when they can; a blocked action is dimmed and this
+# shows under it only after Return on it.
 func action_reason(which: Action) -> String:
 	match which:
 		Action.PUT_IN_SERVICE:
@@ -280,9 +321,16 @@ func action_reason(which: Action) -> String:
 				return WRECK_REASON
 			if not economy.contracts.is_empty():
 				return CONTRACTS_LOCK
+		Action.TRANSFER_GOODS:
+			if ship.is_wreck():
+				return WRECK_REASON
+			if hangar.in_service.is_wreck():
+				return WRECK_IN_SERVICE_REASON
 		Action.SELL:
 			if ship == hangar.in_service:
 				return IN_SERVICE_CANT_BE_SOLD
+			if ship.crates_aboard() > 0:
+				return GOODS_ABOARD
 	return ""
 
 
@@ -390,7 +438,7 @@ func draw_page(area: Rect2) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, office.palette.error if is_alarming(pair[1]) else office.palette.value)
 		y += Office.TEXT_SIZE + Office.LINE_GAP
 
-	# A long column (seven actions with a parachute fitted) is squeezed to fit, buttons lower, each
+	# A long column (eight actions on a berthed ship with a parachute fitted) is squeezed to fit, buttons lower, each
 	# keeping its reason's line.
 	var shown := shown_actions()
 	var step := minf(ACTION_STEP, area.size.y / shown.size())
@@ -398,5 +446,5 @@ func draw_page(area: Rect2) -> void:
 		Vector2(third, minf(ACTION_SIZE.y, step - REASON_SPACE)))
 	for each: Action in shown:
 		office.draw_action(button, ACTION_LABELS[each], action_price(each), each == action and office.popup == Office.PopupKind.NONE,
-			action_reason(each))
+			action_reason(each), false, each == action and reason_revealed)
 		button.position.y += step

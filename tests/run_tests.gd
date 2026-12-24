@@ -4,6 +4,7 @@ extends SceneTree
 # `-- --only=test_office,test_hangar` runs only those files.
 
 const TESTS_DIR := "res://tests/"
+const SCENE_TEST := preload("res://tests/scene_test.gd")
 
 
 class ErrorCounter extends Logger:
@@ -65,6 +66,7 @@ func run() -> void:
 					print("        ", problem)
 	print("\n%d passed, %d failed" % [passed, failed.size()])
 	OS.remove_logger(errors)
+	SCENE_TEST.remove_save_folder()
 	quit(1 if failed.size() > 0 or passed == 0 else 0)
 
 

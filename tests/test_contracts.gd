@@ -191,7 +191,7 @@ func test_ship_swapping_is_locked_while_contracts_exist() -> void:
 	var halo := hangar().buy(ShipType.HALO)
 	await open_hangar()
 	await open_ship_page(halo)
-	check(hangar_screen().reasons()[0] == "", "with no Contracts the Halo should not be locked")
+	check(not "PUT IN SERVICE" in hangar_screen().blocked(), "with no Contracts the Halo should not be locked")
 	await press(&"ui_cancel")
 	await press(&"ui_cancel")
 	await open_transport_offers()
@@ -199,9 +199,9 @@ func test_ship_swapping_is_locked_while_contracts_exist() -> void:
 	await press(&"ui_cancel")
 	await open_hangar()
 	await open_ship_page(halo)
-	check(hangar_screen().reasons()[0] == "LOCKED: CONTRACTS ACCEPTED", "the Halo should show the lock, shows %s"
-		% hangar_screen().reasons())
 	await select_action(HangarScreen.Action.PUT_IN_SERVICE)
+	check(hangar_screen().shown_reason() == "LOCKED: CONTRACTS ACCEPTED", "the Halo should show the lock, shows '%s'"
+		% hangar_screen().shown_reason())
 	check(office().popup == Office.PopupKind.NONE, "Return on a locked PUT IN SERVICE should do nothing")
 	check(office().screen == Office.Screen.SHIP_PAGE, "Return on a locked PUT IN SERVICE should stay on the Ship page")
 	check(lander().ship_type == ShipType.SPARROW, "the Sparrow should stay in service")

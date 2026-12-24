@@ -6,7 +6,7 @@ extends RefCounted
 # (`ship_purchase()`, `ship_sale()`), an upgrade (`upgrade()`, `UPGRADE — SPARROW 1`), an upgrade's
 # removal refund (`upgrade_removal()`, `UPGRADE REMOVED — SPARROW 1`, when removed or replaced), a
 # recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`), a Parachute repack (`repack()`,
-# `PARACHUTE REPACK — SPARROW 1`), fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`), a deal in Goods
+# `PARACHUTE REPACK — SPARROW 1`), fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`, or `-2 000 L` sold back), a deal in Goods
 # (`goods()`, `GOODS  STATION  BUY 24 ALLOYS` or `SELL 3 ELECTRONICS`, naming the owned ship and the Place), or a Tester adjustment
 # (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the nine before it naming the
 # owned ship in its details (the row of a repair, fuel or Goods names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
@@ -31,6 +31,8 @@ const BUY_WORD := "BUY"
 const SELL_WORD := "SELL"
 const PRICE_RANGE := "%s TO %s"
 const PER_CRATE := "%s / CRATE"
+const CONDITION_GROUP := "%d @ %d%%"
+const GROUP_GAP := " · "
 const TESTER_LABEL := "TESTER"
 const TESTER_ADJUSTMENT_LABEL := "TESTER ADJUSTMENT"
 # The place of fuel or a repair bought at the station rather than at a pad.
@@ -82,6 +84,9 @@ var fuel_mass: float
 var fuel_price: int
 # The Ship type's fuel multiplier the price carries, shown when it isn't 1.
 var fuel_multiplier: float
+# Fuel sold back only: the share of the station's price it fetched (1.0 at the station, 0.9 on a
+# pad); 0 for fuel bought.
+var buy_back := 0.0
 # Repairs, fuel and Goods: where they were bought (STATION or a pad's location, as MINE). Repairs and
 # fuel: its place markup, shown when it isn't 1.
 var place: String
@@ -92,6 +97,9 @@ var commodity: String
 var crates: int
 var first_price: int
 var last_price: int
+# Goods sold only: the sold Crates' Crate conditions grouped, the worst first (`3 @ 38% · 5 @ 100%`),
+# or "" when every one was intact.
+var crate_condition := ""
 
 
 static func ship_purchase(owned: OwnedShip) -> Transaction:
@@ -170,17 +178,24 @@ static func repack(owned: OwnedShip) -> Transaction:
 	return transaction
 
 
-# Fuel bought for the owned ship (kg above 0, a negative payout) or sold back from it (kg below 0,
-# a positive payout), at a place's price: a pad's Workshop, or the station (null).
+# Fuel bought for the owned ship (kg above 0, a negative payout) at a place's price, or sold back
+# from it (kg below 0, a positive payout) at its buy-back price (no place markup): a pad's Workshop,
+# or the station (null).
 static func fuel(owned: OwnedShip, kg: float, at: Location = null) -> Transaction:
 	var transaction := Transaction.new()
 	transaction.kind = Kind.FUEL
 	transaction.ship = owned.name
 	transaction.fuel_mass = absf(kg)
-	transaction.fuel_price = owned.fuel_price(at)
 	transaction.fuel_multiplier = owned.ship_type.fuel_multiplier
 	transaction.set_place(at)
-	transaction.payout = owned.fuel_cost(absf(kg), at) * (-1 if kg > 0.0 else 1)
+	if kg > 0.0:
+		transaction.fuel_price = owned.fuel_price(at)
+		transaction.payout = -owned.fuel_cost(kg, at)
+	else:
+		transaction.fuel_price = owned.buy_back_price(at)
+		transaction.buy_back = OwnedShip.buy_back_share(at)
+		transaction.place_markup = 1.0
+		transaction.payout = owned.buy_back_value(-kg, at)
 	return transaction
 
 
@@ -195,7 +210,24 @@ static func goods(owned: OwnedShip, deal: Market.Quote) -> Transaction:
 	transaction.last_price = deal.prices.back()
 	transaction.place = place_name(deal.place)
 	transaction.payout = -deal.total() if deal.buying() else deal.total()
+	transaction.crate_condition = condition_groups(deal.conditions)
 	return transaction
+
+
+# Crate conditions (the worst first) as groups of equal whole percent, `3 @ 38% · 5 @ 100%`, or ""
+# when none is damaged.
+static func condition_groups(conditions: Array[float]) -> String:
+	if conditions.all(func(condition: float) -> bool: return condition >= 1.0):
+		return ""
+	var groups := PackedStringArray()
+	var count := 0
+	for i in conditions.size():
+		count += 1
+		var percent := roundi(conditions[i] * 100.0)
+		if i == conditions.size() - 1 or roundi(conditions[i + 1] * 100.0) != percent:
+			groups.append(CONDITION_GROUP % [count, percent])
+			count = 0
+	return GROUP_GAP.join(groups)
 
 
 # Money added (or taken, below 0) by the Tester panel. It may take the balance below €0.
@@ -262,7 +294,7 @@ func label() -> String:
 		Kind.REPACK:
 			return REPACK_LABEL % ship
 		Kind.FUEL:
-			return FUEL_LABEL % [place, Office.litres(fuel_mass)]
+			return FUEL_LABEL % [place, ("-" if payout > 0 else "") + Office.litres(fuel_mass)]
 		Kind.TESTER_ADJUSTMENT:
 			return TESTER_LABEL
 		Kind.GOODS:
@@ -289,8 +321,9 @@ func kind_label() -> String:
 # Ship type's price and the fee's share; a repack the ship's parachute price and the repack's
 # share; a repair the share restored, the repair rate, the value and
 # the place; fuel its litres and kg, the price per litre, the Ship type's factor when it isn't 1, and
-# the place. Both show the place markup after the place when it isn't 1. A deal in Goods shows its
-# Commodity, Crates, ship, the first to the last Crate's price and the average. A Tester adjustment
+# the place, and fuel sold back its BUY-BACK share. Both show the place markup after the place when it isn't 1. A deal in Goods shows its
+# Commodity, Crates, ship, the first to the last Crate's price and the average, and a sale of damaged
+# Crates their Crate conditions. A Tester adjustment
 # says it's one.
 func detail_pairs() -> Array[Array]:
 	match kind:
@@ -325,14 +358,19 @@ func detail_pairs() -> Array[Array]:
 		Kind.GOODS:
 			var price := Economy.eur(first_price) if crates == 1 \
 				else PRICE_RANGE % [Economy.eur(first_price), Economy.eur(last_price)]
-			return [["COMMODITY", commodity], ["CRATES", str(crates)], ["SHIP", ship], ["PRICE", price],
+			var pairs: Array[Array] = [["COMMODITY", commodity], ["CRATES", str(crates)], ["SHIP", ship], ["PRICE", price],
 				["AVERAGE", PER_CRATE % Economy.eur(roundi(float(absi(payout)) / maxi(crates, 1)))]]
+			if crate_condition != "":
+				pairs.append(["CONDITION", crate_condition])
+			return pairs
 		Kind.FUEL:
 			var pairs: Array[Array] = [["SHIP", ship], ["FUEL", Office.litres_and_kg(fuel_mass)],
 				["PRICE", Office.per_litre(fuel_price)]]
 			if fuel_multiplier != 1.0:
 				pairs.append(["SHIP TYPE FACTOR", factor_text(fuel_multiplier)])
 			pairs.append_array(place_pairs())
+			if buy_back > 0.0:
+				pairs.append(["BUY-BACK", "%d%%" % roundi(buy_back * 100.0)])
 			pairs.append(["PAYOUT", Economy.eur(payout)])
 			return pairs
 	if cancelled:

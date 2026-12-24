@@ -8,14 +8,18 @@ extends Node
 # (the Lander does that). A crash (the Lander's `crashed`) makes the ship in service a Wreck
 # (Condition 0%); `recover()` brings it back Docked at the station, still in service (Recovery,
 # after a crash or when Stranded); `repair(ship)` restores any owned ship to 100%. `buy(type)` adds a new owned ship of that
-# type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service out
-# of the Hangar; `fit(ship, upgrade)` fits an Upgrade (`OwnedShip.fitted_after()`: what it replaces
+# type to a free berth, full tank, not in service; `sell(ship)` takes one that isn't in service and
+# holds no Goods out of the Hangar; `fit(ship, upgrade)` fits an Upgrade (`OwnedShip.fitted_after()`: what it replaces
 # goes, its refund paid already) and `remove(ship, upgrade)` takes one off (its line steps back a
 # tier), each repainting the Lander when it's the ship in service; `fuel_above_cap_without()` is the
 # fuel removing an upgrade sells back. Every physics frame the ship in service spends Flying (not held)
 # wears its fitted upgrades (`OwnedShip.wear_for()`), and a crash wears them by a wreck;
 # `load_goods(ship, commodity, count)` puts Crates of Goods already paid for aboard an owned ship (or
-# takes sold ones off, count below 0): the only way Goods change, which no Contract touches.
+# takes sold ones off, count below 0, the worst first): with `wear_goods(loss)` (the Lander's `damaged`:
+# its Delicate and Fragile Crates wear down) and a crash (every Crate lost), the only ways Goods
+# change, which no Contract touches, besides `transfer_goods(from, to, commodity, count)`, a Transfer
+# between two owned ships that moves the Crates with their Crate conditions. Crates lost are shown
+# through `Lander.show_crates_lost()`.
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
@@ -32,7 +36,11 @@ extends Node
 # service has it pumped at `PUMP_RATE` up to `pumped_to` (`fuel_after_pumping()`), which runs while the
 # Office pauses the world (process mode Always) and tells the Lander how long it has left
 # (`pump_time_left`), so the ship can't lift off or undock meanwhile. A Ship swap finishes any pumping
-# at once. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
+# at once. Handling (`handle(seconds)`, `handling_left`) holds the ship in service the same way while
+# Crates are moved aboard or off (`handling_time(crates, fuel_kg)`: 1 s per 1 000 kg of Crates plus
+# the time to pump out any fuel sold back with them); a Ship swap or Test flight finishes it at once.
+# `fuel_sold_for_goods(ship, crates)` is the fuel above the cap once that many more Crates are aboard,
+# which a purchase sells back. `fuel_cap(ship)` counts the Lander's Contract load for the ship in service, and
 # what every ship carries itself. `top_up()` is the Tester
 # panel's Auto-refuel: the ship in service's fuel straight to its fuel cap, free.
 #
@@ -43,12 +51,14 @@ extends Node
 # be ready) and above `UI`, `Economy` and `Office` (they read the ship in service from theirs).
 
 # A Career change to the owned ships or the ship in service (a purchase, sale, Ship swap, fitting,
-# removal, repair, repack or Goods loaded or taken off): the CareerSave writes the Career.
+# removal, repair, repack, Goods loaded or taken off, or a Transfer): the CareerSave writes the Career.
 signal changed
 
 const BERTHS := 4
 # Litres a second the station pumps into (or out of) the ship in service.
 const PUMP_RATE := 500.0
+# Seconds Handling takes per 1 000 kg of Crates moved.
+const HANDLING_PER_TONNE := 1.0
 
 var ships: Array[OwnedShip] = []
 var in_service: OwnedShip
@@ -58,6 +68,8 @@ var last_numbers: Dictionary[ShipType, int] = {}
 # once done (all paid for already).
 var pumping := false
 var pumped_to := 0.0
+# Seconds of Handling left on the ship in service.
+var handling_left := 0.0
 # The Test flight under way, or null.
 var test_flight: TestFlight = null
 
@@ -77,13 +89,25 @@ class TestFlight:
 func _ready() -> void:
 	put_in_service(add_ship(ShipType.SPARROW))
 	lander.crashed.connect(wreck)
+	lander.damaged.connect(wear_goods)
 	lander.parachute_used.connect(func() -> void: in_service.use_parachute())
 
 
-# A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it.
+# A crash: the ship in service becomes a Wreck, which wears every upgrade fitted to it, and every
+# Crate aboard is lost (the Crashed message says how many).
 func wreck() -> void:
 	in_service.condition = 0.0
 	in_service.wear_by_wreck()
+	lander.show_crates_lost(in_service.lose_goods())
+
+
+# A hit or Hard landing took this share of Condition from the ship in service: its Delicate and
+# Fragile Crates wear down, and the flight message says how many were lost.
+func wear_goods(loss: float) -> void:
+	if in_service.crates_aboard() == 0:
+		return
+	lander.show_crates_lost(in_service.wear_goods(loss))
+	changed.emit()
 
 
 # Recovery: the ship in service, a Wreck after a crash or as it was when Stranded, goes back
@@ -98,10 +122,19 @@ func repack(ship: OwnedShip) -> void:
 	changed.emit()
 
 
-# Crates of a Commodity already paid for go aboard an owned ship (count above 0), or sold ones come
-# off (below 0).
-func load_goods(ship: OwnedShip, commodity: Commodity, count: int) -> void:
-	ship.add_crates(commodity, count)
+# Crates of a Commodity already paid for go aboard an owned ship (count above 0; a Market sells only
+# intact ones, tests may load them at another Crate condition), or sold ones come off (below 0, the
+# worst first).
+func load_goods(ship: OwnedShip, commodity: Commodity, count: int, condition := 1.0) -> void:
+	ship.add_crates(commodity, count, condition)
+	changed.emit()
+
+
+# A Transfer: this many Crates of a Commodity move from one owned ship to another, each keeping its
+# Crate condition (the worst first). Any fuel pushed past the receiving ship's cap is sold back and
+# Handling started by the caller.
+func transfer_goods(from: OwnedShip, to: OwnedShip, commodity: Commodity, count: int) -> void:
+	to.put_crates(commodity, from.take_crates(commodity, count))
 	changed.emit()
 
 
@@ -116,6 +149,9 @@ func repair(ship: OwnedShip) -> void:
 func _physics_process(delta: float) -> void:
 	if lander.state == Lander.State.FLYING and not lander.held and not test_flight:
 		in_service.wear_for(delta)
+	if handling_left > 0.0:
+		handling_left = maxf(handling_left - delta, 0.0)
+		lander.handling_time_left = handling_left
 	if not pumping:
 		return
 	in_service.fuel = move_toward(in_service.fuel, pumped_to, pump_step(delta))
@@ -137,6 +173,35 @@ func refuel(ship: OwnedShip, kg: float) -> void:
 	pumped_to = fuel_after_pumping(ship) + kg
 	pumping = true
 	show_pump_time()
+
+
+# Holds the ship in service this many seconds more while Crates are moved aboard or off.
+func handle(seconds: float) -> void:
+	handling_left += seconds
+	lander.handling_time_left = handling_left
+
+
+# Seconds Handling takes to move this many Crates and pump this much fuel (kg) out with them.
+static func handling_time(crates: int, fuel_kg := 0.0) -> float:
+	return absi(crates) * Commodity.CRATE_MASS / 1000.0 * HANDLING_PER_TONNE + fuel_kg / pump_step(1.0)
+
+
+# Whole seconds of Handling, as shown (HANDLING 3 S).
+static func handling_seconds(crates: int, fuel_kg := 0.0) -> int:
+	return ceili(handling_time(crates, fuel_kg) - 0.0001)
+
+
+# Kg of fuel an owned ship would hold above its fuel cap (once pumping is done) with this many more
+# Crates aboard; the ship in service's cap counts its Contract load.
+func fuel_sold_for_goods(ship: OwnedShip, crates: int) -> float:
+	var contract_load := lander.contract_load + lander.incoming_load if ship == in_service else 0.0
+	return maxf(fuel_after_pumping(ship) - ship.fuel_cap(contract_load + crates * Commodity.CRATE_MASS), 0.0)
+
+
+# Whatever Handling is left ends at once.
+func finish_handling() -> void:
+	handling_left = 0.0
+	lander.handling_time_left = 0.0
 
 
 # Tells the Lander how long pumping has left, which keeps it from lifting off meanwhile.
@@ -203,9 +268,10 @@ func fuel_above_cap_without(ship: OwnedShip, upgrade: Upgrade) -> float:
 	return maxf(fuel_after_pumping(ship) - ship.without_upgrade(upgrade).fuel_cap(contract_load), 0.0)
 
 
-# Takes a ship out of the Hangar for good; never the ship in service.
+# Takes a ship out of the Hangar for good; never the ship in service nor one holding Goods.
 func sell(ship: OwnedShip) -> void:
 	assert(ship != in_service, "the ship in service can't be sold")
+	assert(ship.crates_aboard() == 0, "a ship holding Goods can't be sold")
 	ships.erase(ship)
 	changed.emit()
 
@@ -222,6 +288,7 @@ func add_ship(type: ShipType) -> OwnedShip:
 func put_in_service(ship: OwnedShip) -> void:
 	if in_service:
 		finish_pumping()
+	finish_handling()
 	in_service = ship
 	lander.fly(ship)
 	lander.start_docked()
@@ -243,6 +310,7 @@ func restore(saved: Array[OwnedShip], saved_in_service: OwnedShip, saved_numbers
 # the Lander makes it indestructible.
 func start_test_flight(ship: OwnedShip) -> void:
 	finish_pumping()
+	finish_handling()
 	test_flight = TestFlight.new()
 	test_flight.ship = ship
 	test_flight.back_in_service = in_service

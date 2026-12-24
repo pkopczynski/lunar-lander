@@ -1,7 +1,7 @@
 class_name Office
 extends CanvasLayer
 # The player's Office: a full-window Terminal with a main screen of tiles opening the Shipyard,
-# the Hangar (and each owned ship's Ship page and its UPGRADES and FUEL screens), TRADE and the Bank account. It pauses
+# the Hangar (and each owned ship's Ship page and its UPGRADES, FUEL and TRANSFER GOODS screens), TRADE and the Bank account. It pauses
 # the world while showing. O while the ship is Docked and free opens it, and while it's Landed and free the pad's
 # Workshop (`can_open_by_key()`, which the HUD's hint reads too), holding the ship as Yes on "ENTER THE OFFICE?" does. R after a crash or while Stranded opens it by Recovery (`recover()`), and it can't be left
 # while the ship in service is a Wreck (`leave_reason()`); the main screen then tags it WRECKED. After
@@ -14,10 +14,12 @@ extends CanvasLayer
 # The same Terminal is every pad's Workshop (`place` is the pad's location, null in the Office):
 # landing on a pad (`landed_on_pad`) asks "ENTER THE WORKSHOP?" (No selected) over the flight view,
 # and Return asks again while the ship stays Landed; O opens it at once while the ship is free. Yes opens it on the Landed ship's Ship page,
-# which sells only FUEL (buy only) and REPAIR at that pad's place markup, headed `MINE PAD //
-# WORKSHOP` (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE`
-# (`palette`). It doesn't pause the world: the ship stays held instead, and the Workshop swallows
-# every key so none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
+# which sells only FUEL (buying, or selling back at its buy-back price) and REPAIR at that pad's place markup, and opens MARKET: the
+# Market screen at that pad's prices, without the TRADE tabs, headed `MINE PAD // WORKSHOP //
+# MARKET`, Escape going back to the page. The page is headed `MINE PAD // WORKSHOP`
+# (`header_text()`), drawn in `TerminalPalette.WORKSHOP` (orange) rather than `OFFICE` (`palette`).
+# It doesn't pause the world: the ship stays held instead, and the Workshop swallows every key so
+# none reaches the flight behind it. Escape on its page leaves it (`leave_workshop()`),
 # releasing the ship. The question goes if the ship stops being Landed. Unloading that finishes
 # while it shows (`Economy.paid_out`, `show_payout()`) floats the payout above the balance in
 # `Hud.PAYOUT_COLOR`: it pulses, holds, then counts into the balance (`payout_text()`,
@@ -37,7 +39,7 @@ extends CanvasLayer
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
 # and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
 # Terminal's screens (the main screen's tiles, and each screen's key hint, the Market's open rows
-# giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`,
+# giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`, `TransferScreen`,
 # `TransportOffersScreen`, `MarketScreen` and `BankAccountScreen` handle the others), the TRADE screen's two tabs
 # (`TRADE_TABS`: MARKET, the station's Market, and OFFERS, the Transport offers screen; Up from a tab's
 # top row puts the cursor on them, `on_trade_tabs`), the YES/NO popups ("ARE YOU
@@ -50,7 +52,7 @@ extends CanvasLayer
 # Attached to `Office`.
 
 # MARKET and TRANSPORT_OFFERS are the TRADE screen's two tabs, MARKET and OFFERS (`TRADE_TABS`).
-enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT, MARKET }
+enum Screen { MAIN, SHIPYARD, HANGAR, SHIP_PAGE, UPGRADES, FUEL, TRANSPORT_OFFERS, BANK_ACCOUNT, MARKET, TRANSFER }
 # CONFIRM is `ask()`'s: its question and price, and what Yes does.
 enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT, ACCEPT_OFFER, REMOVE_CONTRACT, CANCEL_MISSION }
 enum Choice { YES, NO }
@@ -67,6 +69,7 @@ const KEY_HINTS := {
 	Screen.TRANSPORT_OFFERS: "← → COLUMNS   UP DOWN MOVE   RETURN SELECT   ESC BACK",
 	Screen.MARKET: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
 	Screen.BANK_ACCOUNT: "UP DOWN MOVE   RETURN OPEN   ESC BACK",
+	Screen.TRANSFER: "← → CRATES   UP DOWN MOVE   RETURN MOVE   ESC BACK",
 }
 # The Workshop's home is the Landed ship's page, which Escape leaves.
 const WORKSHOP_PAGE_HINT := "UP DOWN MOVE   RETURN SELECT   ESC LEAVE"
@@ -222,10 +225,15 @@ var powering := false
 var power := 1.0
 # The power effect's squash of the picture, which anything drawn with its own transform composes with.
 var picture_transform := Transform2D.IDENTITY
+# The red reason `draw_action()` drew under a blocked button in the last frame, and that button, for
+# tests; empty when none showed.
+var drawn_reason := Rect2()
+var drawn_reason_button := Rect2()
 var shipyard: ShipyardScreen
 var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
 var upgrades_screen: UpgradesScreen
+var transfer_screen: TransferScreen
 var transport_offers: TransportOffersScreen
 var market_screen: MarketScreen
 var bank_account: BankAccountScreen
@@ -245,6 +253,7 @@ func _ready() -> void:
 	hangar_screen = HangarScreen.new(self, hangar, economy)
 	fuel_screen = FuelScreen.new(self, hangar, economy)
 	upgrades_screen = UpgradesScreen.new(self, hangar, economy)
+	transfer_screen = TransferScreen.new(self, hangar, economy)
 	transport_offers = TransportOffersScreen.new(self, economy)
 	market_screen = MarketScreen.new(self, market, economy, hangar)
 	bank_account = BankAccountScreen.new(self, economy)
@@ -263,6 +272,7 @@ func _process(delta: float) -> void:
 		drop_question()
 	transport_offers.tick(delta)
 	bank_account.tick(delta)
+	market_screen.tick(delta)
 	if notice_left > 0.0:
 		notice_left = maxf(notice_left - delta, 0.0)
 		terminal.queue_redraw()
@@ -271,8 +281,8 @@ func _process(delta: float) -> void:
 		if payout_age >= payout_duration():
 			payout_age = -1.0
 		terminal.queue_redraw()
-	# The FUEL screen's bar pulses, and fuel being pumped changes the Hangar's readouts.
-	if showing and (screen in [Screen.TRANSPORT_OFFERS, Screen.BANK_ACCOUNT, Screen.FUEL] or hangar.pumping):
+	# The FUEL and Market screens' bars pulse, and fuel being pumped changes the Hangar's readouts.
+	if showing and (screen in [Screen.TRANSPORT_OFFERS, Screen.MARKET, Screen.BANK_ACCOUNT, Screen.FUEL] or hangar.pumping):
 		terminal.queue_redraw()
 
 
@@ -310,6 +320,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif screen == Screen.FUEL and fuel_screen.handle_input(event):
 		handled()
 	elif screen == Screen.UPGRADES and upgrades_screen.handle_input(event):
+		handled()
+	elif screen == Screen.TRANSFER and transfer_screen.handle_input(event):
 		handled()
 	elif event.is_action_pressed("ui_cancel"):
 		screen = Screen.MAIN
@@ -349,8 +361,14 @@ func handle_main_input(event: InputEvent) -> void:
 
 # The TRADE screen: on its tabs, Left/Right open MARKET or OFFERS and Down goes into the open tab;
 # Up from the tab's top row reaches the tabs. Otherwise the open tab takes the key. Escape is left
-# to the caller, which goes back to the main screen.
+# to the caller, which goes back to the main screen. A Workshop's Market has no tabs: Escape there
+# goes back to the Ship page, on MARKET.
 func handle_trade_input(event: InputEvent) -> bool:
+	if in_workshop():
+		if event.is_action_pressed("ui_cancel"):
+			open_ship_page(hangar.in_service, HangarScreen.Action.MARKET)
+			return true
+		return market_screen.handle_input(event)
 	if on_trade_tabs:
 		if event.is_action_pressed("ui_left"):
 			open_trade_tab(Screen.MARKET)
@@ -393,6 +411,8 @@ func open_screen(which: Screen) -> void:
 		transport_offers.focus = TransportOffersScreen.Column.OFFERS
 	elif which == Screen.MARKET:
 		market_screen.open()
+	elif which == Screen.BANK_ACCOUNT:
+		bank_account.open()
 	on_trade_tabs = false
 
 
@@ -409,6 +429,11 @@ func open_upgrades_screen(ship: OwnedShip) -> void:
 func open_fuel_screen(ship: OwnedShip) -> void:
 	open_screen(Screen.FUEL)
 	fuel_screen.open(ship)
+
+
+func open_transfer_screen(ship: OwnedShip) -> void:
+	open_screen(Screen.TRANSFER)
+	transfer_screen.open(ship)
 
 
 # Asks YES/NO (Yes selected) with this question, its %s replaced by the price in white (none when
@@ -696,13 +721,17 @@ func selected_tile() -> String:
 func screen_title() -> String:
 	if in_workshop():
 		var title := WORKSHOP_TITLE % place.name
-		return title + " // FUEL" if screen == Screen.FUEL else title
+		if screen == Screen.FUEL:
+			return title + " // FUEL"
+		return title + " // MARKET" if screen == Screen.MARKET else title
 	if screen == Screen.SHIP_PAGE:
 		return "%s // %s" % [SCREEN_TITLES[Screen.HANGAR], hangar_screen.ship.name]
 	if screen == Screen.FUEL:
 		return "%s // %s // FUEL" % [SCREEN_TITLES[Screen.HANGAR], fuel_screen.ship.name]
 	if screen == Screen.UPGRADES:
 		return "%s // %s // UPGRADES" % [SCREEN_TITLES[Screen.HANGAR], upgrades_screen.ship.name]
+	if screen == Screen.TRANSFER:
+		return "%s // %s // TRANSFER GOODS" % [SCREEN_TITLES[Screen.HANGAR], transfer_screen.ship.name]
 	return SCREEN_TITLES[screen]
 
 
@@ -779,6 +808,8 @@ static func per_litre(cents: int) -> String:
 # Drawing
 
 func draw_terminal() -> void:
+	drawn_reason = Rect2()
+	drawn_reason_button = Rect2()
 	var view := Rect2(Vector2.ZERO, terminal.size)
 	if not showing:
 		# The Enter-the-Office popup sits over the flight view, without the Terminal behind it.
@@ -841,7 +872,7 @@ func draw_screen(view: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_RIGHT, palette.dim_ink)
 
 	var body := body_area(view)
-	if screen in TRADE_TABS:
+	if screen in TRADE_TABS and not in_workshop():
 		draw_trade_tabs(body)
 	match screen:
 		Screen.MAIN:
@@ -856,10 +887,12 @@ func draw_screen(view: Rect2) -> void:
 			fuel_screen.draw(body)
 		Screen.UPGRADES:
 			upgrades_screen.draw(body)
+		Screen.TRANSFER:
+			transfer_screen.draw(body)
 		Screen.TRANSPORT_OFFERS:
 			transport_offers.draw(trade_tab_area(body))
 		Screen.MARKET:
-			market_screen.draw(trade_tab_area(body))
+			market_screen.draw(market_area(body))
 		Screen.BANK_ACCOUNT:
 			bank_account.draw(body)
 	if notice() != "":
@@ -898,14 +931,19 @@ static func trade_tab_area(body: Rect2) -> Rect2:
 	return Rect2(body.position.x, body.position.y + top, body.size.x, body.size.y - top)
 
 
+# Where the Market screen draws: the whole body in a Workshop (no tabs), under the TRADE tabs at the station.
+func market_area(body: Rect2) -> Rect2:
+	return body if in_workshop() else trade_tab_area(body)
+
+
 # The TRADE screen's tabs at the top of the body, over a dim rule: the open tab outlined, inverted
-# while the cursor is on the tabs, the other one dim.
+# while the cursor is on the tabs, the other one in label ink.
 func draw_trade_tabs(body: Rect2) -> void:
 	var x := body.position.x
 	for tab: Screen in TRADE_TABS:
 		var label: String = TRADE_TAB_LABELS[tab]
 		var box := Rect2(x, body.position.y, text_width(label, TEXT_SIZE) + 2.0 * TAB_PADDING, TAB_HEIGHT)
-		var color := palette.dim_ink
+		var color := palette.label
 		if tab == screen:
 			color = BLACK if on_trade_tabs else palette.ink
 			if on_trade_tabs:
@@ -963,8 +1001,10 @@ func draw_main_lines(area: Rect2) -> void:
 
 
 # A button the player may not be able to take: its label and a price, inverted while selected.
-# A blocked one is dimmed, with its red reason under it; an unaffordable price is red.
-func draw_action(button: Rect2, label: String, price: String, selected: bool, reason := "", price_red := false) -> void:
+# A blocked one is dimmed, with its red reason centred just under it unless show_reason is false (the
+# Ship page shows it only after Return); an unaffordable price is red.
+func draw_action(button: Rect2, label: String, price: String, selected: bool, reason := "", price_red := false,
+		show_reason := true) -> void:
 	var blocked := reason != ""
 	var lit := palette.dim_ink if blocked else palette.ink
 	if selected:
@@ -979,9 +1019,13 @@ func draw_action(button: Rect2, label: String, price: String, selected: bool, re
 	draw_text(label, baseline, TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, label_color)
 	draw_text(price, baseline + Vector2(text_width(label, TEXT_SIZE), 0.0), TEXT_SIZE, -1.0,
 		HORIZONTAL_ALIGNMENT_LEFT, price_color)
-	if blocked:
-		draw_text(reason, Vector2(button.position.x, button.end.y + LINE_GAP + TEXT_SIZE), TEXT_SIZE, -1.0,
-			HORIZONTAL_ALIGNMENT_LEFT, palette.error)
+	if blocked and show_reason:
+		var reason_width := text_width(reason, TEXT_SIZE)
+		var reason_baseline := Vector2(button.get_center().x - reason_width / 2.0,
+			button.end.y + LINE_GAP / 2.0 + TEXT_SIZE)
+		draw_text(reason, reason_baseline, TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.error)
+		drawn_reason = Rect2(reason_baseline - Vector2(0.0, TEXT_SIZE), Vector2(reason_width, TEXT_SIZE))
+		drawn_reason_button = button
 
 
 func draw_wireframe(outline: PackedVector2Array, box: Rect2) -> void:

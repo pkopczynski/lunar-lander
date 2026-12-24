@@ -6,16 +6,19 @@ extends RefCounted
 # rows above come and go; items that leave the list drop out. The caller gives the current
 # items, whether an open item's button can be selected, and each item's heights.
 # It also keeps what the list's drawing shares: details grow open and shrink closed over OPEN_TIME, the
-# list scrolls to keep the cursor in view, and drawn ▲/▼ markers (Silkscreen has no arrow
-# glyphs) show when content lies above or below.
+# list scrolls to keep the cursor in view, drawn ▲/▼ markers and chevrons (Silkscreen has no arrow
+# glyphs) show when content lies above or below and whether a row is open.
 #
 # A Terminal list whose rows open to show details, several at once: the set of open items and one
 # cursor walking each row and, under an open row, its button when it can be selected, all kept by
 # item as rows come and go; plus what drawing such a list shares: the details' opening animation,
-# scrolling to keep the cursor in view, the ▲/▼ markers and clipping helpers (Godot's drawing has no
-# clip). The caller gives it the items, whether an open item's button can be selected, and their
-# heights; tests read it directly. The Transport offers list and the Bank account's transactions use
-# it.
+# scrolling to keep the cursor in view, the ▲/▼ markers, the chevron before each row's name (right
+# while closed, down while open), the open details' box (indented under the name, short of the row's
+# right edge) and clipping helpers (Godot's drawing has no clip). The caller gives it the items,
+# whether an open item's button can be selected, and their heights, starts each drawing with
+# begin_draw() and draws each row's chevron and details through it; tests read it directly, what was
+# last drawn included (`drawn_chevron()`, `drawn_name_x()`, `drawn_details()`, `drawn_row()`). The
+# Transport offers list, the Bank account's transactions and the Market's Commodity rows use it.
 
 # Opening and closing animation: seconds the details take to grow open or shrink closed, and
 # its ease (below 1 eases out).
@@ -24,9 +27,25 @@ const OPEN_EASE := 0.5
 # ▲/▼ markers: triangle size, and their gap from the list's right edge.
 const MARKER_SIZE := Vector2(10, 7)
 const MARKER_GAP := 8.0
+# The chevron beside each row's name (right while closed, down while open), drawn as a stroke since
+# Silkscreen has no arrow glyphs: its box's side, the gap before the name, and its stroke's width.
+const CHEVRON_SIZE := 10.0
+const CHEVRON_GAP := 8.0
+const CHEVRON_WIDTH := 2.0
+# Silkscreen's capitals' height, as a share of the font size: the chevron centres on them.
+const CAP_SHARE := 0.6
+# An open row's details start where the row's name starts, past the chevron, and keep this far from
+# the row's right edge, so they read as belonging to their row.
+const DETAILS_MARGIN := 16.0
+
+# Which way a row's chevron points, as last drawn: NONE when the row wasn't drawn.
+enum Chevron { NONE, CLOSED, OPEN }
 
 # Pixels the list is scrolled down, as of the last follow().
 var scroll := 0.0
+# Whether follow() keeps an open item's whole row and details in view while the cursor is on it, as
+# far as the view's height allows (the Market's rows), rather than only the stop under the cursor.
+var keep_open_items_whole := false
 # items() gives the current items; has_button(item) whether an open item's button can be
 # selected; measure(item) gives Vector2(row height, details height when fully open); an open
 # item's button takes the bottom button_height of its details.
@@ -48,6 +67,12 @@ var _cursor := Vector2.ZERO
 # How far each item's details are open, in seconds of OPEN_TIME: rising while open, falling
 # after it closes until it's gone.
 var _opened: Dictionary[Object, float] = {}
+# What the last drawing showed, per item: its row's box, where its name starts, its chevron and
+# (while open) its details' box, for tests to read; begin_draw() clears them.
+var _drawn_rows: Dictionary[Object, Rect2] = {}
+var _drawn_names: Dictionary[Object, float] = {}
+var _drawn_chevrons: Dictionary[Object, Chevron] = {}
+var _drawn_details: Dictionary[Object, Rect2] = {}
 
 
 func _init(items: Callable, has_button: Callable, measure: Callable, button_height: float) -> void:
@@ -153,8 +178,8 @@ func open_share(item: Object) -> float:
 
 
 # Scrolls just enough to keep the cursor in a view_height tall view. On an open item with no
-# button to stop on, the details can't be reached by moving down, so they're kept in view
-# with the row, as far as the view's height allows.
+# button to stop on (or with keep_open_items_whole), the details are kept in view with the row, as
+# far as the view's height allows, the stop under the cursor first.
 func follow(view_height: float) -> void:
 	sync()
 	var top := 0.0
@@ -166,8 +191,9 @@ func follow(view_height: float) -> void:
 		if item == _item:
 			_cursor = Vector2(bottom - _button_height, bottom) if _on_button else Vector2(top, top + heights.x)
 			kept = _cursor
-			if item in _expanded and not _has_button.call(item):
-				kept = Vector2(top, minf(bottom, top + view_height))
+			if item in _expanded and (keep_open_items_whole or not _has_button.call(item)):
+				var start := maxf(top, _cursor.y - view_height)
+				kept = Vector2(start, minf(bottom, start + view_height))
 		top = bottom
 	_content_height = top
 	_view_height = view_height
@@ -186,6 +212,60 @@ func more_below() -> bool:
 # Whether the row or button under the cursor lies wholly in the view.
 func cursor_in_view() -> bool:
 	return _cursor.x >= scroll and _cursor.y <= scroll + _view_height
+
+
+# Starts drawing the list in a view_height tall view: follows the cursor and forgets what the last
+# drawing showed.
+func begin_draw(view_height: float) -> void:
+	follow(view_height)
+	_drawn_rows.clear()
+	_drawn_names.clear()
+	_drawn_chevrons.clear()
+	_drawn_details.clear()
+
+
+# Draws the item's chevron at the left of its row's text, on the capitals of a line of text_size
+# text at `at` (x, baseline): a stroke pointing right while closed and down while open, unless it lies
+# outside clip. Returns the x where the row's name starts, past the chevron.
+func draw_chevron(canvas: CanvasItem, item: Object, row: Rect2, at: Vector2, text_size: int, clip: Rect2,
+		color: Color) -> float:
+	var name_x := at.x + CHEVRON_SIZE + CHEVRON_GAP
+	var center := Vector2(at.x + CHEVRON_SIZE / 2.0, at.y - text_size * CAP_SHARE / 2.0)
+	var half := CHEVRON_SIZE / 2.0
+	var open := item in _expanded
+	var points := PackedVector2Array([center + Vector2(-half, -half / 2.0), center + Vector2(0.0, half / 2.0),
+		center + Vector2(half, -half / 2.0)]) if open else PackedVector2Array([center + Vector2(-half / 2.0, -half),
+		center + Vector2(half / 2.0, 0.0), center + Vector2(-half / 2.0, half)])
+	if clip.encloses(Rect2(center - Vector2(half, half), Vector2(CHEVRON_SIZE, CHEVRON_SIZE))):
+		canvas.draw_polyline(points, color, CHEVRON_WIDTH)
+		_drawn_rows[item] = row
+		_drawn_names[item] = name_x
+		_drawn_chevrons[item] = Chevron.OPEN if open else Chevron.CLOSED
+	return name_x
+
+
+# An open item's details box under its row: from where its name starts (name_x, past the chevron) to
+# DETAILS_MARGIN short of the row box's right edge, at top, height tall.
+func details_box(item: Object, row: Rect2, name_x: float, top: float, height: float) -> Rect2:
+	var box := Rect2(name_x, top, row.end.x - DETAILS_MARGIN - name_x, height)
+	_drawn_details[item] = box
+	return box
+
+
+func drawn_row(row: int) -> Rect2:
+	return _drawn_rows.get(_item_at(row), Rect2())
+
+
+func drawn_name_x(row: int) -> float:
+	return _drawn_names.get(_item_at(row), 0.0)
+
+
+func drawn_chevron(row: int) -> Chevron:
+	return _drawn_chevrons.get(_item_at(row), Chevron.NONE)
+
+
+func drawn_details(row: int) -> Rect2:
+	return _drawn_details.get(_item_at(row), Rect2())
 
 
 # ▲ at the top and ▼ at the bottom, just right of the list's area, where content lies beyond.
@@ -212,6 +292,11 @@ static func draw_clipped_rect(canvas: CanvasItem, rect: Rect2, clip: Rect2, colo
 # Whether a line of text at this baseline lies wholly in the clip area; lines that don't are skipped.
 static func line_fits(baseline_y: float, font_size: int, clip: Rect2) -> bool:
 	return baseline_y - font_size >= clip.position.y and baseline_y <= clip.end.y
+
+
+func _item_at(row: int) -> Object:
+	var items: Array = _items.call()
+	return items[row] if row >= 0 and row < items.size() else null
 
 
 func _has_open_button(item: Object) -> bool:

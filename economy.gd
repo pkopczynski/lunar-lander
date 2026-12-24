@@ -25,7 +25,8 @@ extends Node
 # Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. Goods are the exception (`pay_for_goods()`): a purchase may take the balance down to the Credit
 # limit, `CREDIT_LIMIT`, also from a balance already in debt (`credit_left()`, `credit_shortfall(price)`);
-# selling Goods always works. `room()` is the Room: how many more Crates the ship in service can take
+# selling Goods always works; after Crates move (a deal or a Transfer), `handle_crates()` sells back
+# the fuel they push past the cap and starts the Handling. `room()` is the Room: how many more Crates the ship in service can take
 # beside its Goods and every Contract. A crash (the Lander's `crashed`) or Stranded (its `stranded`) is settled at once by
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
@@ -261,6 +262,16 @@ func pay_for_repack(ship: OwnedShip) -> void:
 # Credit limit (`credit_shortfall()`), which the Office checks first.
 func pay_for_goods(ship: OwnedShip, deal: Market.Quote) -> void:
 	record(Transaction.goods(ship, deal))
+
+
+# Crates just moved aboard or off an owned ship (a deal or a Transfer): the fuel they pushed past its
+# fuel cap (kg) is sold back at a place's price (one FUEL Transaction) and pumped out, and the ship in
+# service is held for Handling the Crates and whatever fuel is pumped out of it.
+func handle_crates(ship: OwnedShip, crates: int, fuel_sold: float, place: Location = null) -> void:
+	if fuel_sold > 0.0:
+		pay_for_fuel(ship, -fuel_sold, place)
+		hangar.refuel(ship, -fuel_sold)
+	hangar.handle(Hangar.handling_time(crates, fuel_sold if ship == hangar.in_service else 0.0))
 
 
 # Charges fuel bought for this owned ship (kg above 0), or pays fuel sold back from it (kg below 0),

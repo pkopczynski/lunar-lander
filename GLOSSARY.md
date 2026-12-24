@@ -155,7 +155,7 @@ The retro green-on-black screen in the office that shows the shipyard, the hanga
 _Avoid_: Monitor, display, console
 
 **Workshop**:
-The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel (buy only) and a full repair at the pad's place markup, on credit if need be, without stopping the world. No repack and no fuel sold back there.
+The terminal in orange on black, with white values and red errors, on every location's pad, headed with the pad's location (`MINE PAD // WORKSHOP`). Landing asks whether to enter it, and the player may ask again while the ship stays landed. It sells the landed ship fuel and a full repair at the pad's place markup, on credit if need be, buys fuel back at 90% of the station price, and trades goods at the pad's own market, without stopping the world. No repack there.
 _Avoid_: Garage, pad shop, service station
 
 **Place markup**:
@@ -219,6 +219,10 @@ _Avoid_: Good (singular), item, product, resource
 The unit commodities are traded and carried in: 100 kg, priced per crate.
 _Avoid_: Box, unit, container
 
+**Crate condition**:
+How undamaged a delicate or fragile crate is, from 100% (as bought) to 0% (lost). Hits and hard landings wear it down by the ship's condition loss × its fragility; a place pays its price × the crate's condition. It never recovers.
+_Avoid_: Crate health, spoilage
+
 **Producer**:
 A place that produces a commodity, so it's cheap there (×0.7). Shown on the market as PRODUCES.
 _Avoid_: Supplier, source
@@ -255,19 +259,43 @@ What a place asks (sells a crate for) or pays (buys a crate for), in whole euros
 _Avoid_: Quote, rate
 
 **Goods**:
-The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold: unloading, cancelling a mission, a free flight and recovery after being stranded never take them off.
+The crates of commodities an owned ship carries, bought and sold at the markets. They belong to the ship they're in, count in its load, and stay aboard across any number of trips until sold or moved by a transfer: unloading, cancelling a mission, a free flight, recovery after being stranded and a ship swap never take them off.
 _Avoid_: Cargo (that's carried for a contract), stock, inventory
 
+**Wander**:
+How far a place's price for a commodity has drifted on its own: a random step every 30 real seconds while the world runs (never while the office shows), pulled back toward the middle and kept within the commodity's volatility, at every place whether the pilot is there or not. A new career starts each at a random point in its band.
+_Avoid_: Drift (that's the planet clock's), fluctuation, noise
+
 **Saturation**:
-How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average.
+How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average. It fades back toward none with a half-life of 6 minutes while the world runs.
 _Avoid_: Slippage, price impact
 
+**Last-seen prices**:
+A place's asking and paying prices for every commodity as the pilot saw them when last docked or landed there, with their price age. While the ship is there they're live, the pilot's own deals included; they freeze on undocking or take-off, and flying past records nothing. A new career starts having seen all four places. They're the career's, so a ship swap changes nothing.
+_Avoid_: Remote prices, live prices
+
+**Price age**:
+World time since a place's last-seen prices were recorded, shown in in-game time: 30 real seconds is an hour, whole hours rounded down (`3 H AGO`), in days past a day (`2 D AGO`), and `NOW` for the place the ship is at. It never grows while the office shows.
+_Avoid_: Staleness
+
 **Room**:
-How many more crates the ship in service can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
+How many more crates an owned ship can take: under its maximum capacity, less any contracts' cargo, and under its maximum weight, less the contract load (fuel not counted).
 _Avoid_: Space, free capacity
 
+**Transfer**:
+Moving crates of one commodity between a berthed owned ship and the ship in service, either way, at the station: limited by the receiving ship's room, free (no transaction), taking handling time on the ship in service, allowed with contracts, never with a wreck. Fuel it pushes past the receiving ship's fuel cap is sold back, as in a purchase.
+_Avoid_: Move, swap (that's the ship swap)
+
+**Handling**:
+Moving crates aboard or off in a deal or a transfer: it holds the ship in service 1 s per 1 000 kg of crates, plus the time to pump out any fuel the deal sells back, while the money moves at once. Loading and unloading count only passengers and cargo.
+_Avoid_: Loading (for goods), transfer time
+
+**Fuel buy-back**:
+The fuel a purchase of goods would push past the fuel cap, sold back automatically: warned of in red first, pumped out at 500 l/s during handling, and booked as its own fuel transaction at the buy-back price (the station price at the station, 90% of it × the ship type's fuel multiplier on a pad).
+_Avoid_: Fuel dump, refund
+
 **Credit limit**:
-How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
+How far a purchase of goods may take the balance below €0: down to −€20 000, also from a balance already in debt. The check counts the net cost: the goods less any fuel buy-back. Selling goods always works; fuel, repairs, recovery and fees may still go deeper, and ships, upgrades and repacks can't be bought below €0 at all.
 _Avoid_: Overdraft, loan
 
 **Spread**:
@@ -383,7 +411,7 @@ An owned ship that crashed: condition 0%. It is recovered to the station, can't 
 _Avoid_: Destroyed ship, dead ship
 
 **Condition**:
-How undamaged an owned ship is, from 100% (new) to 0% (a wreck). Hits and hard landings wear it down; it has no effect on flight and never harms cargo.
+How undamaged an owned ship is, from 100% (new) to 0% (a wreck). Hits and hard landings wear it down; it has no effect on flight, never harms Cargo, and wears down Delicate and Fragile Goods.
 _Avoid_: Health, HP, hull
 
 **Impact speed**:
@@ -437,7 +465,7 @@ The share of an owned ship's value that a whole 100% of condition costs to repai
 _Avoid_: Repair cost (that's the euros for one repair)
 
 **Selling a ship**:
-Giving up an owned ship that isn't in service for half its ship type's price plus its fitted upgrades' removal refunds, less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
+Giving up an owned ship that isn't in service and holds no goods for half its ship type's price plus its fitted upgrades' removal refunds, less its repair cost, never below €0. The fuel in its tank earns nothing. Allowed in debt.
 _Avoid_: Scrapping, trading in
 
 **Sparrow**:
@@ -465,7 +493,7 @@ How much fuel a ship type holds when full, in litres (Sparrow 6 000 l, Mule 15 0
 _Avoid_: Capacity (on its own), fuel max
 
 **Refuelling**:
-Buying fuel for an owned ship on its fuel screen, in the hangar at the station price or in a pad's workshop for the landed ship at the pad's price, paid at once, then pumped into the ship in service at 500 l/s (a ship in a berth is filled at once). While it pumps, the ship can't undock or lift off. Only the hangar buys fuel back, at the station price. Docking, landing and loading never add fuel.
+Buying fuel for an owned ship on its fuel screen, in the hangar at the station price or in a pad's workshop for the landed ship at the pad's price, paid at once, then pumped into the ship in service at 500 l/s (a ship in a berth is filled at once). While it pumps, the ship can't undock or lift off. The hangar and every workshop buy fuel back (selling back): the hangar at the station price, a workshop at 90% of the station price × the ship type's fuel multiplier, with no place markup. Docking, landing and loading never add fuel.
 _Avoid_: Filling up, topping up
 
 **Maximum capacity**:
