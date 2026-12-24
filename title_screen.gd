@@ -12,6 +12,8 @@ extends CanvasLayer
 # save asks "ARE YOU SURE?" with `REPLACES_CAREER` (No selected); Yes deletes the save and loads a
 # fresh main scene (`start_over()`), which skips the Title screen (`starts_new_career`) and opens its
 # Office at once, as NEW CAREER on a fresh start without a save does here: the Career is saved at once.
+# After Bankruptcy (the BANKRUPT end screen's TITLE SCREEN) the save is gone: CONTINUE is dimmed and
+# NEW CAREER starts a fresh main scene at once, without asking.
 # Up/Down move, Return selects, Escape does nothing (No in the popup).
 #
 # While it shows the tree is paused and the Economy, the Hangar and the Tester are disabled too (they

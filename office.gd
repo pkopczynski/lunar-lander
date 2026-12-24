@@ -12,7 +12,8 @@ extends CanvasLayer
 # then opens it (the pad's Workshop) whichever way the question is answered, and it, like Recovery, shows
 # the `DebtNotice` over the Terminal before anything else, marking the stage shown
 # (`show_due_notice()`); the notice takes every key until UNDERSTOOD. A Test flight's arrival never
-# does. The Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
+# does. Bankruptcy's UNDERSTOOD ends the Career (`end_career()`): the `BankruptScreen` covers the
+# Terminal and takes every key, and its TITLE SCREEN button powers it off and opens the Title screen. The Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
 # `house_selected`; Down goes back) powers it off and opens the Title screen. While there's unseen
 # News (`Market.news_unseen`) the TRADE tile carries a white NEWS tag (`tile_tags()`,
 # `draw_corner_tag()`), as a Workshop's MARKET button does (`HangarScreen.tags()`); every frame a
@@ -252,6 +253,7 @@ var transport_offers: TransportOffersScreen
 var market_screen: MarketScreen
 var bank_account: BankAccountScreen
 var debt_notice: DebtNotice
+var bankrupt_screen: BankruptScreen
 # The Debt clock stage that was due when the ship arrived (Docked or Landed) and was asked to enter,
 # shown whichever way the question is answered; NONE otherwise.
 var arrival_stage := Economy.DebtStage.NONE
@@ -276,6 +278,7 @@ func _ready() -> void:
 	market_screen = MarketScreen.new(self, market, economy, hangar)
 	bank_account = BankAccountScreen.new(self, economy)
 	debt_notice = DebtNotice.new(self, economy)
+	bankrupt_screen = BankruptScreen.new(self)
 	terminal.draw.connect(draw_terminal)
 	tester.changed.connect(terminal.queue_redraw)
 	lander.docked_at_station.connect(ask_to_enter)
@@ -315,6 +318,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if showing and debt_notice.showing:
 		debt_notice.handle_input(event)
+		handled()
+	elif showing and bankrupt_screen.showing:
+		bankrupt_screen.handle_input(event)
 		handled()
 	elif popup != PopupKind.NONE:
 		handle_popup_input(event)
@@ -536,6 +542,14 @@ func show_due_notice(stage: Economy.DebtStage) -> void:
 	terminal.queue_redraw()
 
 
+# After the BANKRUPTCY notice's UNDERSTOOD: the Career is over (its save is gone already) and the
+# BANKRUPT end screen shows over the Terminal until its TITLE SCREEN button.
+func end_career() -> void:
+	popup = PopupKind.NONE
+	bankrupt_screen.open()
+	terminal.queue_redraw()
+
+
 # Powers the Terminal off, closes the Office, then calls after_closing: the flight
 # view shows only once the effect is over.
 func power_off(after_closing: Callable) -> void:
@@ -590,6 +604,7 @@ func close() -> void:
 	flight_abandoned = false
 	payout_age = -1.0
 	debt_notice.close()
+	bankrupt_screen.close()
 	get_tree().paused = false
 
 
@@ -981,6 +996,8 @@ func draw_screen(view: Rect2) -> void:
 		draw_popup(view)
 	if debt_notice.showing:
 		debt_notice.draw(view)
+	if bankrupt_screen.showing:
+		bankrupt_screen.draw(view)
 
 
 # The payout float, its baseline ending at baseline_right (in the padding above the balance), in

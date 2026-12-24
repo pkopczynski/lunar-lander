@@ -3,7 +3,7 @@ extends Node
 # Saves the Career to one JSON file, `career.json` in `folder`, and restores it when the main scene
 # is ready (ADR 0011). It owns the save file and its folder: nothing else reads or writes them. It
 # only reads the Career's owners and restores them; it never decides gameplay (an Abandoned flight's
-# fees are the Economy's `cancel_mission(true)`).
+# fees are the Economy's `cancel_mission(true)`; Bankruptcy is the Economy's, and it only deletes).
 #
 # Saved: the balance, the newest `MAX_TRANSACTIONS` Transactions (the balance is stored on its own,
 # so trimming never changes it), every owned ship (Ship type, name, fuel in tank (once any pumping is
@@ -36,7 +36,9 @@ extends Node
 # Requests in one frame
 # make one write, at the end of it (`write()`), to a temporary file then renamed, so a failed write
 # never corrupts the last good save. A Test flight writes nothing. `save_now()` writes at once (a New
-# career), `delete()` removes the save. Money is read back with `int()` (JSON numbers come back as floats).
+# career), `delete()` removes the save. Bankruptcy, which the Economy decides (`Economy.bankrupt`), is
+# the one gameplay path that deletes it (`end_career()`): at once, and nothing is written for that
+# Career after it (`ended`). Money is read back with `int()` (JSON numbers come back as floats).
 #
 # Versions: the file carries `version` (`VERSION`); a save from an older version is brought up to
 # date by `migrate()`, one step per version, before it's restored. Every release that changes the
@@ -75,6 +77,8 @@ var flight_under_way := {}
 var corrupt := false
 # The save was written by a newer version: it's never written over or deleted.
 var newer := false
+# The Career ended in Bankruptcy: its save is deleted and nothing more is written for it.
+var ended := false
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
@@ -89,6 +93,7 @@ func _ready() -> void:
 	if not data.is_empty():
 		restore(data)
 	economy.changed.connect(request)
+	economy.bankrupt.connect(end_career)
 	hangar.changed.connect(request)
 	market.changed.connect(request)
 	lander.undocked.connect(start_flight)
@@ -129,7 +134,7 @@ func request() -> void:
 
 func write() -> void:
 	write_pending = false
-	if folder == "" or newer or hangar.test_flight:
+	if folder == "" or newer or ended or hangar.test_flight:
 		return
 	DirAccess.make_dir_recursive_absolute(folder)
 	var temp := folder.path_join(TEMP_FILE)
@@ -148,6 +153,13 @@ func save_now() -> void:
 func delete() -> void:
 	if has_save():
 		DirAccess.remove_absolute(path())
+
+
+# Bankruptcy (the Economy's `bankrupt`, which decides it): the save is deleted at once and this Career
+# is never written again, so quitting can't undo it.
+func end_career() -> void:
+	ended = true
+	delete()
 
 
 # The save as a Dictionary, brought up to VERSION, or an empty one without a readable save. A

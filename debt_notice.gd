@@ -4,8 +4,9 @@ extends RefCounted
 # in (the Office's or a Workshop's), with a headline, a few lines and one UNDERSTOOD button. While it
 # shows it takes every key; Return (on the one button) closes it and calls what comes after. The
 # Office opens it on an arrival with a Debt clock stage due (`open_stage()`), creates it, and calls
-# it while it shows: the first notice, and Confiscation with a line per lot taken and whether the debt
-# is paid. Later stages (Bankruptcy) open it with their own lines (`open()`).
+# it while it shows: the first notice, Confiscation with a line per lot taken and whether the debt
+# is paid, and Bankruptcy, whose UNDERSTOOD opens the Office's BANKRUPT end screen
+# (`Office.end_career()`). `open()` takes any headline, lines and what comes after.
 
 const BUTTON_TEXT := "UNDERSTOOD"
 const FIRST_NOTICE_HEADLINE := "DEBT NOTICE"
@@ -15,6 +16,8 @@ const CONFISCATION_HEADLINE := "CONFISCATION"
 const LOT_TEXT := "%s +%s"
 const PAID_TEXT := "DEBT PAID. THE REST IS YOURS."
 const STILL_OWE_TEXT := "YOU STILL OWE %s. PAY IT WITHIN %d H OR YOU WILL BE DECLARED BANKRUPT."
+const BANKRUPTCY_HEADLINE := "BANKRUPTCY"
+const CAREER_OVER_TEXT := "YOU STILL OWE %s. YOUR CAREER IS OVER."
 const HEADLINE_SIZE := 48
 const LINE_SIZE := 24
 const BUTTON_SIZE := Vector2(220, 48)
@@ -49,6 +52,9 @@ func open_stage(stage: Economy.DebtStage, lots: Array[Transaction] = []) -> void
 			lines.append(PAID_TEXT if economy.balance >= 0
 				else STILL_OWE_TEXT % [Economy.eur(-economy.balance), stage_hours()])
 			open(CONFISCATION_HEADLINE, lines)
+		Economy.DebtStage.BANKRUPTCY:
+			open(BANKRUPTCY_HEADLINE, PackedStringArray([CAREER_OVER_TEXT % Economy.eur(-economy.balance)]),
+				office.end_career)
 
 
 func open(headline_text: String, lines_text: PackedStringArray, after_call := Callable()) -> void:

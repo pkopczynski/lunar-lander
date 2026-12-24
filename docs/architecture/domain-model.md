@@ -104,14 +104,20 @@ not in debt ──a Transaction leaves the balance below €0──► in debt (
      │                                                                                       ▼
      │                                              Confiscation due ──next arrival──► CONFISCATION shown
      │                                                                          (lots sold; still in debt: counting on)
-     │                                                                                       │
-     └──────────── a Transaction leaves the balance at €0 or above (from any stage) ─────────┘
+     │                                                                                       │ 5 min since shown
+     │                                                                                       ▼
+     │                                              Bankruptcy due ──next arrival──► BANKRUPTCY shown
+     │                                                                          (save deleted; BANKRUPT end screen;
+     │                                                                           the Career is over: no way back)
+     │                                                                                       
+     └──── a Transaction leaves the balance at €0 or above (from any stage before BANKRUPTCY) ┘
 ```
 
 - The clock counts only while the tree isn't paused (`Economy.tick_debt_clock()`): never while the Office, the Title screen or the Tester panel shows, but in flight and in a Workshop.
-- A stage is only ever **due** (`Economy.due_stage()`); nothing happens in flight. It fires on the next arrival (Docked, Landed or Recovery, never a Test flight's), at most one per arrival, and counts as shown when its Debt notice appears (`Economy.show_debt_stage()`), which starts `stage_seconds`. Confiscation is due 5 min after FIRST_NOTICE was shown; Bankruptcy (not built yet) will follow it the same way.
+- A stage is only ever **due** (`Economy.due_stage()`); nothing happens in flight. It fires on the next arrival (Docked, Landed or Recovery, never a Test flight's), at most one per arrival, and counts as shown when its Debt notice appears (`Economy.show_debt_stage()`), which starts `stage_seconds`. Confiscation is due 5 min after FIRST_NOTICE was shown, Bankruptcy 5 min after CONFISCATION was shown; nothing follows Bankruptcy.
 - **Confiscation** (`Economy.confiscate()`, run by `show_debt_stage(CONFISCATION)` after the stage is marked shown, so a debt it pays resets the clock as usual) sells the spare assets at `CONFISCATION_SHARE` (50%) of their worth through the Hangar's public operations (`Hangar.berthed()`, `remove()`, `sell()`), one Transaction (`Transaction.Kind.CONFISCATION`) per lot, stopping the moment the balance is at €0 or above. Its groups go in order, each a Callable that takes the next lot or returns null: upgrades fitted to berthed ships (highest removal refund first; the fuel above a smaller cap is sold back as removing by hand does), then berthed ships (highest sale price first, worked out after their upgrades are gone). An asset worth €0 is skipped, and a berthed ship still holding Goods isn't taken (Goods aren't confiscated yet).
 - **The ship in service and its upgrades are never confiscated**, so the pilot can always fly the debt down.
+- **Bankruptcy ends the Career** ([ADR 0012](../adr/0012-bankruptcy-ends-the-career.md)): `show_debt_stage(BANKRUPTCY)` emits `Economy.bankrupt`, and the `CareerSave` deletes the save at once, before the BANKRUPTCY notice shows, and writes nothing more for this Career (`CareerSave.ended`), so quitting can't undo it. The Economy decides it; the CareerSave only deletes. After UNDERSTOOD the Office's BANKRUPT end screen (`BankruptScreen`) takes every key until TITLE SCREEN opens the Title screen, where CONTINUE is dimmed and NEW CAREER loads a fresh main scene without asking. BANKRUPTCY is never saved, and there is no deadline after it (`Economy.has_debt_deadline()`).
 - The reset is in `Economy.record()`, the one way the balance changes.
 
 ### Transport offer
@@ -170,7 +176,7 @@ Each rule below holds in the code today; the parenthesis says where it's enforce
 - **One destination per mission.** All Contracts share it; an offer for another destination is a misfit (`TransportOffer.misfit_reason()`, rechecked in `Economy.accept()`).
 - **Capacity counts the Contracts.** Seats and maximum capacity are checked against what's left after accepted Contracts; fuel never blocks an offer (`Economy.misfit_reason()`).
 - **No ship swap while there are Contracts** (`HangarScreen.action_reason()`). Buying is allowed with Contracts: it doesn't change the ship in service.
-- **The floor: the ship in service can't be sold**, so the player always owns at least one ship, and it can always be repaired on credit (`HangarScreen.action_reason()`, asserted in `Hangar.sell()`). There is no game over.
+- **The floor: the ship in service can't be sold**, so the player always owns at least one ship, and it can always be repaired on credit (`HangarScreen.action_reason()`, asserted in `Hangar.sell()`). The one game over is Bankruptcy (see Debt clock), and even then the ship in service is never taken.
 - **A ship holding Goods can't be sold**, so Goods are never lost by accident: they're sold or moved by a Transfer first (`HangarScreen.action_reason()`, asserted in `Hangar.sell()`). A Wreck holds none (a crash loses them) and takes no part in a Transfer.
 - **Debt only through Recovery, Repair and fuel (except Tester adjustments):** they may take the balance below €0 (`Economy.settle_crash()`, `pay_for_repair()`, `pay_for_fuel()`). Buying a ship needs the balance to stay ≥ €0 after paying, and a free berth (`ShipyardScreen.reason()`, `Economy.shortfall()`, `Hangar.full()`); so does buying an upgrade (`UpgradesScreen.reason_for()`) or a Parachute repack (`HangarScreen.action_reason()`). Selling and removing an upgrade are allowed in debt.
 - **No flight in a Wreck:** a Wreck can't be put in service, and the Office can't be left (Escape, START, START LOADING) while the ship in service is one (`HangarScreen.action_reason()`, `Office.leave_reason()`).

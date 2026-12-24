@@ -34,12 +34,14 @@ extends Node
 # The Debt clock (`debt_seconds`, `debt_stage`, `stage_seconds`) counts the real seconds below €0 while
 # the tree isn't paused (`tick_debt_clock()`: in flight and a Workshop, never in the Office or on the
 # Title screen); `due_stage()` is what the next arrival shows (the first notice after
-# `DEBT_STAGE_SECONDS` in debt, then Confiscation as long again after the first notice was shown), the
-# Office's arrival handlers mark it shown (`show_debt_stage()`), and `record()` resets it all once the
-# balance is at €0 or above. Confiscation (`confiscate()`) sells the spare assets at
+# `DEBT_STAGE_SECONDS` in debt, then Confiscation as long again after the first notice was shown, then
+# Bankruptcy as long again after the Confiscation notice), the Office's arrival handlers mark it shown
+# (`show_debt_stage()`), and `record()` resets it all once the balance is at €0 or above. The Economy
+# decides Bankruptcy: showing it emits `bankrupt`, the Career is over, and the CareerSave deletes the
+# save. Confiscation (`confiscate()`) sells the spare assets at
 # `CONFISCATION_SHARE` through the Hangar's public operations, one Transaction a lot, until the balance
 # is at €0: berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
-# Once a stage has shown and while still in debt there's a deadline (`has_debt_deadline()`):
+# Once a stage before Bankruptcy has shown and while still in debt there's a deadline (`has_debt_deadline()`):
 # `next_stage_left()` real seconds, `next_stage_hours()` world hours rounded down, which the Terminal
 # header and the HUD show. `set_debt_time()` is for tests.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
@@ -51,6 +53,8 @@ signal paid_out(total: int)
 # A Career change: a Transaction, accepting or removing a Contract, or the start of loading. The
 # CareerSave writes the Career.
 signal changed
+# Bankruptcy fired: the Career is over. The CareerSave deletes the save and writes nothing more.
+signal bankrupt
 
 const Hud := preload("res://hud.gd")
 
@@ -87,7 +91,7 @@ const UNLOADING_TEXT := "Unloading… %ds"
 # Each change of phase happens in one place, which checks the phase it leaves.
 enum Phase { NONE, LOADING, DELIVERING, UNLOADING }
 # The Debt clock's stages, in order: the last one shown. Later stages go at the end.
-enum DebtStage { NONE, FIRST_NOTICE, CONFISCATION }
+enum DebtStage { NONE, FIRST_NOTICE, CONFISCATION, BANKRUPTCY }
 
 # A stage is due this many real seconds after the previous one was shown (the first notice: after
 # this long in debt). 300 s is 10 in-game hours of world time.
@@ -343,7 +347,8 @@ func tick_debt_clock(delta: float) -> void:
 
 
 # The stage the next arrival shows, or NONE: the first notice once DEBT_STAGE_SECONDS in debt, then
-# Confiscation DEBT_STAGE_SECONDS after the first notice was shown. Only ever due: nothing happens
+# Confiscation DEBT_STAGE_SECONDS after the first notice was shown, then Bankruptcy as long after the
+# Confiscation notice was shown; nothing after Bankruptcy. Only ever due: nothing happens
 # until the pilot arrives somewhere, and one stage per arrival.
 func due_stage() -> DebtStage:
 	if balance >= 0:
@@ -353,18 +358,23 @@ func due_stage() -> DebtStage:
 			return DebtStage.FIRST_NOTICE
 		DebtStage.FIRST_NOTICE when stage_seconds >= DEBT_STAGE_SECONDS:
 			return DebtStage.CONFISCATION
+		DebtStage.CONFISCATION when stage_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.BANKRUPTCY
 	return DebtStage.NONE
 
 
 # The Debt notice for this stage appeared: it counts as shown, the next stage's wait starts now, and
-# the stage does what it does. Returns the lots Confiscation took (each a Transaction), empty for any
-# other stage.
+# the stage does what it does: Confiscation takes the lots, Bankruptcy ends the Career (`bankrupt`, so
+# the CareerSave deletes the save before the notice shows). Returns the lots Confiscation took (each a
+# Transaction), empty for any other stage.
 func show_debt_stage(stage: DebtStage) -> Array[Transaction]:
 	debt_stage = stage
 	stage_seconds = 0.0
 	changed.emit()
 	if stage == DebtStage.CONFISCATION:
 		return confiscate()
+	if stage == DebtStage.BANKRUPTCY:
+		bankrupt.emit()
 	return []
 
 
@@ -429,9 +439,9 @@ func confiscate_ship() -> Transaction:
 
 
 # Whether the pilot has a debt deadline: a Debt notice has shown and the balance is still below €0.
-# Before the first notice, debt is only the red balance.
+# Before the first notice, debt is only the red balance; after Bankruptcy no stage is left to come.
 func has_debt_deadline() -> bool:
-	return balance < 0 and debt_stage != DebtStage.NONE
+	return balance < 0 and debt_stage not in [DebtStage.NONE, DebtStage.BANKRUPTCY]
 
 
 # Real seconds until the next stage falls due, 0 once it's due (it fires on the next arrival).
