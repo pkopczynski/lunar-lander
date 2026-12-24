@@ -273,7 +273,7 @@ func label_of(which: Action) -> String:
 func tags() -> PackedStringArray:
 	var texts := PackedStringArray()
 	for each: Action in shown_actions():
-		texts.append(Office.NEWS_TAG if each == Action.MARKET and office.market.news_unseen else "")
+		texts.append(office.news_tag() if each == Action.MARKET else "")
 	return texts
 
 

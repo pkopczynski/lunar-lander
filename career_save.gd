@@ -219,8 +219,9 @@ static func migrate(data: Dictionary) -> Dictionary:
 							pair.erase("wander")
 		version = 4
 	# 4 → 5: Market events, Follow-ups, the event timer and News. A version 4 save had none: no event
-	# is under way, no Follow-up pending, none was drawn yet, and there's no News, none unseen. It holds no next draw either, so loading it
-	# rolls the first draw 3–5 min out (`restore_market()`), as a New career does.
+	# is under way, no Follow-up pending, none was drawn yet, and there's no News, none unseen. It
+	# holds no next draw either, so loading it rolls the first draw 3–5 min out (`restore_market()`),
+	# as a New career does.
 	if version == 4:
 		var market_data: Variant = data.get("market", {})
 		if market_data is Dictionary:
@@ -335,8 +336,8 @@ func build_market() -> Dictionary:
 	for item in market.news_list:
 		news.append({"headline": item.headline, "direction": item.direction, "at": item.at})
 	var data := {"world_time": market.world_time, "last_seen": last_seen, "events": events,
-		"follow_ups": follow_ups, "last_drawn": market.last_drawn.headline if market.last_drawn else "", "next_draw": market.next_draw,
-		"news": news, "news_unseen": market.news_unseen}
+		"follow_ups": follow_ups, "last_drawn": market.last_drawn.headline if market.last_drawn else "",
+		"next_draw": market.next_draw, "news": news, "news_unseen": market.news_unseen}
 	for place in Market.places():
 		var pairs := {}
 		var asks := {}

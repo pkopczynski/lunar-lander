@@ -33,8 +33,8 @@ class Effect:
 		return all
 
 
-# The entry an event may lead to: rolled at `chance` (0–1) once `delay` seconds of world time have
-# passed since the event started.
+# The entry an event may lead to, by its headline (a test checks each one names an entry): rolled at
+# `chance` (0–1) once `delay` seconds of world time have passed since the event started.
 class FollowUp:
 	var entry: String
 	var chance: float
@@ -62,8 +62,6 @@ class Entry:
 		return all
 
 
-const STATION: Location = null
-
 static var ALL: Array[Entry] = [
 	entry("GREENHOUSE PESTS SPOTTED IN THE VALLEY", 1.0, [], then("VALLEY CROP BLIGHT", 0.5, 4.0)),
 	entry("VALLEY CROP BLIGHT", 0.0, [at(Location.VALLEY, Commodity.FOOD, 2.5)],
@@ -71,16 +69,18 @@ static var ALL: Array[Entry] = [
 	entry("FOOD SHORTAGE IN METROPOLIS", 0.0, [at(Location.METROPOLIS, Commodity.FOOD, 2.0)]),
 	entry("BUMPER HARVEST IN THE VALLEY", 1.0, [at(Location.VALLEY, Commodity.FOOD, 0.5)]),
 	entry("MINERS REPORT TREMORS", 1.0, [], then("CAVE-IN AT THE MINE", 0.6, 4.0)),
-	entry("CAVE-IN AT THE MINE", 0.0, [at(Location.MINE, Commodity.ORE, 3.0), at(Location.MINE, Commodity.MEDICINE, 2.5)],
+	entry("CAVE-IN AT THE MINE", 0.0,
+		[at(Location.MINE, Commodity.ORE, 3.0), at(Location.MINE, Commodity.MEDICINE, 2.5)],
 		then("MINE REOPENS", 0.7, 12.0)),
 	entry("MINE REOPENS", 0.0, [at(Location.MINE, Commodity.ORE, 0.5)]),
 	entry("ICE SEAM STRUCK AT THE MINE", 1.0, [at(Location.MINE, Commodity.WATER, 0.4)]),
 	entry("RICH VEIN AT THE MINE", 1.0, [at(Location.MINE, Commodity.ORE, 0.4)]),
 	entry("SMELTER CREWS REPORT FAULTS", 1.0, [], then("STATION SMELTER BREAKDOWN", 0.6, 4.0)),
-	entry("STATION SMELTER BREAKDOWN", 0.0, [at(STATION, Commodity.ALLOYS, 3.0), at(STATION, Commodity.ORE, 0.5)],
+	entry("STATION SMELTER BREAKDOWN", 0.0,
+		[at(Market.STATION, Commodity.ALLOYS, 3.0), at(Market.STATION, Commodity.ORE, 0.5)],
 		then("SMELTER BACK ONLINE", 0.6, 10.0)),
-	entry("SMELTER BACK ONLINE", 0.0, [at(STATION, Commodity.ORE, 2.0)]),
-	entry("SMELTER OVERPRODUCTION", 1.0, [at(STATION, Commodity.ALLOYS, 0.5)]),
+	entry("SMELTER BACK ONLINE", 0.0, [at(Market.STATION, Commodity.ORE, 2.0)]),
+	entry("SMELTER OVERPRODUCTION", 1.0, [at(Market.STATION, Commodity.ALLOYS, 0.5)]),
 	entry("CRACKS FOUND IN METROPOLIS RESERVOIR", 1.0, [], then("RESERVOIR LEAK IN METROPOLIS", 0.6, 3.0)),
 	entry("RESERVOIR LEAK IN METROPOLIS", 0.0, [at(Location.METROPOLIS, Commodity.WATER, 3.0)]),
 	entry("COUGHING REPORTED AT THE MINE", 1.0, [], then("FEVER AT THE MINE", 0.5, 4.0)),
@@ -98,11 +98,13 @@ static var ALL: Array[Entry] = [
 		[at(Location.VALLEY, Commodity.ALLOYS, 2.0), at(Location.VALLEY, Commodity.ELECTRONICS, 2.0)]),
 	entry("SUNSPOT ACTIVITY RISING", 0.5, [], then("SOLAR STORM", 0.4, 3.0)),
 	entry("SOLAR STORM", 0.0, [everywhere(Commodity.ELECTRONICS, 1.8)]),
-	entry("SUPPLY FREIGHTER AT THE STATION", 1.0, [at(STATION, Commodity.FOOD, 0.5), at(STATION, Commodity.WATER, 0.5)]),
+	entry("SUPPLY FREIGHTER AT THE STATION", 1.0,
+		[at(Market.STATION, Commodity.FOOD, 0.5), at(Market.STATION, Commodity.WATER, 0.5)]),
 ]
 
 
-static func entry(headline: String, weight: float, effects: Array[Effect], follow_up: FollowUp = null) -> Entry:
+static func entry(headline: String, weight: float, effects: Array[Effect],
+		follow_up: FollowUp = null) -> Entry:
 	var made := Entry.new()
 	made.headline = headline
 	made.weight = weight
@@ -120,7 +122,7 @@ static func at(place: Location, commodity: Commodity, peak: float) -> Effect:
 
 
 static func everywhere(commodity: Commodity, peak: float) -> Effect:
-	var effect := at(STATION, commodity, peak)
+	var effect := at(Market.STATION, commodity, peak)
 	effect.everywhere = true
 	return effect
 

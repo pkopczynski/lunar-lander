@@ -705,8 +705,14 @@ func tile_labels() -> PackedStringArray:
 func tile_tags() -> PackedStringArray:
 	var tags := PackedStringArray()
 	for tile: Screen in TILES:
-		tags.append(NEWS_TAG if tile == Screen.MARKET and market.news_unseen else "")
+		tags.append(news_tag() if tile == Screen.MARKET else "")
 	return tags
+
+
+# The tag on the way into a Market screen (TRADE, a Workshop's MARKET): NEWS while there's unseen
+# News, else "".
+func news_tag() -> String:
+	return NEWS_TAG if market.news_unseen else ""
 
 
 # Why the player can't leave the Office (Escape on the main screen, START, START LOADING), or "":

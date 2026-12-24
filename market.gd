@@ -60,18 +60,21 @@ extends Node
 # News (`news_list`, each a `Market.News`): every firing (`fire()`) adds one item on top, its
 # headline and its direction line (`direction_line()`: the Commodities grouped by direction and
 # Place, never a number; "" for a Rumour), stamped with the world time, keeping the last `MAX_NEWS`;
-# it sets `news_unseen` and emits `news` with the item (the HUD's News line). An event ending adds none, and News never
-# records last-seen prices. `read_news()` (the Office, while a Market screen shows) clears
+# it sets `news_unseen` and emits `news` with the item (the HUD's News line). An event ending adds
+# none, and News never records last-seen prices. `read_news()` (the Office, while a Market screen shows) clears
 # `news_unseen`; `news_age_hours()` is an item's age as a Price age; `add_news()` puts one back as
 # the CareerSave restores it.
 #
 # API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
 # `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
-# `role(place, commodity)`, `wander(place, commodity)` and `saturation(place, commodity)`; tests and
-# the CareerSave set a pair up with `set_wander()` and `set_saturation()` (and a Place's last-seen
-# prices with `set_seen()`), and tests seed the `rng`
-# with `reseed()`. It runs
-# with the default (pausable) process mode, so the market's time stops while the Office or the
+# `role(place, commodity)`, `wander(place, commodity)`, `saturation(place, commodity)` and
+# `event_factor(place, commodity)`; `quote()` and `trade()` for deals; `seen_ask()`, `seen_pay()`,
+# `seen_at()`, `price_age_hours()` and `see_all()` for last-seen prices; `fire_next()`,
+# `fire_named()`, `event_headlines()` and `busy_pairs()` for Market events; `read_news()`,
+# `news_age_hours()` and `news_headlines()` for News. The CareerSave restores with `set_wander()`,
+# `set_saturation()`, `set_seen()`, `add_event()`, `add_follow_up()`, `add_news()` and
+# `schedule_first_draw()`; tests set a pair up with the first two and seed the `rng` with
+# `reseed()`. It runs with the default (pausable) process mode, so the market's time stops while the Office or the
 # Title screen pauses the tree. Attached to `Market`.
 
 # A deal changed the market: the CareerSave writes the Career.
@@ -463,7 +466,12 @@ func seen_at(place: Location) -> float:
 
 # A Place's Price age in whole in-game hours, rounded down.
 func price_age_hours(place: Location) -> int:
-	return floori((world_time - seen_at(place)) / HOUR_SECONDS)
+	return hours_since(seen_at(place))
+
+
+# Whole in-game hours since this world time, rounded down.
+func hours_since(at: float) -> int:
+	return floori((world_time - at) / HOUR_SECONDS)
 
 
 # Market events
@@ -560,6 +568,7 @@ func roll_follow_ups() -> void:
 # it starts from the parent's factor there, and the parent hands that Effect over.
 func follow(after: EventPool.Entry) -> Event:
 	var entry := EventPool.named(after.follow_up.entry)
+	assert(entry != null, "No Event pool entry named %s" % after.follow_up.entry)
 	var parent: Event = null
 	for event in events:
 		if event.entry == after:
@@ -624,7 +633,7 @@ func read_news() -> void:
 
 # A News item's age in whole in-game hours, rounded down, as a Price age.
 func news_age_hours(item: News) -> int:
-	return floori((world_time - item.at) / HOUR_SECONDS)
+	return hours_since(item.at)
 
 
 # The kept News items' headlines, newest first.

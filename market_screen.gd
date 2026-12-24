@@ -731,6 +731,21 @@ func draw_ship_column(column: Rect2) -> void:
 	draw_news(Rect2(x, y + Office.LINE_GAP, column.size.x, column.end.y - y - Office.LINE_GAP))
 
 
+# One text of the NEWS panel: its words, size and colour, and whether a gap follows it (after each
+# item).
+class NewsText:
+	var text: String
+	var size: int
+	var color: Color
+	var gap_after: bool
+
+	func _init(words: String, at_size: int, in_color: Color, gap := false) -> void:
+		text = words
+		size = at_size
+		color = in_color
+		gap_after = gap
+
+
 # The NEWS panel under the hold bar: its label, then the newest item large (its headline in white
 # at STAT_SIZE, its direction line, its age) and the two before it dim (headline and age), each
 # wrapped to the column; lines past its bottom aren't drawn.
@@ -745,24 +760,24 @@ func draw_news(panel: Rect2) -> void:
 		office.draw_text(NO_NEWS, Vector2(panel.position.x, y), Office.TEXT_SIZE, panel.size.x,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
 		return
-	# [text, size, colour, whether a gap follows] per text, top to bottom: a gap after each item.
-	var texts: Array[Array] = []
+	var texts: Array[NewsText] = []
 	var newest := lines[0]
-	texts.append([newest[0], Office.STAT_SIZE, palette.value, false])
+	texts.append(NewsText.new(newest[0], Office.STAT_SIZE, palette.value))
 	if newest[1] != "":
-		texts.append([newest[1], Office.TEXT_SIZE, palette.ink, false])
-	texts.append([newest[2], Office.TEXT_SIZE, label_color(), true])
+		texts.append(NewsText.new(newest[1], Office.TEXT_SIZE, palette.ink))
+	texts.append(NewsText.new(newest[2], Office.TEXT_SIZE, label_color(), true))
 	for older in lines.slice(1):
-		texts.append([older[0], Office.TEXT_SIZE, palette.dim_value, false])
-		texts.append([older[1], Office.TEXT_SIZE, palette.dim_ink, true])
+		texts.append(NewsText.new(older[0], Office.TEXT_SIZE, palette.dim_value))
+		texts.append(NewsText.new(older[1], Office.TEXT_SIZE, palette.dim_ink, true))
 	y += Office.LINE_GAP / 2.0
-	for text: Array in texts:
-		for line in wrapped(text[0], text[1], panel.size.x):
-			y += text[1] + Office.LINE_GAP / 4.0
+	for text in texts:
+		for line in wrapped(text.text, text.size, panel.size.x):
+			y += text.size + Office.LINE_GAP / 4.0
 			if y > panel.end.y:
 				return
-			office.draw_text(line, Vector2(panel.position.x, y), text[1], panel.size.x, HORIZONTAL_ALIGNMENT_LEFT, text[2])
-		if text[3]:
+			office.draw_text(line, Vector2(panel.position.x, y), text.size, panel.size.x,
+				HORIZONTAL_ALIGNMENT_LEFT, text.color)
+		if text.gap_after:
 			y += Office.LINE_GAP / 2.0
 
 
