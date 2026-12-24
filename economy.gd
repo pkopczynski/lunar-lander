@@ -38,7 +38,8 @@ extends Node
 # Office's arrival handlers mark it shown (`show_debt_stage()`), and `record()` resets it all once the
 # balance is at €0 or above. Confiscation (`confiscate()`) sells the spare assets at
 # `CONFISCATION_SHARE` through the Hangar's public operations, one Transaction a lot, until the balance
-# is at €0: berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
+# is at €0: Goods (berthed ships', then the ship in service's, priced where each ship is, the Market
+# untouched), berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
 # Once a stage has shown and while still in debt there's a deadline (`has_debt_deadline()`):
 # `next_stage_left()` real seconds, `next_stage_hours()` world hours rounded down, which the Terminal
 # header and the HUD show. `set_debt_time()` is for tests.
@@ -126,6 +127,7 @@ var stage_seconds := 0.0
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
 @onready var clock: PlanetClock = $"../PlanetClock"
+@onready var market: Market = $"../Market"
 
 
 func _ready() -> void:
@@ -371,11 +373,12 @@ func show_debt_stage(stage: DebtStage) -> Array[Transaction]:
 # Confiscation: the pilot's spare assets are sold at CONFISCATION_SHARE of their price, one lot (one
 # Transaction) at a time, through the Hangar's public operations, until the balance is at €0 or above
 # (which resets the Debt clock) or nothing is left to take. The groups go in order, each taken whole
-# before the next: upgrades fitted to berthed ships, then berthed ships. The ship in service and its
-# upgrades are never taken. Returns the lots taken, in order.
+# before the next: Goods (aboard berthed ships, then aboard the ship in service), upgrades fitted to
+# berthed ships, then berthed ships. The ship in service and its upgrades are never taken. Returns the
+# lots taken, in order.
 func confiscate() -> Array[Transaction]:
 	var lots: Array[Transaction] = []
-	for take_next: Callable in [confiscate_upgrade, confiscate_ship]:
+	for take_next: Callable in [confiscate_crates, confiscate_upgrade, confiscate_ship]:
 		while balance < 0:
 			var lot: Transaction = take_next.call()
 			if not lot:
@@ -387,6 +390,62 @@ func confiscate() -> Array[Transaction]:
 # Euros Confiscation pays for an asset worth this much to the pilot.
 static func confiscated(worth: int) -> int:
 	return roundi(worth * CONFISCATION_SHARE)
+
+
+# Takes Crates of the Commodity whose best Crate is worth most, from the berthed ships or, once they
+# hold none worth anything, from the ship in service: the best first, Crate by Crate, until the
+# balance would reach €0, each at half what the Place where it is pays (the station for a berthed
+# ship) × its Crate condition. The Market isn't touched: no Saturation, no last-seen prices. Returns
+# the lot (that ship's Crates of that Commodity), or null when no Crate is worth anything.
+func confiscate_crates() -> Transaction:
+	for ships: Array in [hangar.berthed(), [hangar.in_service]]:
+		var best_ship: OwnedShip
+		var best: Commodity
+		var best_paid := 0
+		for ship: OwnedShip in ships:
+			for commodity: Commodity in ship.goods:
+				var paid := confiscated(crate_worth(ship, commodity, ship.conditions(commodity).back()))
+				if paid > best_paid:
+					best_ship = ship
+					best = commodity
+					best_paid = paid
+		if best:
+			return confiscate_lot(best_ship, best)
+	return null
+
+
+# What the Place where the owned ship is pays for one Crate of this Commodity at this Crate condition.
+func crate_worth(ship: OwnedShip, commodity: Commodity, condition: float) -> int:
+	return roundi(market.pay(place_of(ship), commodity) * condition)
+
+
+# The Place where an owned ship is: a berthed ship is at the station, the ship in service at the pad
+# it's Landed on, else the station.
+func place_of(ship: OwnedShip) -> Location:
+	if ship == hangar.in_service and lander.state == Lander.State.LANDED:
+		return clock.location
+	return Market.STATION
+
+
+# Takes this ship's Crates of this Commodity, the best first, until the balance would reach €0: one lot.
+func confiscate_lot(ship: OwnedShip, commodity: Commodity) -> Transaction:
+	var conditions := ship.conditions(commodity)
+	conditions.reverse()
+	var count := 0
+	var worth := 0
+	var paid := 0
+	for condition in conditions:
+		var crate := crate_worth(ship, commodity, condition)
+		if balance + paid >= 0 or confiscated(crate) <= 0:
+			break
+		count += 1
+		worth += crate
+		paid += confiscated(crate)
+	var taken := hangar.confiscate_goods(ship, commodity, count)
+	taken.reverse()
+	var lot := Transaction.confiscated_goods(ship, commodity, taken, place_of(ship), worth, paid)
+	record(lot)
+	return lot
 
 
 # Takes the upgrade fitted to a berthed ship with the highest removal refund, at half of it, and sells

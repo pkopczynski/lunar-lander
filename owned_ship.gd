@@ -63,7 +63,8 @@ extends RefCounted
 # Crate condition: each Delicate or Fragile Crate's, 1.0 (intact, as bought) down to 0 (lost);
 # `damaged` holds the conditions below 1.0 per Commodity, worst first, the rest being intact.
 # `conditions(commodity)` lists every Crate's, worst first, and `damaged_crates(commodity)` only the
-# damaged ones'. `add_crates()` takes sold Crates off the worst first; `take_crates()` and
+# damaged ones'. `add_crates()` takes sold Crates off the worst first; `take_crates()` (the best first
+# for Confiscation) and
 # `put_crates()` move Crates with their conditions. `wear_goods(loss)` wears each Delicate or Fragile
 # Crate by the loss × its Fragility and drops those worn to 0%, and `lose_goods()` (a crash) drops
 # them all; each returns how many were lost. Nothing restores a Crate's condition.
@@ -210,12 +211,15 @@ func add_crates(commodity: Commodity, count: int, condition_each := 1.0) -> void
 	put_crates(commodity, conditions)
 
 
-# Takes this many Crates of a Commodity off, the worst first, and returns their Crate conditions.
-func take_crates(commodity: Commodity, count: int) -> Array[float]:
+# Takes this many Crates of a Commodity off, the worst first (the best first with best_first, as
+# Confiscation takes them), and returns their Crate conditions.
+func take_crates(commodity: Commodity, count: int, best_first := false) -> Array[float]:
 	assert(count <= crates(commodity), "a ship can't hold fewer than 0 Crates")
+	var all := conditions(commodity)
+	var split := all.size() - count if best_first else count
 	var taken: Array[float] = []
-	taken.assign(conditions(commodity).slice(0, count))
-	set_conditions(commodity, conditions(commodity).slice(count))
+	taken.assign(all.slice(split) if best_first else all.slice(0, split))
+	set_conditions(commodity, all.slice(0, split) if best_first else all.slice(split))
 	return taken
 
 

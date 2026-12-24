@@ -18,13 +18,15 @@ extends Node
 # takes sold ones off, count below 0, the worst first): with `wear_goods(loss)` (the Lander's `damaged`:
 # its Delicate and Fragile Crates wear down) and a crash (every Crate lost), the only ways Goods
 # change, which no Contract touches, besides `transfer_goods(from, to, commodity, count)`, a Transfer
-# between two owned ships that moves the Crates with their Crate conditions. Crates lost are shown
+# between two owned ships that moves the Crates with their Crate conditions, and Confiscation's
+# `confiscate_goods(ship, commodity, count)` (the best first). Crates lost are shown
 # through `Lander.show_crates_lost()`.
 # Opening the parachute (the Lander's `parachute_used`) uses the ship in service's pack, and
 # `repack(ship)` packs it again; `put_in_service(ship)` is the Ship swap: it hands the ship to the Lander (`fly()`)
 # and docks it in the parking spot (`start_docked()`), keeping each ship's own fuel. The Lander
 # never learns of the Hangar. The Hangar has `BERTHS` berths and the ship in service takes one;
-# `berthed()` is every other owned ship (what Confiscation may take, through `remove()` and `sell()`).
+# `berthed()` is every other owned ship (what Confiscation may take, through `remove()` and `sell()`;
+# Goods it takes from any owned ship through `confiscate_goods()`).
 # `changed` tells the CareerSave of each change to the owned ships; `restore()` takes a saved Career's.
 #
 # A Test flight (`start_test_flight(ship)`, `end_test_flight()`, `test_flight` while one is under way)
@@ -137,6 +139,14 @@ func load_goods(ship: OwnedShip, commodity: Commodity, count: int, condition := 
 func transfer_goods(from: OwnedShip, to: OwnedShip, commodity: Commodity, count: int) -> void:
 	to.put_crates(commodity, from.take_crates(commodity, count))
 	changed.emit()
+
+
+# Confiscation takes this many Crates of a Commodity off an owned ship, the best first, and returns
+# their Crate conditions. The money is the Economy's.
+func confiscate_goods(ship: OwnedShip, commodity: Commodity, count: int) -> Array[float]:
+	var taken := ship.take_crates(commodity, count, true)
+	changed.emit()
+	return taken
 
 
 # A repair is always full.
