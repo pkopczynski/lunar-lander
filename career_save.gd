@@ -13,7 +13,8 @@ extends Node
 # planet clock (location, local time, drift count), the Market (each Place and Commodity pair's
 # Wander and Saturation, by Place and Commodity name, its world time, each Place's last-seen
 # prices with the world time they were seen at, the Market events under way (entry, start, hold),
-# the last entry drawn and the event timer's next draw), and the flight-under-way marker
+# the last entry drawn, the event timer's next draw, the News list (headline, direction line, world
+# time) and the unseen-News marker), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -217,14 +218,16 @@ static func migrate(data: Dictionary) -> Dictionary:
 						if pair is Dictionary:
 							pair.erase("wander")
 		version = 4
-	# 4 → 5: Market events and the event timer. A version 4 save had none: no event is under way and
-	# none was drawn yet. It holds no next draw either, so loading it rolls the first draw 3–5 min out
-	# (`restore_market()`), as a New career does.
+	# 4 → 5: Market events, the event timer and News. A version 4 save had none: no event is under way,
+	# none was drawn yet, and there's no News, none unseen. It holds no next draw either, so loading it
+	# rolls the first draw 3–5 min out (`restore_market()`), as a New career does.
 	if version == 4:
 		var market_data: Variant = data.get("market", {})
 		if market_data is Dictionary:
 			market_data.events = []
 			market_data.last_drawn = ""
+			market_data.news = []
+			market_data.news_unseen = false
 		version = 5
 	data.version = version
 	return data
@@ -312,15 +315,21 @@ static func build_goods(ship: OwnedShip) -> Dictionary:
 # Per Place name, per Commodity name: its Wander and Saturation; the world time (`world_time`); per
 # Place name its last-seen prices (`last_seen`: `asks` and `pays` per Commodity name, and the world
 # time they were seen at, `seen_at`); the Market events under way (`events`: each one's entry by
-# headline, the world time it `started` and the `hold` it rolled) and the last entry drawn
-# (`last_drawn`, its headline, "" before any draw); the event timer's next draw (`next_draw`, a world time).
+# headline, the world time it `started` and the `hold` it rolled), the last entry drawn
+# (`last_drawn`, its headline, "" before any draw), the event timer's next draw (`next_draw`, a world
+# time), the News (`news`, newest first: each item's `headline`, `direction` line and the world time
+# `at` it appeared) and `news_unseen`.
 func build_market() -> Dictionary:
 	var last_seen := {}
 	var events := []
 	for event in market.events:
 		events.append({"entry": event.entry.headline, "started": event.started, "hold": event.hold})
+	var news := []
+	for item in market.news_list:
+		news.append({"headline": item.headline, "direction": item.direction, "at": item.at})
 	var data := {"world_time": market.world_time, "last_seen": last_seen, "events": events,
-		"last_drawn": market.last_drawn.headline if market.last_drawn else "", "next_draw": market.next_draw}
+		"last_drawn": market.last_drawn.headline if market.last_drawn else "", "next_draw": market.next_draw,
+		"news": news, "news_unseen": market.news_unseen}
 	for place in Market.places():
 		var pairs := {}
 		var asks := {}
@@ -450,10 +459,10 @@ func restore_economy(data: Dictionary) -> void:
 
 
 # A pair or factor the save doesn't hold keeps the Market's own: a New career's. Events whose entry
-# the Event pool no longer has are dropped. Every Place is seen as restored, then the save's
-# last-seen prices replace that where it holds them whole: a save without them (an older one) has
-# seen every Place on load. A save without the event timer's next draw (an older one) has its first
-# draw rolled from the restored world time, as a New career does.
+# the Event pool no longer has are dropped; News keeps its saved words. Every Place is seen as
+# restored, then the save's last-seen prices replace that where it holds them whole: a save without
+# them (an older one) has seen every Place on load. A save without the event timer's next draw (an
+# older one) has its first draw rolled from the restored world time, as a New career does.
 func restore_market(data: Dictionary) -> void:
 	market.world_time = float(data.get("world_time", 0.0))
 	for place in Market.places():
@@ -480,6 +489,14 @@ func restore_market(data: Dictionary) -> void:
 		market.next_draw = float(data.next_draw)
 	else:
 		market.schedule_first_draw()
+	var news: Variant = data.get("news", [])
+	if news is Array:
+		for i in range(news.size() - 1, -1, -1):
+			var item: Variant = news[i]
+			if item is Dictionary:
+				market.add_news(str(item.get("headline", "")), str(item.get("direction", "")),
+					float(item.get("at", market.world_time)))
+	market.news_unseen = bool(data.get("news_unseen", false))
 	market.see_all()
 	var last_seen: Variant = data.get("last_seen", {})
 	if last_seen is Dictionary:

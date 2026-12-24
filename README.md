@@ -36,7 +36,7 @@ Every script sits at the repo root.
 - **Saving:** `career_save.gd` (saves the Career to `career.json` and restores it), `title_screen.gd` (the Title screen).
 - **Tester:** `tester.gd` (Tester mode, the Tester panel and its Tester options).
 - **Economy:** `economy.gd` (balance, offer pool, Contracts, delivery phase, settlement, crash settlement, ship purchases, sales, repairs and fuel), `transport_offer.gd` (a Transport offer or Contract, and the offer generator), `transaction.gd` (one change of the balance and how it reads).
-- **Market:** `market.gd` (prices, deals, events), `commodity.gd`, `event_pool.gd` (their tables).
+- **Market:** `market.gd` (prices, deals, events, News), `commodity.gd`, `event_pool.gd` (their tables).
 - **Office:** `office.gd` (the Terminal, its main screen, popups and notices, Recovery, keeping a Wreck from leaving, ending a Test flight, and every pad's Workshop), `terminal_palette.gd` (the Terminal's colours: the Office's green, the Workshop's orange), `shipyard_screen.gd`, `hangar_screen.gd` (the berths table and each Ship page), `upgrades_screen.gd`, `fuel_screen.gd`, `transfer_screen.gd` (a ship's UPGRADES, FUEL and, berthed, TRANSFER GOODS screens), `transport_offers_screen.gd`, `market_screen.gd` (TRADE's MARKET tab), `bank_account_screen.gd`, `expandable_list.gd` (a list whose rows open), `version.gd` (`GameVersion.VERSION`, bumped by release-please).
 - `fonts/`: `Silkscreen-Regular.ttf` and its `OFL.txt` (ADR 0001).
 - `addons/godot_mcp/`: the vendored Godot Editor MCP addon, editor-only, so agents can drive the editor (ADR 0007). Update it with its server, never edit it by hand.
