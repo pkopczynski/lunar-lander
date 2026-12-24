@@ -28,7 +28,8 @@ func _init(owner: Office) -> void:
 func open() -> void:
 	var delivered := 0
 	for transaction in office.economy.transactions:
-		if transaction.kind == Transaction.Kind.CONTRACT and not transaction.cancelled and not transaction.failed:
+		if transaction.kind == Transaction.Kind.CONTRACT and not transaction.cancelled and not transaction.failed \
+				and not transaction.wrong_destination():
 			delivered += 1
 	body = PackedStringArray([DEBT_TEXT % Economy.eur(maxi(-office.economy.balance, 0)),
 		LASTED_TEXT % floori(office.market.world_time / Market.HOUR_SECONDS),

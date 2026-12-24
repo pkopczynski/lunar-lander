@@ -148,7 +148,9 @@ func test_a_debt_left_after_confiscation_carries_on_from_its_notice() -> void:
 	await leave_office()
 	check(economy().debt_stage == Economy.DebtStage.CONFISCATION and economy().stage_seconds < 1.0,
 		"the clock should carry on from the Confiscation notice")
-	check(not await dock_after(Economy.DEBT_STAGE_SECONDS + 1.0), "Confiscation happens once per debt")
+	await dock_after(Economy.DEBT_STAGE_SECONDS + 1.0)
+	check(notice_lines().is_empty() or notice_lines()[0] != HEADLINE,
+		"Confiscation happens once per debt (Bankruptcy follows it), shows %s" % notice_lines())
 
 
 func test_a_berthed_wreck_is_taken_and_an_asset_worth_nothing_is_skipped() -> void:
