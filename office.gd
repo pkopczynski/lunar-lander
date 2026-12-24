@@ -225,6 +225,9 @@ var powering := false
 var power := 1.0
 # The power effect's squash of the picture, which anything drawn with its own transform composes with.
 var picture_transform := Transform2D.IDENTITY
+# The last red reason `draw_action()` drew under a blocked button, and that button, for tests.
+var drawn_reason := Rect2()
+var drawn_reason_button := Rect2()
 var shipyard: ShipyardScreen
 var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
@@ -995,8 +998,8 @@ func draw_main_lines(area: Rect2) -> void:
 
 
 # A button the player may not be able to take: its label and a price, inverted while selected.
-# A blocked one is dimmed, with its red reason under it unless show_reason is false (the Ship page
-# shows it only after Return); an unaffordable price is red.
+# A blocked one is dimmed, with its red reason centred just under it unless show_reason is false (the
+# Ship page shows it only after Return); an unaffordable price is red.
 func draw_action(button: Rect2, label: String, price: String, selected: bool, reason := "", price_red := false,
 		show_reason := true) -> void:
 	var blocked := reason != ""
@@ -1014,8 +1017,12 @@ func draw_action(button: Rect2, label: String, price: String, selected: bool, re
 	draw_text(price, baseline + Vector2(text_width(label, TEXT_SIZE), 0.0), TEXT_SIZE, -1.0,
 		HORIZONTAL_ALIGNMENT_LEFT, price_color)
 	if blocked and show_reason:
-		draw_text(reason, Vector2(button.position.x, button.end.y + LINE_GAP + TEXT_SIZE), TEXT_SIZE, -1.0,
-			HORIZONTAL_ALIGNMENT_LEFT, palette.error)
+		var reason_width := text_width(reason, TEXT_SIZE)
+		var reason_baseline := Vector2(button.get_center().x - reason_width / 2.0,
+			button.end.y + LINE_GAP / 2.0 + TEXT_SIZE)
+		draw_text(reason, reason_baseline, TEXT_SIZE, -1.0, HORIZONTAL_ALIGNMENT_LEFT, palette.error)
+		drawn_reason = Rect2(reason_baseline - Vector2(0.0, TEXT_SIZE), Vector2(reason_width, TEXT_SIZE))
+		drawn_reason_button = button
 
 
 func draw_wireframe(outline: PackedVector2Array, box: Rect2) -> void:

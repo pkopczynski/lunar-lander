@@ -74,6 +74,21 @@ func test_a_blocked_actions_reason_shows_only_after_return_until_the_cursor_move
 		"leaving the Ship page should hide the reason, shows '%s'" % hangar_screen().shown_reason())
 
 
+func test_a_shown_reason_sits_centred_just_under_its_button() -> void:
+	await open_hangar()
+	await press(&"ui_accept")
+	await select_action(HangarScreen.Action.SELL)
+	await frames(2)
+	var reason := office().drawn_reason
+	var button := office().drawn_reason_button
+	check(reason.has_area() and button.has_area(), "the reason should be drawn under SELL")
+	check(absf(reason.get_center().x - button.get_center().x) <= 1.0,
+		"the reason should be centred under its button: reason %s, button %s" % [reason, button])
+	var gap := reason.position.y - button.end.y
+	check(gap >= 0.0 and gap <= Office.LINE_GAP / 2.0,
+		"the reason should sit just under its button, %s px below it" % gap)
+
+
 func test_put_in_service_swaps_instantly_and_each_ship_keeps_its_own_fuel() -> void:
 	economy().balance = 400000
 	lander().ship.fuel = 1200.0
