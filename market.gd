@@ -60,7 +60,7 @@ extends Node
 # News (`news_list`, each a `Market.News`): every firing (`fire()`) adds one item on top, its
 # headline and its direction line (`direction_line()`: the Commodities grouped by direction and
 # Place, never a number; "" for a Rumour), stamped with the world time, keeping the last `MAX_NEWS`;
-# it sets `news_unseen` and emits `news` with the item. An event ending adds none, and News never
+# it sets `news_unseen` and emits `news` with the item (the HUD's News line). An event ending adds none, and News never
 # records last-seen prices. `read_news()` (the Office, while a Market screen shows) clears
 # `news_unseen`; `news_age_hours()` is an item's age as a Price age; `add_news()` puts one back as
 # the CareerSave restores it.

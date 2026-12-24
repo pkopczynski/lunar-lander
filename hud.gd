@@ -5,7 +5,9 @@ extends Control
 # Condition under the weight (`CONDITION 87%`) with a brief red flash of each loss under it (`−6%`), its
 # parachute under that when one is fitted (`PARACHUTE PACKED`, or USED in red), and the bottom-left `O  ENTER THE OFFICE` (or `O  ENTER THE WORKSHOP` when Landed) hint while the Office's `can_open_by_key()` holds, and
 # Tester mode's `TESTER: FUEL · IMMUNE` tag top left while it's on (`tester_tag_text()`), and
-# `TEST FLIGHT — R ENDS IT` top centre throughout a Test flight (`test_flight_text()`, the Hangar's). Attached to `UI/Hud`.
+# `TEST FLIGHT — R ENDS IT` top centre throughout a Test flight (`test_flight_text()`, the Hangar's), and
+# the News line along the bottom (`news_text()`, `NEWS  CAVE-IN AT THE MINE`) for `NEWS_TIME` after each
+# Market `news` signal, a newer item replacing it; its time counts only while the tree runs. Attached to `UI/Hud`.
 # Its static `format_kg()`, `format_litres()` (fuel, `2 000 l (1 600 kg)`) and `group_thousands()` (`1 234 567`) also write the Office's masses and
 # `Economy.eur()`'s euros.
 
@@ -58,6 +60,17 @@ const PAYOUT_TIME := 2.0
 const LOSS_COLOR := Color(1.0, 0.3, 0.3)
 const LOSS_TIME := 1.5
 
+# The News line along the bottom, in amber on a dark band, unlike the big white Docked!/Landed!
+# message; it shows whole for NEWS_TIME, fading out over its last NEWS_FADE_TIME.
+const NEWS_TEXT := "NEWS  %s"
+const NEWS_TIME := 6.0
+const NEWS_FADE_TIME := 0.5
+const NEWS_COLOR := Color(1.0, 0.75, 0.2)
+const NEWS_BAND_COLOR := Color(0.0, 0.0, 0.0, 0.6)
+const NEWS_FONT_SIZE := 20
+const NEWS_BAND_HEIGHT := 36.0
+const NEWS_BOTTOM := 56.0
+
 const LEVEL_EASE_SPEED := 6.0
 const WAVE_HEIGHT := 2.0
 const WAVE_LENGTH := 14.0
@@ -74,6 +87,9 @@ var payout_tween: Tween
 # The flashing −6%, "" when none; loss_left counts down from LOSS_TIME.
 var loss := ""
 var loss_left := 0.0
+# The News line's headline, "" when none; news_left counts down from NEWS_TIME.
+var news := ""
+var news_left := 0.0
 
 @onready var lander: Lander = $"../../Lander"
 @onready var economy: Economy = $"../../Economy"
@@ -81,6 +97,7 @@ var loss_left := 0.0
 @onready var office: Office = $"../../Office"
 @onready var tester: Tester = $"../../Tester"
 @onready var hangar: Hangar = $"../../Hangar"
+@onready var market: Market = $"../../Market"
 
 
 func _ready() -> void:
@@ -89,6 +106,7 @@ func _ready() -> void:
 	frame_style.set_corner_radius_all(CORNER_RADIUS)
 	economy.paid_out.connect(show_payout)
 	lander.damaged.connect(show_loss)
+	market.news.connect(show_news)
 	# Paused behind the Tester panel, it still redraws its tag when a switch changes.
 	tester.changed.connect(queue_redraw)
 
@@ -98,6 +116,9 @@ func _process(delta: float) -> void:
 	loss_left = maxf(loss_left - delta, 0.0)
 	if loss_left <= 0.0:
 		loss = ""
+	news_left = maxf(news_left - delta, 0.0)
+	if news_left <= 0.0:
+		news = ""
 	var level := lander.tank_level()
 	shown_level = lerpf(shown_level, level, 1.0 - exp(-LEVEL_EASE_SPEED * delta))
 	queue_redraw()
@@ -149,6 +170,13 @@ func _draw() -> void:
 		draw_string(font, Vector2(OFFICE_HINT_MARGIN.x, size.y - OFFICE_HINT_MARGIN.y), hint,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT_COLOR)
 
+	if news != "":
+		var band := Rect2(0.0, size.y - NEWS_BOTTOM - NEWS_BAND_HEIGHT, size.x, NEWS_BAND_HEIGHT)
+		var alpha := minf(news_left / NEWS_FADE_TIME, 1.0)
+		draw_rect(band, Color(NEWS_BAND_COLOR, NEWS_BAND_COLOR.a * alpha))
+		draw_string(font, Vector2(0.0, band.get_center().y + NEWS_FONT_SIZE / 2.0 - 2.0), news_text(),
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, NEWS_FONT_SIZE, Color(NEWS_COLOR, alpha))
+
 	if payout != "":
 		var above := lander.get_global_transform_with_canvas().origin \
 			- Vector2(PAYOUT_WIDTH / 2.0, PAYOUT_START_HEIGHT + PAYOUT_RISE * payout_progress)
@@ -169,6 +197,16 @@ func show_payout(total: int) -> void:
 func show_loss(share: float) -> void:
 	loss = "−%d%%" % maxi(roundi(share * 100.0), 1)
 	loss_left = LOSS_TIME
+
+
+func show_news(item: Market.News) -> void:
+	news = item.headline
+	news_left = NEWS_TIME
+
+
+# NEWS and the newest event's headline while its line shows (NEWS  CAVE-IN AT THE MINE), else "".
+func news_text() -> String:
+	return NEWS_TEXT % news if news != "" else ""
 
 
 # The ship in service's Condition: CONDITION 87%.
