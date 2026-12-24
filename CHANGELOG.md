@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/pkopczynski/lunar-lander/compare/v0.23.0...v0.24.0) (2026-12-24)
+
+
+### Features
+
+* trade across every Place: Workshop Markets, prices that wander and remember, Handling, Transfer and Crate damage ([#225](https://github.com/pkopczynski/lunar-lander/issues/225)) ([4637f60](https://github.com/pkopczynski/lunar-lander/commit/4637f60f3cb395bedba25609c68dd79a6c740646))
+
 ## [0.23.0](https://github.com/pkopczynski/lunar-lander/compare/v0.22.0...v0.23.0) (2026-12-22)
 
 
