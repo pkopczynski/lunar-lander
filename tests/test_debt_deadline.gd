@@ -40,14 +40,19 @@ func test_once_warned_the_terminal_header_shows_the_hours_to_the_next_notice() -
 		% office().deadline_text())
 
 
-func test_both_read_due_once_the_next_notice_is_due_before_arriving() -> void:
+func test_both_read_due_once_the_next_notice_is_due_until_it_fires() -> void:
 	await get_first_notice()
 	await undock()
 	economy().set_debt_time(2.0 * Economy.DEBT_STAGE_SECONDS, Economy.DEBT_STAGE_SECONDS - 0.5)
 	await seconds(1.0)
 	check(hud().debt_text() == "DEBT · DUE", "the HUD should read DUE, shows %s" % hud().debt_text())
+	# An arrival with a stage due fires it (Confiscation), so the header reads DUE only when the stage
+	# falls due while the Workshop already shows: the Debt clock runs there.
+	economy().set_debt_time(2.0 * Economy.DEBT_STAGE_SECONDS, Economy.DEBT_STAGE_SECONDS / 2.0)
 	await land_on_pad()
 	await enter_workshop()
+	economy().set_debt_time(2.0 * Economy.DEBT_STAGE_SECONDS, Economy.DEBT_STAGE_SECONDS - 0.5)
+	await seconds(1.0)
 	check(office().deadline_text() == "NOTICE DUE", "the Workshop's header should read NOTICE DUE, shows %s"
 		% office().deadline_text())
 
