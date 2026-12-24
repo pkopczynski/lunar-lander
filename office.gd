@@ -225,7 +225,8 @@ var powering := false
 var power := 1.0
 # The power effect's squash of the picture, which anything drawn with its own transform composes with.
 var picture_transform := Transform2D.IDENTITY
-# The last red reason `draw_action()` drew under a blocked button, and that button, for tests.
+# The red reason `draw_action()` drew under a blocked button in the last frame, and that button, for
+# tests; empty when none showed.
 var drawn_reason := Rect2()
 var drawn_reason_button := Rect2()
 var shipyard: ShipyardScreen
@@ -807,6 +808,8 @@ static func per_litre(cents: int) -> String:
 # Drawing
 
 func draw_terminal() -> void:
+	drawn_reason = Rect2()
+	drawn_reason_button = Rect2()
 	var view := Rect2(Vector2.ZERO, terminal.size)
 	if not showing:
 		# The Enter-the-Office popup sits over the flight view, without the Terminal behind it.

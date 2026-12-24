@@ -536,7 +536,7 @@ func icon_color(index: int) -> Color:
 		else office.palette.value
 
 
-# The colour the column heads, the right column's labels and CARGO are drawn in.
+# The colour the column heads, the right column's labels, CARGO, the Places' roles and ages and the MORE line are drawn in.
 func label_color() -> Color:
 	return office.palette.label
 
@@ -606,7 +606,7 @@ func draw(area: Rect2) -> void:
 				clip)
 			y += open_height
 	office.draw_text(more_text(), Vector2(view.position.x, view.end.y + MORE_LINE), Office.TEXT_SIZE, view.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER, palette.label)
+		HORIZONTAL_ALIGNMENT_CENTER, label_color())
 
 
 # An open row's lines in its details box (indented under the row's name, short of its right edge):
@@ -665,13 +665,13 @@ func draw_places(index: int, line: Rect2, columns: Rect2, clip: Rect2) -> void:
 			palette.value if i == 0 else palette.ink)
 		var column_at := func(share: float) -> Vector2: return Vector2(columns.position.x + columns.size.x * share, baseline.y)
 		office.draw_text(lines[i][1], column_at.call(ROLE_SHARE), Office.TEXT_SIZE, -1.0,
-			HORIZONTAL_ALIGNMENT_LEFT, palette.label)
+			HORIZONTAL_ALIGNMENT_LEFT, label_color())
 		office.draw_text(lines[i][2], column_at.call(ASKS_SHARE), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.value)
 		office.draw_text(lines[i][3], column_at.call(PAYS_SHARE), Office.TEXT_SIZE, -1.0,
 			HORIZONTAL_ALIGNMENT_LEFT, palette.value if place_bright(i, index) else palette.dim_ink)
 		office.draw_text(lines[i][4], baseline, Office.TEXT_SIZE, line.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
-			palette.label)
+			label_color())
 
 
 # Right of the list: the ship in service's name, LOAD, GOODS and ROOM, the hold bar, then what's

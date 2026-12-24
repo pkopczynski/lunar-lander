@@ -87,6 +87,9 @@ func test_a_shown_reason_sits_centred_just_under_its_button() -> void:
 	var gap := reason.position.y - button.end.y
 	check(gap >= 0.0 and gap <= Office.LINE_GAP / 2.0,
 		"the reason should sit just under its button, %s px below it" % gap)
+	await press(&"ui_up")
+	await frames(2)
+	check(not office().drawn_reason.has_area(), "once the cursor moves no reason should be drawn, %s is" % office().drawn_reason)
 
 
 func test_put_in_service_swaps_instantly_and_each_ship_keeps_its_own_fuel() -> void:
