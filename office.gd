@@ -44,6 +44,8 @@ extends CanvasLayer
 # mission at the chosen destination in the chosen start period at START LOADING (or START, a free
 # flight), the Terminal's colours (the `palette`; green, dim green and black, white and red for
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
+# and, once a Debt notice has shown and while still in debt, the debt deadline in red beside it
+# (`deadline_text()`: NEXT NOTICE IN 6 H, NOTICE DUE),
 # and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
 # Terminal's screens (the main screen's tiles, and each screen's key hint, the Market's open rows
 # giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`, `TransferScreen`,
@@ -65,6 +67,9 @@ enum PopupKind { NONE, CONFIRM, ENTER_OFFICE, ENTER_WORKSHOP, FINISH_TEST_FLIGHT
 enum Choice { YES, NO }
 
 const HEADER := "ORBITAL FREIGHT CO. // "
+# The debt deadline beside the header's red balance, once a Debt notice has shown.
+const DEADLINE_TEXT := "NEXT NOTICE IN %d H"
+const DEADLINE_DUE_TEXT := "NOTICE DUE"
 # A hint's arrows (← → ↑ ↓) are drawn as triangles: Silkscreen has no arrow glyphs.
 const KEY_HINTS := {
 	Screen.MAIN: "← → MOVE   ↑ TITLE   RETURN OPEN   ESC LEAVE",
@@ -818,6 +823,16 @@ func balance_red() -> bool:
 	return shown_balance() < 0
 
 
+# Beside the red balance once a Debt notice has shown and while still in debt: NEXT NOTICE IN 6 H
+# (world hours to the next notice, rounded down), NOTICE DUE once it's due; "" otherwise.
+func deadline_text() -> String:
+	if not economy.has_debt_deadline():
+		return ""
+	if economy.next_stage_left() <= 0.0:
+		return DEADLINE_DUE_TEXT
+	return DEADLINE_TEXT % economy.next_stage_hours()
+
+
 # What the payout float still holds: the whole total through the pulse and hold, then counting
 # down to 0 through the transfer; 0 with no float.
 func payout_left() -> int:
@@ -919,6 +934,10 @@ func draw_screen(view: Rect2) -> void:
 			-HEADER_SIZE / 2.0 - TEXT_SIZE / 2.0 - TAG_PADDING.y), Tester.INK)
 	draw_text(balance_text(), header_baseline, HEADER_SIZE, inner.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
 		palette.error if balance_red() else palette.value)
+	var deadline := deadline_text()
+	if deadline != "":
+		draw_text(deadline, header_baseline, TEXT_SIZE, inner.size.x - text_width(balance_text() + "  ", HEADER_SIZE),
+			HORIZONTAL_ALIGNMENT_RIGHT, palette.error)
 	if payout_text() != "":
 		draw_payout(Vector2(inner.end.x, inner.position.y - PAYOUT_GAP))
 	var rule_y := inner.position.y + HEADER_SIZE + LINE_GAP

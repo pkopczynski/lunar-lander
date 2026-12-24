@@ -39,7 +39,9 @@ extends Node
 # balance is at €0 or above. Confiscation (`confiscate()`) sells the spare assets at
 # `CONFISCATION_SHARE` through the Hangar's public operations, one Transaction a lot, until the balance
 # is at €0: berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
-# `set_debt_time()` is for tests.
+# Once a stage has shown and while still in debt there's a deadline (`has_debt_deadline()`):
+# `next_stage_left()` real seconds, `next_stage_hours()` world hours rounded down, which the Terminal
+# header and the HUD show. `set_debt_time()` is for tests.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
 # An offer ran out of time and left the pool without being accepted.
@@ -424,6 +426,22 @@ func confiscate_ship() -> Transaction:
 	record(lot)
 	hangar.sell(best)
 	return lot
+
+
+# Whether the pilot has a debt deadline: a Debt notice has shown and the balance is still below €0.
+# Before the first notice, debt is only the red balance.
+func has_debt_deadline() -> bool:
+	return balance < 0 and debt_stage != DebtStage.NONE
+
+
+# Real seconds until the next stage falls due, 0 once it's due (it fires on the next arrival).
+func next_stage_left() -> float:
+	return maxf(DEBT_STAGE_SECONDS - stage_seconds, 0.0)
+
+
+# The world hours until the next stage falls due, rounded down (one per Market.HOUR_SECONDS).
+func next_stage_hours() -> int:
+	return floori(next_stage_left() / Market.HOUR_SECONDS)
 
 
 # Sets the seconds already spent in debt and since the last stage was shown, so tests needn't wait
