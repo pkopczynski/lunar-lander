@@ -282,6 +282,10 @@ _Avoid_: Event table, event deck
 One price a market event moves: a commodity at one place, or at every place, and the peak factor it's pushed to. It multiplies into the middle price on top of the wander and saturation, still kept between 0.3× and 5× the base price.
 _Avoid_: Modifier, impact
 
+**News**:
+What the market screens tell of the planet: one item per market event's start, its headline and which way it sends which commodities' prices where (`ORE AND MEDICINE PRICES RISING AT THE MINE`, none for a rumour), never by how much. The last 8 are kept with their age, read like a price age. News that came since a market screen last showed is unseen, and tags TRADE and the workshop's MARKET. It never refreshes last-seen prices.
+_Avoid_: Headlines, feed, ticker
+
 **Last-seen prices**:
 A place's asking and paying prices for every commodity as the pilot saw them when last docked or landed there, with their price age. While the ship is there they're live, the pilot's own deals included; they freeze on undocking or take-off, and flying past records nothing. A new career starts having seen all four places. They're the career's, so a ship swap changes nothing.
 _Avoid_: Remote prices, live prices

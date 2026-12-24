@@ -41,6 +41,14 @@ extends Node
 # emits `changed`; an event ending doesn't. A Rumour (an entry without Effects) is under way for the same
 # time and moves nothing.
 #
+# News (`news_list`, each a `Market.News`): every firing (`fire()`) adds one item on top, its
+# headline and its direction line (`direction_line()`: the Commodities grouped by direction and
+# Place, never a number; "" for a Rumour), stamped with the world time, keeping the last `MAX_NEWS`;
+# it sets `news_unseen` and emits `news` with the item. An event ending adds none, and News never
+# records last-seen prices. `read_news()` (the Office, while a Market screen shows) clears
+# `news_unseen`; `news_age_hours()` is an item's age as a Price age; `add_news()` puts one back as
+# the CareerSave restores it.
+#
 # API: `ask(place, commodity)`, `pay(place, commodity)`, `middle(place, commodity)` (and
 # `middle_at()`, the same at a given Saturation, for pricing a deal Crate by Crate),
 # `role(place, commodity)`, `wander(place, commodity)` and `saturation(place, commodity)`; tests and
@@ -52,6 +60,8 @@ extends Node
 
 # A deal changed the market: the CareerSave writes the Career.
 signal changed
+# A Market event started and this News item tells of it (the HUD shows it).
+signal news(item: News)
 
 const STATION: Location = null
 # Role factors in percent, so that the Middle price of an unmoved market is a whole number and its
@@ -80,6 +90,14 @@ const EVENT_RISE := 120.0
 const EVENT_HOLD_MIN := 360.0
 const EVENT_HOLD_MAX := 600.0
 const EVENT_FADE := 480.0
+# News: how many items are kept, and how a direction line names each Place (by its place name).
+const MAX_NEWS := 8
+const NEWS_PLACES := {"STATION": "AT THE STATION", "VALLEY": "IN THE VALLEY", "MINE": "AT THE MINE",
+	"METROPOLIS": "IN METROPOLIS"}
+const NEWS_EVERYWHERE := "EVERYWHERE"
+const NEWS_LINE := "%s PRICES %s"
+const NEWS_RISING := "RISING %s"
+const NEWS_FALLING := "FALLING %s"
 
 # Seedable, so tests are deterministic.
 var rng := RandomNumberGenerator.new()
@@ -95,6 +113,9 @@ var _seen: Array[Board] = []
 var events: Array[Event] = []
 # The entry the last draw picked (`fire_next()`), never picked twice in a row; null before any draw.
 var last_drawn: EventPool.Entry
+# The last MAX_NEWS News items, newest first, and whether any came since a Market screen last showed.
+var news_list: Array[News] = []
+var news_unseen := false
 
 @onready var lander: Lander = $"../Lander"
 @onready var clock: PlanetClock = $"../PlanetClock"
@@ -105,6 +126,14 @@ var last_drawn: EventPool.Entry
 class Board:
 	var asks: Array = []
 	var pays: Array = []
+	var at := 0.0
+
+
+# One News item: an event's headline, which way it sends prices where (`direction`, "" for a
+# Rumour) and the world time it appeared.
+class News:
+	var headline: String
+	var direction: String
 	var at := 0.0
 
 
@@ -412,9 +441,12 @@ func fire_named(headline: String) -> Event:
 	return fire(EventPool.named(headline))
 
 
-# An entry fires now, rolling its hold; the CareerSave writes.
+# An entry fires now, rolling its hold, and is announced as News; the CareerSave writes.
 func fire(entry: EventPool.Entry) -> Event:
 	var event := add_event(entry, world_time, rng.randf_range(EVENT_HOLD_MIN, EVENT_HOLD_MAX))
+	var item := add_news(entry.headline, direction_line(entry), world_time)
+	news_unseen = true
+	news.emit(item)
 	changed.emit()
 	return event
 
@@ -443,3 +475,57 @@ func event_headlines() -> PackedStringArray:
 	for event in events:
 		headlines.append(event.entry.headline)
 	return headlines
+
+
+# News
+
+# A News item on top of the list, as fired or as the CareerSave restores it (oldest first); only the
+# newest MAX_NEWS are kept.
+func add_news(headline: String, direction: String, at: float) -> News:
+	var item := News.new()
+	item.headline = headline
+	item.direction = direction
+	item.at = at
+	news_list.push_front(item)
+	news_list.resize(mini(news_list.size(), MAX_NEWS))
+	return item
+
+
+# A Market screen shows the News: none is unseen any more. The CareerSave writes.
+func read_news() -> void:
+	if news_unseen:
+		news_unseen = false
+		changed.emit()
+
+
+# A News item's age in whole in-game hours, rounded down, as a Price age.
+func news_age_hours(item: News) -> int:
+	return floori((world_time - item.at) / HOUR_SECONDS)
+
+
+# The kept News items' headlines, newest first.
+func news_headlines() -> PackedStringArray:
+	var headlines := PackedStringArray()
+	for item in news_list:
+		headlines.append(item.headline)
+	return headlines
+
+
+# Which way an entry sends prices where, never by how much: its Commodities grouped by direction and
+# Place, in Effect order (`ORE AND MEDICINE PRICES RISING AT THE MINE`, `ELECTRONICS PRICES RISING
+# EVERYWHERE`), the groups joined by commas; "" for a Rumour.
+static func direction_line(entry: EventPool.Entry) -> String:
+	# Each group's way and Place (`RISING AT THE MINE`), by first appearance, and its Commodity names.
+	var groups: Dictionary[String, Array] = {}
+	for effect in entry.effects:
+		var where: String = NEWS_EVERYWHERE if effect.everywhere else NEWS_PLACES[Transaction.place_name(effect.place)]
+		var key := (NEWS_RISING if effect.peak > 1.0 else NEWS_FALLING) % where
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(effect.commodity.name)
+	var parts := PackedStringArray()
+	for key in groups:
+		var names := PackedStringArray(groups[key])
+		var listed := names[-1] if names.size() == 1 else ", ".join(names.slice(0, -1)) + " AND " + names[-1]
+		parts.append(NEWS_LINE % [listed, key])
+	return ", ".join(parts)
