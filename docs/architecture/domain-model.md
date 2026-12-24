@@ -18,7 +18,7 @@ Career (a New career → saved on every change, continued from the Title screen,
 │                  └──< Goods: Crates per Commodity (with Crate condition), until sold or a crash
 │     └── in service ──► Ship (Lander): one Ship state, Load; flies the
 │                        owned ship's effective numbers and its fuel in tank
-├── Market: per Place (station + 3 pads) × Commodity, Wander and Saturation; per Place, its last-seen prices and stamp; world time
+├── Market: per Place (station + 3 pads) × Commodity, Wander and Saturation; per Place, its last-seen prices and stamp; world time; the Market events under way and their pending Follow-ups; the last entry drawn (`last_drawn`) and the event timer's next draw (`next_draw`); the last 8 News items and whether any is unseen
 └── Planet clock: Local time + current Location + drift count
 
 Mission = Destination + Start period + 0..n Contracts (0 = Free flight)
@@ -114,6 +114,32 @@ Exactly one of Flying, Landed, Docked, Crashed, Stranded, changed only by `Lande
 
 A ship touching the pad's ground stays Flying while it settles: the landing bands are judged when it comes onto the pad (from the air or sliding), and it enters Landed once at rest there inside the bands' tilt (`Lander.rest_on_ground()`), carrying a Hard landing's loss into the Landed title. A ship resting on a solid off the pad stays Flying and can take off again; resting tipped over (90° or more for 2 s) anywhere enters Crashed. Resting there with an empty tank (and not tipped over) enters Stranded. Crashed and Stranded last until R: Recovery puts the ship (a Wreck after a crash) Docked at the station (`Lander.start_docked()`), which starts Docked fresh.
 
+### Market event
+
+`Market.Event`, one per firing (`Market.fire()`: the draw `fire_next()`, a Follow-up's `follow()`, or `fire_named()` in tests), each a News item:
+
+```
+fired ──► rise (×1, or the parent's factor it took over, → peak over EVENT_RISE) ──► hold (peak, a rolled EVENT_HOLD_MIN–MAX)
+      ──► fade (peak → ×1 over EVENT_FADE) ──► end (removed in Market.advance(); no News)
+```
+
+- Each Effect follows that curve on its pairs; events on one pair multiply. An Effect handed over to the event's Follow-up (`Event.handed`) moves nothing from then on.
+- A Rumour (no Effects) runs the same time and moves nothing. Everything runs on world time, so it pauses while the Office or the Title screen shows.
+- A drawn event's end sets the event timer: `next_draw` is DRAW_GAP_MIN–MAX after it.
+
+### Follow-up
+
+`Market.Pending`, set when an entry with a Follow-up fires:
+
+```
+pending (due at the start + its delay) ──due, rolled (Market.roll_follow_ups())──┬─ fails its chance ──► forgotten (no News)
+                                                                                  └─ comes up ──► follow() ─┬─► fired (a Market event, with News)
+                                                                                                             └─► skipped (no News)
+```
+
+- Skipped when one of its Effects would move a pair an unrelated event under way moves. On a pair its parent (the newest event under way of the entry it follows) still moves, the Effect takes over from the parent's factor there instead.
+- It fires apart from the event timer: it never moves `next_draw` or `last_drawn`, and it can outlast its parent.
+
 ## Invariants
 
 Each rule below holds in the code today; the parenthesis says where it's enforced.
@@ -145,4 +171,6 @@ Each rule below holds in the code today; the parenthesis says where it's enforce
 - **Condition changes only by a hit, a Hard landing, a crash (0%) or a repair (100%)** (`Lander.touch()`, `Lander.touch_down()`, `Hangar.wreck()`, `Hangar.repair()`). Stranded keeps it. Tester mode's Auto-repair is a free repair after each loss, and its Immune (`Lander.immune`) stops every loss and crash. A Test flight's ship loses none either, and its Condition is put back after it anyway.
 - **A Test flight never changes the Career:** it starts only without Contracts and for a ship that isn't a Wreck (`HangarScreen.action_reason()`); the Hangar snapshots the tested ship's fuel, Condition and parachute pack and the ship in service at the start and puts them back at the end (`Hangar.start_test_flight()`, `end_test_flight()`), the Lander is indestructible meanwhile (`Lander.indestructible`: no wear, no crash, never Stranded), the Hangar wears no upgrade, and the Office swaps the Office's and Workshops' questions for `FINISH TEST FLIGHT?` and keeps O off, so nothing is bought, sold, accepted or delivered. While one is under way `Hangar.in_service` is the tested ship and `Hangar.test_flight` holds the snapshot: the `CareerSave` writes nothing until it's over, so closing the tab mid-test leaves the Career as it was.
 - **Every New career starts the same:** the Office, SPARROW 1 in service and Docked, €20 000 in the Bank account, a fresh offer pool from `#001`, the Valley at an Evening minute ([ADR 0003](../adr/0003-run-state-in-scene-nodes.md)). Only NEW CAREER on the Title screen begins one (deleting the save, then a fresh scene); a page load continues the saved Career, and a crash and Recovery never start over ([ADR 0008](../adr/0008-career-replaces-the-run.md), [ADR 0011](../adr/0011-career-saved-as-one-versioned-json-file.md)).
+- **A draw never stacks or repeats:** `fire_next()` never picks an entry that would move a pair an event under way moves, nor the last entry drawn (`last_drawn`); with no such entry it fires nothing and tries again next frame.
+- **A price stays within 0.3×–5× its Base price,** however many events push it (`Market.middle()` clamps the Middle price, Event factor included).
 - **A save never runs time on:** no time passes while the game is closed or the Title screen shows; offers keep the time left and the clock the local time they were saved with. Flight physics, Tester mode and a Test flight are never saved.

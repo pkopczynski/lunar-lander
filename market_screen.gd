@@ -43,7 +43,10 @@ extends RefCounted
 # being sold pulsing inside the Goods, and a white FUEL CAP line where Cargo and Goods would start
 # pushing the fuel aboard past the fuel cap; Crates bought past it pulse red, with `RED: SELLS FUEL`
 # under the bar (`bar_note()`). Then `CREDIT €x` (`credit_text()`, what's left of the
-# Credit limit) while the balance is below the start balance. The rest of the column is left free.
+# Credit limit) while the balance is below the start balance. Then the NEWS panel (`news_lines()`,
+# `draw_news()`): the newest News item large (headline, direction line, age as a Price age) and the
+# two before it dim (headline and age), wrapped to the column and cut at its bottom; `NO NEWS`
+# without any. The Office marks the News read while this screen shows (`Market.read_news()`).
 #
 # `key_hint()` gives the Office the hint for an open row's stops. Up from the top row and Escape are
 # the Office's (the TRADE tabs and the main screen, or in a Workshop no tabs and the Ship page).
@@ -129,6 +132,11 @@ const ROOM_AFTER_TEXT := "%s, AFTER %d"
 const CARGO_LABEL := "CARGO"
 const FUEL_CAP_LABEL := "FUEL CAP"
 const COLUMN_LABEL_WIDTH := 80.0
+# The NEWS panel: its label, what it says without News, and how many items it shows (the newest
+# whole, the rest dim).
+const NEWS_LABEL := "NEWS"
+const NO_NEWS := "NO NEWS"
+const NEWS_SHOWN := 3
 const BAR_HEIGHT := 16.0
 # How far the FUEL CAP line reaches above and below the bar.
 const CAP_OVERHANG := 4.0
@@ -359,8 +367,23 @@ func places_in_order() -> Array[Location]:
 
 # A Place's Price age: `3 H AGO`, whole hours rounded down, or `2 D AGO` past a day.
 func age_text(place: Location) -> String:
-	var hours := market.price_age_hours(place)
+	return hours_text(market.price_age_hours(place))
+
+
+# An age in whole in-game hours: `3 H AGO`, or `2 D AGO` past a day.
+static func hours_text(hours: int) -> String:
 	return DAYS_AGO % (hours / 24) if hours >= 24 else HOURS_AGO % hours
+
+
+# The NEWS panel, newest first: the newest item's headline, direction line ("" for a Rumour) and
+# age, then the two before it, headline and age; empty without News.
+func news_lines() -> Array[PackedStringArray]:
+	var lines: Array[PackedStringArray] = []
+	for item in market.news_list.slice(0, NEWS_SHOWN):
+		var age := hours_text(market.news_age_hours(item))
+		lines.append(PackedStringArray([item.headline, item.direction, age]) if lines.is_empty()
+			else PackedStringArray([item.headline, age]))
+	return lines
 
 
 # A Place line's PAYS is bright: this Place's own, or another's last-seen pay above what this Place
@@ -705,6 +728,73 @@ func draw_ship_column(column: Rect2) -> void:
 	if credit_text() != "":
 		y += Office.LINE_GAP + Office.TEXT_SIZE
 		office.draw_text(credit_text(), Vector2(x, y), Office.TEXT_SIZE, column.size.x)
+	draw_news(Rect2(x, y + Office.LINE_GAP, column.size.x, column.end.y - y - Office.LINE_GAP))
+
+
+# One text of the NEWS panel: its words, size and colour, and whether a gap follows it (after each
+# item).
+class NewsText:
+	var text: String
+	var size: int
+	var color: Color
+	var gap_after: bool
+
+	func _init(words: String, at_size: int, in_color: Color, gap := false) -> void:
+		text = words
+		size = at_size
+		color = in_color
+		gap_after = gap
+
+
+# The NEWS panel under the hold bar: its label, then the newest item large (its headline in white
+# at STAT_SIZE, its direction line, its age) and the two before it dim (headline and age), each
+# wrapped to the column; lines past its bottom aren't drawn.
+func draw_news(panel: Rect2) -> void:
+	var palette := office.palette
+	var y := panel.position.y + Office.TEXT_SIZE
+	office.draw_text(NEWS_LABEL, Vector2(panel.position.x, y), Office.TEXT_SIZE, panel.size.x,
+		HORIZONTAL_ALIGNMENT_LEFT, label_color())
+	var lines := news_lines()
+	if lines.is_empty():
+		y += Office.TEXT_SIZE + Office.LINE_GAP / 2.0
+		office.draw_text(NO_NEWS, Vector2(panel.position.x, y), Office.TEXT_SIZE, panel.size.x,
+			HORIZONTAL_ALIGNMENT_LEFT, palette.dim_ink)
+		return
+	var texts: Array[NewsText] = []
+	var newest := lines[0]
+	texts.append(NewsText.new(newest[0], Office.STAT_SIZE, palette.value))
+	if newest[1] != "":
+		texts.append(NewsText.new(newest[1], Office.TEXT_SIZE, palette.ink))
+	texts.append(NewsText.new(newest[2], Office.TEXT_SIZE, label_color(), true))
+	for older in lines.slice(1):
+		texts.append(NewsText.new(older[0], Office.TEXT_SIZE, palette.dim_value))
+		texts.append(NewsText.new(older[1], Office.TEXT_SIZE, palette.dim_ink, true))
+	y += Office.LINE_GAP / 2.0
+	for text in texts:
+		for line in wrapped(text.text, text.size, panel.size.x):
+			y += text.size + Office.LINE_GAP / 4.0
+			if y > panel.end.y:
+				return
+			office.draw_text(line, Vector2(panel.position.x, y), text.size, panel.size.x,
+				HORIZONTAL_ALIGNMENT_LEFT, text.color)
+		if text.gap_after:
+			y += Office.LINE_GAP / 2.0
+
+
+# A text broken into lines at spaces, each fitting this width at this size where a word allows.
+func wrapped(text: String, size: int, width: float) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var line := ""
+	for word in text.split(" ", false):
+		var longer := word if line == "" else line + " " + word
+		if line != "" and office.text_width(longer, size) > width:
+			lines.append(line)
+			line = word
+		else:
+			line = longer
+	if line != "":
+		lines.append(line)
+	return lines
 
 
 # The hold bar filling left to right, as the FUEL screen's Tank bar fills up: the Cargo dim, the

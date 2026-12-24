@@ -9,7 +9,10 @@ extends CanvasLayer
 # FLIGHT_ABANDONED_TEXT (`main_notice()`) until the Office closes. Buying, selling and the Ship swap go through the Hangar's and the
 # Economy's named operations; it never edits an owned ship itself. It never opens by itself: the
 # Title screen opens it (CONTINUE, NEW CAREER), and the main screen's house icon (Up from any tile,
-# `house_selected`; Down goes back) powers it off and opens the Title screen.
+# `house_selected`; Down goes back) powers it off and opens the Title screen. While there's unseen
+# News (`Market.news_unseen`) the TRADE tile carries a white NEWS tag (`tile_tags()`,
+# `draw_corner_tag()`), as a Workshop's MARKET button does (`HangarScreen.tags()`); every frame a
+# Market screen shows marks the News read (`Market.read_news()`).
 #
 # The same Terminal is every pad's Workshop (`place` is the pad's location, null in the Office):
 # landing on a pad (`landed_on_pad`) asks "ENTER THE WORKSHOP?" (No selected) over the flight view,
@@ -86,6 +89,8 @@ const FINISH_TEST_FLIGHT_TEXT := "FINISH TEST FLIGHT?"
 const REMOVE_CONTRACT_TEXT := "REMOVE CONTRACT?"
 const CANCEL_MISSION_TEXT := "CANCEL MISSION?"
 const IN_SERVICE_TEXT := "IN SERVICE"
+# On the TRADE tile and a Workshop's MARKET button while there's unseen News.
+const NEWS_TAG := "NEWS"
 const WRECKED_TEXT := "WRECKED"
 # The main screen's line after an Abandoned flight, until the Office closes.
 const FLIGHT_ABANDONED_TEXT := "FLIGHT ABANDONED — CONTRACTS CANCELLED"
@@ -273,6 +278,8 @@ func _process(delta: float) -> void:
 	transport_offers.tick(delta)
 	bank_account.tick(delta)
 	market_screen.tick(delta)
+	if showing and screen == Screen.MARKET:
+		market.read_news()
 	if notice_left > 0.0:
 		notice_left = maxf(notice_left - delta, 0.0)
 		terminal.queue_redraw()
@@ -694,6 +701,20 @@ func tile_labels() -> PackedStringArray:
 	return labels
 
 
+# Each tile's tag: NEWS on TRADE while there's unseen News, else "".
+func tile_tags() -> PackedStringArray:
+	var tags := PackedStringArray()
+	for tile: Screen in TILES:
+		tags.append(news_tag() if tile == Screen.MARKET else "")
+	return tags
+
+
+# The tag on the way into a Market screen (TRADE, a Workshop's MARKET): NEWS while there's unseen
+# News, else "".
+func news_tag() -> String:
+	return NEWS_TAG if market.news_unseen else ""
+
+
 # Why the player can't leave the Office (Escape on the main screen, START, START LOADING), or "":
 # the ship in service is a Wreck.
 func leave_reason() -> String:
@@ -963,6 +984,7 @@ func draw_tiles(area: Rect2) -> void:
 	var row_width := TILES.size() * tile_width + (TILES.size() - 1) * TILE_GAP
 	var x := area.get_center().x - row_width / 2.0
 	var labels := tile_labels()
+	var tags := tile_tags()
 	for i in TILES.size():
 		var tile := Rect2(Vector2(x, area.get_center().y - TILE_SIZE.y / 2.0), Vector2(tile_width, TILE_SIZE.y))
 		var selected := i == tile_index
@@ -978,6 +1000,8 @@ func draw_tiles(area: Rect2) -> void:
 			draw_text(line, Vector2(tile.position.x, y), STAT_SIZE, tile.size.x, HORIZONTAL_ALIGNMENT_CENTER,
 				BLACK if selected else palette.ink)
 			y += STAT_SIZE + LINE_GAP
+		if tags[i] != "":
+			draw_corner_tag(tags[i], tile)
 		x += tile_width + TILE_GAP
 
 
@@ -1058,6 +1082,12 @@ func draw_rating(rating: int, top_left: Vector2) -> void:
 
 func draw_in_service_tag(top_left: Vector2) -> void:
 	draw_tag(IN_SERVICE_TEXT, top_left, palette.ink)
+
+
+# A tag straddling a box's top-right corner, in white: the NEWS tag on TRADE or a Workshop's MARKET.
+func draw_corner_tag(text: String, box: Rect2) -> void:
+	var tag_size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE) + 2.0 * TAG_PADDING
+	draw_tag(text, Vector2(box.end.x - tag_size.x - TAG_PADDING.x, box.position.y - tag_size.y / 2.0), palette.value)
 
 
 # A filled tag with black text, such as IN SERVICE (green) or WRECKED (red).

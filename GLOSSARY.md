@@ -251,7 +251,7 @@ A commodity's price per crate before any place's role or the market's movements:
 _Avoid_: List price, standard price
 
 **Middle price**:
-The price between what a place asks and what it pays: the base price × the place's role × the market's movements, kept between 0.3× and 5× the base price.
+The price between what a place asks and what it pays: the base price × the place's role × the market's movements (wander, saturation and any market event's effects), kept between 0.3× and 5× the base price.
 _Avoid_: Mid, fair price
 
 **Market price**:
@@ -269,6 +269,30 @@ _Avoid_: Drift (that's the planet clock's), fluctuation, noise
 **Saturation**:
 How far the pilot's own deals have pushed a place's price for a commodity: each crate bought multiplies its middle price by 1.004, each crate sold divides it by 1.004, compounding, so a deal is priced crate by crate and a big one gets a worse average. It fades back toward none with a half-life of 6 minutes while the world runs.
 _Avoid_: Slippage, price impact
+
+**Market event**:
+Something happening on the planet that pushes particular commodities' prices at particular places up or down for a while: each of its effects rises from ×1 to its peak over 2 real minutes, holds there 6 to 10, then fades back over 8, and the event ends. Its time is world time, so it stands still while the office shows. One comes from a draw out of the event pool: on its own, 3 to 5 minutes into a new career and then 6 to 12 minutes after the last drawn one ends, or at once from the tester panel's NEXT MARKET EVENT.
+_Avoid_: Crisis, incident
+
+**Event pool**:
+The hand-written list of every market event that can happen: each entry has a headline, up to three effects, a weight for the draw (none for an entry that only ever follows another) and at most one follow-up. The draw picks by weight, never the entry it picked last, and never one that would move a commodity at a place another event already moves.
+_Avoid_: Event table, event deck
+
+**Rumour**:
+A market event with no effects: a warning sign that moves no prices but may lead to the real event as its follow-up, so the pilot can position early and gamble on it. Its news has no direction line, and one that comes to nothing gets no further news.
+_Avoid_: False alarm, hint
+
+**Follow-up**:
+The market event another may lead to: rolled once at its chance when its delay from its parent's start is up, apart from the event timer. On a commodity and place its parent still moves it takes over, starting from the price's current factor there so it flows without a jump; one that would move a pair an unrelated event moves is skipped. A follow-up that doesn't fire is never news.
+_Avoid_: Sequel, chain event
+
+**Effect**:
+One price a market event moves: a commodity at one place, or at every place, and the peak factor it's pushed to. It multiplies into the middle price on top of the wander and saturation, still kept between 0.3× and 5× the base price.
+_Avoid_: Modifier, impact
+
+**News**:
+What the market screens, and briefly the HUD in flight, tell of the planet: one item per market event's start, its headline and which way it sends which commodities' prices where (`ORE AND MEDICINE PRICES RISING AT THE MINE`, none for a rumour), never by how much. The last 8 are kept with their age, read like a price age. News that came since a market screen last showed is unseen, and tags TRADE and the workshop's MARKET. It never refreshes last-seen prices.
+_Avoid_: Headlines, feed, ticker
 
 **Last-seen prices**:
 A place's asking and paying prices for every commodity as the pilot saw them when last docked or landed there, with their price age. While the ship is there they're live, the pilot's own deals included; they freeze on undocking or take-off, and flying past records nothing. A new career starts having seen all four places. They're the career's, so a ship swap changes nothing.

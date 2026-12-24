@@ -20,8 +20,8 @@ extends RefCounted
 # berthed ship's page: opens its `TransferScreen`; blocked when either ship is a Wreck, `WRECK IN SERVICE` for the ship in service; allowed with
 # Contracts) and SELL €x (blocked for the ship in service and for a ship holding Goods; allowed in debt). In a pad's
 # Workshop the page is the Landed ship's and shows only FUEL and REPAIR, at that pad's place markup,
-# and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs); Escape there leaves
-# the Workshop. A Wreck's
+# and MARKET under them (that pad's Market, `Office.Screen.MARKET` without tabs, tagged NEWS while
+# there's unseen News, `tags()`); Escape there leaves the Workshop. A Wreck's
 # Condition reads WRECKED in red. Every action asks first;
 # a blocked one is dimmed, and Return on it only shows its red reason under it, until the cursor
 # moves or the page is left (`reasons()`, `shown_reason()`). Escape goes
@@ -269,6 +269,14 @@ func label_of(which: Action) -> String:
 	return ACTION_LABELS[which] + action_price(which)
 
 
+# Each shown action's tag, top to bottom: NEWS on a Workshop's MARKET while there's unseen News, else "".
+func tags() -> PackedStringArray:
+	var texts := PackedStringArray()
+	for each: Action in shown_actions():
+		texts.append(office.news_tag() if each == Action.MARKET else "")
+	return texts
+
+
 # The red reason under each action: only the selected one's, after Return on it while it's blocked.
 func reasons() -> PackedStringArray:
 	var texts := PackedStringArray()
@@ -444,7 +452,11 @@ func draw_page(area: Rect2) -> void:
 	var step := minf(ACTION_STEP, area.size.y / shown.size())
 	var button := Rect2(Vector2(area.position.x + 2.0 * third, area.position.y),
 		Vector2(third, minf(ACTION_SIZE.y, step - REASON_SPACE)))
-	for each: Action in shown:
+	var shown_tags := tags()
+	for i in shown.size():
+		var each := shown[i]
 		office.draw_action(button, ACTION_LABELS[each], action_price(each), each == action and office.popup == Office.PopupKind.NONE,
 			action_reason(each), false, each == action and reason_revealed)
+		if shown_tags[i] != "":
+			office.draw_corner_tag(shown_tags[i], button)
 		button.position.y += step
