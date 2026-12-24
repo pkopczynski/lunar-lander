@@ -78,3 +78,52 @@ func test_goods_go_first_berthed_ships_then_the_ship_in_service_then_upgrades() 
 	check(office().bank_account.details(1) == PackedStringArray(["SHIP SPARROW 1", "COMMODITY FOOD", "CRATES 3",
 			"PLACE STATION", "SALE PRICE €6 840", "CONFISCATION SHARE 50%", "PAYOUT €3 420"]),
 		"a Goods lot shows its ship, Crates, Place and sale price, shows %s" % office().bank_account.details(1))
+
+
+# The station's FOOD at Wander ×1.25 pays €2 850 a Crate: €1 425 confiscated intact, €713 at 50%.
+func test_crates_go_best_first_and_stop_part_way_leaving_the_market_untouched() -> void:
+	await choose_ship()
+	market().set_wander(Market.STATION, Commodity.FOOD, 1.25)
+	sparrow_2 = hangar().buy(ShipType.SPARROW)
+	hangar().load_goods(sparrow_2, Commodity.FOOD, 2, 0.5)
+	hangar().load_goods(sparrow_2, Commodity.FOOD, 4)
+	await see_first_notice(6000)
+	market().set_wander(Market.STATION, Commodity.FOOD, 1.25)
+	await dock_for_confiscation()
+	check(notice_lines() == PackedStringArray([HEADLINE, "5 CRATES FOOD +€6 413", PAID]),
+		"the intact Crates should go first, stopping once the debt is paid, shows %s" % notice_lines())
+	check(economy().balance == 413, "the lot should be paid in, balance %d" % economy().balance)
+	check(sparrow_2.crates(Commodity.FOOD) == 1 and sparrow_2.damaged_crates(Commodity.FOOD) == [0.5],
+		"the one Crate not needed, the worst, should stay aboard")
+	check(market().pay(Market.STATION, Commodity.FOOD) == 2850 and market().ask(Market.STATION, Commodity.FOOD) == 3150,
+		"the station's FOOD prices shouldn't move, pays %d asks %d"
+			% [market().pay(Market.STATION, Commodity.FOOD), market().ask(Market.STATION, Commodity.FOOD)])
+	check(market().saturation(Market.STATION, Commodity.FOOD) == 1.0, "Confiscation shouldn't saturate the Market")
+	await press(&"ui_accept")
+	await open_bank_account()
+	await press(&"ui_accept")
+	check(office().bank_account.details(0) == PackedStringArray(["SHIP SPARROW 2", "COMMODITY FOOD", "CRATES 5",
+			"PLACE STATION", "SALE PRICE €12 825", "CONDITION 1 @ 50% · 4 @ 100%", "CONFISCATION SHARE 50%",
+			"PAYOUT €6 413"]),
+		"the lot shows the damaged Crate's condition, shows %s" % office().bank_account.details(0))
+
+
+# Landed at the Mine, which produces ORE (×0.7): it pays €798 a Crate there, €399 confiscated.
+func test_the_ship_in_service_gives_up_its_goods_at_the_pad_but_keeps_itself_and_its_upgrades() -> void:
+	await choose_ship()
+	hangar().fit(hangar().in_service, Upgrade.SIDE_THRUSTERS)
+	hangar().load_goods(hangar().in_service, Commodity.ORE, 5)
+	await see_first_notice(10000)
+	economy().set_debt_time(Economy.DEBT_STAGE_SECONDS * 2.0, Economy.DEBT_STAGE_SECONDS + 1.0)
+	clock().move_to(Location.MINE)
+	flatten_market()
+	await land_on_pad()
+	await press(&"ui_accept")
+	await wait_for_terminal()
+	check(notice_lines() == PackedStringArray([HEADLINE, "5 CRATES ORE +€1 995", STILL_OWE % "€8 005"]),
+		"the Crates should fetch half what the Mine pays, and nothing else be taken, shows %s" % notice_lines())
+	check(hangar().ships.size() == 1 and hangar().in_service.upgrades == [Upgrade.SIDE_THRUSTERS],
+		"the ship in service and its upgrades should stay")
+	check(hangar().in_service.crates_aboard() == 0, "its Crates should be gone")
+	check(economy().transactions[0].detail_pairs()[3] == ["PLACE", "MINE"],
+		"the lot names the Place it was priced at, %s" % [economy().transactions[0].detail_pairs()])

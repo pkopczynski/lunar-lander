@@ -331,7 +331,7 @@ The red full-screen panel over the terminal that a due stage of the debt clock s
 _Avoid_: Warning, popup, alert
 
 **Confiscation**:
-The debt clock's second stage, due 5 minutes after the first debt notice was shown and firing on the next arrival: the pilot's spare assets are sold at half what the pilot would get for them, lot by lot, until the balance reaches €0. First the upgrades fitted to berthed ships (highest removal refund first), then the berthed ships themselves, wrecks included (highest sale price first); an asset worth €0 is skipped. The ship in service and its upgrades are never taken. Each lot is its own transaction, `CONFISCATED  MULE 2`. If the debt is paid the debt clock resets; if not, it carries on toward bankruptcy.
+The debt clock's second stage, due 5 minutes after the first debt notice was shown and firing on the next arrival: the pilot's spare assets are sold at half what the pilot would get for them, lot by lot, until the balance reaches €0. First goods: the crates aboard berthed ships, then those aboard the ship in service, the best crate first and crate by crate, each at half what the place where it is pays × its crate condition, without moving market prices or saturation; the crates of one commodity from one ship are one lot, `12 CRATES ORE`. Then the upgrades fitted to berthed ships (highest removal refund first), then the berthed ships themselves, wrecks included (highest sale price first); an asset worth €0 is skipped. The ship in service and its upgrades are never taken. Each lot is its own transaction, `CONFISCATED  MULE 2`. If the debt is paid the debt clock resets; if not, it carries on toward bankruptcy.
 _Avoid_: Seizure, repossession, foreclosure
 
 **Spread**:

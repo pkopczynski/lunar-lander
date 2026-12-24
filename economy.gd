@@ -442,7 +442,6 @@ func confiscate_lot(ship: OwnedShip, commodity: Commodity) -> Transaction:
 		worth += crate
 		paid += confiscated(crate)
 	var taken := hangar.confiscate_goods(ship, commodity, count)
-	taken.reverse()
 	var lot := Transaction.confiscated_goods(ship, commodity, taken, place_of(ship), worth, paid)
 	record(lot)
 	return lot

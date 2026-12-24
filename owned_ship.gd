@@ -70,7 +70,7 @@ extends RefCounted
 # them all; each returns how many were lost. Nothing restores a Crate's condition.
 #
 # Owned ships belong to the Hangar: only its named operations create or change them (its Goods
-# through `Hangar.load_goods()`, `transfer_goods()`, `wear_goods()` and `wreck()`). The exceptions are the ship in service's fuel in tank, which the
+# through `Hangar.load_goods()`, `transfer_goods()`, `wear_goods()`, `confiscate_goods()` and `wreck()`). The exceptions are the ship in service's fuel in tank, which the
 # Lander burns, and its Condition, which the Lander wears down on each hit (ADR 0009). The Lander only reports
 # opening the parachute (its `parachute_used`); the Hangar uses the pack.
 
