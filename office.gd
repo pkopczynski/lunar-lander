@@ -254,8 +254,9 @@ var market_screen: MarketScreen
 var bank_account: BankAccountScreen
 var debt_notice: DebtNotice
 var bankrupt_screen: BankruptScreen
-# The Debt clock stage that was due when the ship arrived (Docked or Landed) and was asked to enter,
-# shown whichever way the question is answered; NONE otherwise.
+# The Debt clock stage that was due when the ship arrived (Docked or Landed) and was asked to enter;
+# NONE otherwise, and once the question goes. Whichever way it's answered, the stage due then
+# (`still_due()`) shows.
 var arrival_stage := Economy.DebtStage.NONE
 
 @onready var lander: Lander = $"../Lander"
@@ -612,6 +613,7 @@ func close() -> void:
 # question never paused anything (the Tester panel may have).
 func drop_question() -> void:
 	popup = PopupKind.NONE
+	arrival_stage = Economy.DebtStage.NONE
 	visible = false
 
 
@@ -717,15 +719,21 @@ func show_popup(kind: PopupKind, default_button: Choice) -> void:
 	selected_button = default_button
 
 
+# The Debt clock stage due now, if one was due when the ship arrived; NONE otherwise. Read when the
+# question is answered, not trusted from the arrival: unloading may have paid the debt meanwhile.
+func still_due() -> Economy.DebtStage:
+	return Economy.DebtStage.NONE if arrival_stage == Economy.DebtStage.NONE else economy.due_stage()
+
+
 func answer(choice: Choice) -> void:
 	match [popup, choice]:
-		[PopupKind.ENTER_OFFICE, _] when choice == Choice.YES or arrival_stage != Economy.DebtStage.NONE:
-			var stage := arrival_stage
-			open()
-			show_due_notice(stage)
-		[PopupKind.ENTER_WORKSHOP, _] when choice == Choice.YES or arrival_stage != Economy.DebtStage.NONE:
-			var stage := arrival_stage
-			open_workshop()
+		[PopupKind.ENTER_OFFICE, _], [PopupKind.ENTER_WORKSHOP, _] \
+				when choice == Choice.YES or still_due() != Economy.DebtStage.NONE:
+			var stage := still_due()
+			if popup == PopupKind.ENTER_OFFICE:
+				open()
+			else:
+				open_workshop()
 			show_due_notice(stage)
 		[PopupKind.FINISH_TEST_FLIGHT, Choice.YES]:
 			finish_test_flight()

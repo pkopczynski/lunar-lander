@@ -88,6 +88,33 @@ func test_a_due_notice_opens_the_workshop_after_declining_it() -> void:
 	check(office().screen == Office.Screen.SHIP_PAGE, "the Workshop's page should be behind the notice")
 
 
+# A debt the unloading pays off while "ENTER THE WORKSHOP?" still shows no longer has a notice due:
+# No just releases the ship.
+func test_a_debt_paid_while_the_workshop_question_shows_brings_no_notice() -> void:
+	await start_loading([known_offer(1, 0.0)])
+	for i in roundi(30.0 * PHYSICS_FPS):
+		if economy().phase != Economy.Phase.LOADING:
+			break
+		await frames(1)
+	check(economy().phase == Economy.Phase.DELIVERING, "loading should finish")
+	economy().make_tester_adjustment(-economy().balance - 10000)
+	economy().set_debt_time(Economy.DEBT_STAGE_SECONDS + 1.0)
+	clock().move_to(Location.VALLEY)
+	lander().fuel = 1600.0
+	await land_on_pad()
+	check(office().popup == Office.PopupKind.ENTER_WORKSHOP, "landing should ask ENTER THE WORKSHOP?")
+	for i in roundi(30.0 * PHYSICS_FPS):
+		if economy().phase != Economy.Phase.UNLOADING:
+			break
+		await frames(1)
+	check(economy().balance >= 0, "the Contract should pay the debt off, balance %s" % economy().balance)
+	await decline_workshop()
+	await wait_for_terminal()
+	check(not office().showing, "No should open nothing once the debt is paid")
+	check(not office().debt_notice.showing, "no Debt notice should show for a paid debt")
+	check(economy().debt_stage == Economy.DebtStage.NONE, "a paid debt has no Debt clock stage")
+
+
 func test_a_due_notice_shows_on_recovery() -> void:
 	await choose_ship()
 	economy().make_tester_adjustment(-62500)
