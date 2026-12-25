@@ -539,7 +539,7 @@ func show_due_notice(stage: Economy.DebtStage) -> void:
 	arrival_stage = Economy.DebtStage.NONE
 	if stage == Economy.DebtStage.NONE:
 		return
-	debt_notice.open_stage(stage, economy.show_debt_stage(stage))
+	debt_notice.open_stage(stage, economy.fire_debt_stage(stage))
 	terminal.queue_redraw()
 
 
@@ -849,11 +849,7 @@ func balance_red() -> bool:
 # Beside the red balance once a Debt notice has shown and while still in debt: NEXT NOTICE IN 6 H
 # (world hours to the next notice, rounded down), NOTICE DUE once it's due; "" otherwise.
 func deadline_text() -> String:
-	if not economy.has_debt_deadline():
-		return ""
-	if economy.next_stage_left() <= 0.0:
-		return DEADLINE_DUE_TEXT
-	return DEADLINE_TEXT % economy.next_stage_hours()
+	return economy.debt_deadline_text(DEADLINE_TEXT, DEADLINE_DUE_TEXT)
 
 
 # What the payout float still holds: the whole total through the pulse and hold, then counting

@@ -223,11 +223,7 @@ func news_text() -> String:
 # The debt deadline once a Debt notice has shown and while still in debt: DEBT · 6 H (world hours to
 # the next notice, rounded down), DEBT · DUE once it's due; "" otherwise.
 func debt_text() -> String:
-	if not economy.has_debt_deadline():
-		return ""
-	if economy.next_stage_left() <= 0.0:
-		return DEBT_DUE_TEXT
-	return DEBT_TEXT % economy.next_stage_hours()
+	return economy.debt_deadline_text(DEBT_TEXT, DEBT_DUE_TEXT)
 
 
 # The ship in service's Condition: CONDITION 87%.

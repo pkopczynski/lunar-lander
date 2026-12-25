@@ -109,10 +109,7 @@ func remove() -> void:
 	var excess := hangar.fuel_above_cap_without(owned, upgrade)
 	office.ask(REMOVE_QUESTION % [upgrade.name, "%s"], Economy.eur(owned.removal_refund(upgrade)), func() -> void:
 		economy.get_refund_for_upgrade(owned, upgrade)
-		if excess > 0.0:
-			economy.pay_for_fuel(owned, -excess)
-			hangar.refuel(owned, -excess)
-		hangar.remove(owned, upgrade)
+		economy.take_off_upgrade(owned, upgrade)
 		office.show_notice(REMOVED_NOTICE % [upgrade.name, owned.name]),
 		SELLS_FUEL_WARNING % Office.litres(excess) if excess > 0.0 else "")
 

@@ -144,7 +144,7 @@ func transfer_goods(from: OwnedShip, to: OwnedShip, commodity: Commodity, count:
 # Confiscation takes this many Crates of a Commodity off an owned ship, the best first, and returns
 # their Crate conditions. The money is the Economy's.
 func confiscate_goods(ship: OwnedShip, commodity: Commodity, count: int) -> Array[float]:
-	var taken := ship.take_crates(commodity, count, true)
+	var taken := ship.take_best_crates(commodity, count)
 	changed.emit()
 	return taken
 
