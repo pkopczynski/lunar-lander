@@ -76,7 +76,7 @@ Nodes find each other by fixed `NodePath`s (`$"../Lander"`); there is no autoloa
 ```
 Office ──► Lander, Hangar, Economy, PlanetClock, Market
 Hangar ──► Lander
-Economy ─► Lander, Hangar, PlanetClock
+Economy ─► Lander, Hangar, PlanetClock, Market  (Market read only: Confiscation prices Goods with its pay(), never trades)
 Market ──► Lander, PlanetClock  (read only: where the ship is Docked or Landed, for last-seen prices)
 Hud ─────► Lander, Economy, PlanetClock, Office, Tester, Hangar, Market  (read only)
 Office ──► Tester  (read only: the header's tag), TitleScreen (the house icon opens it)

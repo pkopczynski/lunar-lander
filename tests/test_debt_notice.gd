@@ -4,6 +4,8 @@ extends "res://tests/scene_test.gd"
 
 const NOTICE := ["DEBT NOTICE", "YOU OWE €55 000.",
 	"PAY IT BACK WITHIN 10 H OR YOUR SPARE ASSETS WILL BE CONFISCATED."]
+# The longest loading or unloading may take before a test fails instead of waiting on.
+const MAX_PHASE_SECONDS := 30.0
 
 
 # Takes the balance from €20 000 to -€55 000 with a Tester adjustment, as a crash past the Credit
@@ -92,7 +94,7 @@ func test_a_due_notice_opens_the_workshop_after_declining_it() -> void:
 # No just releases the ship.
 func test_a_debt_paid_while_the_workshop_question_shows_brings_no_notice() -> void:
 	await start_loading([known_offer(1, 0.0)])
-	for i in roundi(30.0 * PHYSICS_FPS):
+	for i in roundi(MAX_PHASE_SECONDS * PHYSICS_FPS):
 		if economy().phase != Economy.Phase.LOADING:
 			break
 		await frames(1)
@@ -103,7 +105,7 @@ func test_a_debt_paid_while_the_workshop_question_shows_brings_no_notice() -> vo
 	lander().fuel = 1600.0
 	await land_on_pad()
 	check(office().popup == Office.PopupKind.ENTER_WORKSHOP, "landing should ask ENTER THE WORKSHOP?")
-	for i in roundi(30.0 * PHYSICS_FPS):
+	for i in roundi(MAX_PHASE_SECONDS * PHYSICS_FPS):
 		if economy().phase != Economy.Phase.UNLOADING:
 			break
 		await frames(1)

@@ -6,6 +6,8 @@ extends "res://tests/scene_test.gd"
 
 const HEADLINE := "BANKRUPTCY"
 const CAREER_OVER := "YOU STILL OWE %s. YOUR CAREER IS OVER."
+# The longest loading or unloading may take before a test fails instead of waiting on.
+const MAX_PHASE_SECONDS := 30.0
 
 
 # Takes the balance from €20 000 to this debt with a Tester adjustment, then docks through the first
@@ -133,16 +135,23 @@ func deliver_a_contract() -> void:
 		await type_keys("TESTER")
 	var offer := known_offer(1, 0.0)
 	await start_loading([offer])
-	while economy().phase == Economy.Phase.LOADING:
-		await frames(1)
+	await wait_while_phase(Economy.Phase.LOADING)
 	await seconds(1.0)
 	place(Vector2(300, 100))
 	await back_to_pad()
 	check(lander().state == Lander.State.LANDED, "Back to pad should land the ship on the pad")
-	while economy().phase == Economy.Phase.UNLOADING:
-		await frames(1)
+	await wait_while_phase(Economy.Phase.UNLOADING)
 	check(economy().transactions[0].kind == Transaction.Kind.CONTRACT, "the Contract should be paid")
 	await dock_in_spot()
 	await press(&"ui_left")
 	await press(&"ui_accept")
 	await wait_for_terminal()
+
+
+# Waits while the delivery is in `phase`, failing a check after MAX_PHASE_SECONDS instead of hanging.
+func wait_while_phase(phase: Economy.Phase) -> void:
+	for i in roundi(MAX_PHASE_SECONDS * PHYSICS_FPS):
+		if economy().phase != phase:
+			return
+		await frames(1)
+	check(false, "the delivery should leave phase %s" % Economy.Phase.keys()[phase])
