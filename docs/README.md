@@ -30,10 +30,11 @@ Where each kind of project knowledge lives. Start here when you need more than t
 | [0005](adr/0005-solid-terrain-vs-decor.md) | Solid terrain and decor are kept strictly apart (amended by 0009) |
 | [0006](adr/0006-decor-tinted-never-rebuilt.md) | Decor is built once per location, then only tinted and moved |
 | [0007](adr/0007-editor-only-mcp-addon.md) | Vendor the editor-only Godot MCP addon despite the no-addons rule |
-| [0008](adr/0008-career-replaces-the-run.md) | The Career replaces the run: crash Recovery happens in place, only a New career reloads the scene |
+| [0008](adr/0008-career-replaces-the-run.md) | The Career replaces the run: crash Recovery happens in place, only a New career reloads the scene ("no game over" superseded by 0012) |
 | [0009](adr/0009-contact-damages-and-bounces.md) | Touching a solid damages the ship by impact speed and it bounces, instead of crashing (amends 0005) |
 | [0010](adr/0010-parachute-canopy-is-its-own-body.md) | The parachute's canopy is its own body on a line, in the Lander's own physics |
 | [0011](adr/0011-career-saved-as-one-versioned-json-file.md) | The Career persists as one versioned JSON file, built and restored by a `CareerSave` node, in a pinned custom user dir (supersedes 0003's "nothing persists") |
+| [0012](adr/0012-bankruptcy-ends-the-career.md) | A debt that outlasts two Debt notices and Confiscation ends the Career in Bankruptcy, and its save is deleted (partly supersedes 0008) |
 
 An ADR records a decision that is hard to reverse, surprising without context, and the result of a real trade-off. Number it after the highest one in `adr/`. Keep it to a short title and a paragraph, adding Why and Consequences only when they help. Mark rationale reconstructed after the fact as such. To change a decision, amend its ADR (as 0002 does) or supersede it with a new one.
 

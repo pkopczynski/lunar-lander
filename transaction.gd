@@ -8,11 +8,16 @@ extends RefCounted
 # recovery fee (`recovery()`), a repair (`repair()`, `REPAIR  MINE`), a Parachute repack (`repack()`,
 # `PARACHUTE REPACK — SPARROW 1`), fuel bought or sold back (`fuel()`, `FUEL  STATION  2 000 L`, or `-2 000 L` sold back), a deal in Goods
 # (`goods()`, `GOODS  STATION  BUY 24 ALLOYS` or `SELL 3 ELECTRONICS`, naming the owned ship and the Place), or a Tester adjustment
-# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), each of the nine before it naming the
+# (`tester_adjustment()`, `TESTER`, made by the Tester panel; its row has no kind), or a Confiscation lot
+# (`confiscation()`, `CONFISCATED  SIDE THRUSTERS (MULE 2)` or `CONFISCATED  MULE 2`, or `confiscated_goods()`,
+# `CONFISCATED  12 CRATES ORE`, naming the Place; `lot()`, worth `value` before the Confiscation share; `lot_kind()` tells Goods, upgrade and ship lots apart), each but the Tester adjustment naming the
 # owned ship in its details (the row of a repair, fuel or Goods names the place instead). A repair and fuel name their place: the station, or the pad whose Workshop sold them,
-# with its place markup in the details when it isn't 1. `label()`, `kind_label()` and `detail_pairs()` are how its row and open details read.
+# with its place markup in the details when it isn't 1. `label()`, `kind_label()` and `detail_pairs()` are how its row and open details read; `delivered()` is a Contract that reached its destination.
 
-enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVERY, REPAIR, REPACK, FUEL, TESTER_ADJUSTMENT, GOODS }
+enum Kind { CONTRACT, SHIP_PURCHASE, SHIP_SALE, UPGRADE, UPGRADE_REMOVAL, RECOVERY, REPAIR, REPACK, FUEL, TESTER_ADJUSTMENT, GOODS,
+	CONFISCATION }
+# What a Confiscation lot took (`lot_kind()`): Crates of Goods, a fitted upgrade, or a ship.
+enum Lot { GOODS, UPGRADE, SHIP }
 
 const KIND_SHIP := "SHIP"
 const CANCELLED_LABEL := "CANCELLED"
@@ -33,6 +38,10 @@ const PRICE_RANGE := "%s TO %s"
 const PER_CRATE := "%s / CRATE"
 const CONDITION_GROUP := "%d @ %d%%"
 const GROUP_GAP := " · "
+const CONFISCATED_LABEL := "CONFISCATED  %s"
+const UPGRADE_LOT := "%s (%s)"
+const CRATES_LOT := "%d CRATES %s"
+const CRATE_LOT := "%d CRATE %s"
 const TESTER_LABEL := "TESTER"
 const TESTER_ADJUSTMENT_LABEL := "TESTER ADJUSTMENT"
 # The place of fuel or a repair bought at the station rather than at a pad.
@@ -230,6 +239,53 @@ static func condition_groups(conditions: Array[float]) -> String:
 	return GROUP_GAP.join(groups)
 
 
+# A lot Confiscation took from the owned ship: a fitted upgrade (worth its removal refund) or, with no
+# upgrade, the ship itself (worth its sale price), paid at the confiscated price.
+static func confiscation(owned: OwnedShip, worth: int, paid: int, taken: Upgrade = null) -> Transaction:
+	var transaction := Transaction.new()
+	transaction.kind = Kind.CONFISCATION
+	transaction.ship = owned.name
+	transaction.upgrade_name = taken.name if taken else ""
+	transaction.value = worth
+	transaction.payout = paid
+	return transaction
+
+
+# A lot of Goods Confiscation took from the owned ship: its Crates of one Commodity (their Crate
+# conditions, the worst first), worth what the Place pays for them, paid at the confiscated price.
+static func confiscated_goods(owned: OwnedShip, taken: Commodity, conditions: Array[float], at: Location, worth: int,
+		paid: int) -> Transaction:
+	var transaction := Transaction.new()
+	transaction.kind = Kind.CONFISCATION
+	transaction.ship = owned.name
+	transaction.commodity = taken.name
+	transaction.crates = conditions.size()
+	transaction.place = place_name(at)
+	transaction.crate_condition = condition_groups(conditions)
+	transaction.value = worth
+	transaction.payout = paid
+	return transaction
+
+
+# What a Confiscation lot took, as its Debt notice line and Bank account row name it:
+# 12 CRATES ORE (1 CRATE ORE), SIDE THRUSTERS (MULE 2), or MULE 2.
+func lot() -> String:
+	match lot_kind():
+		Lot.GOODS:
+			return (CRATES_LOT if crates != 1 else CRATE_LOT) % [crates, commodity]
+		Lot.UPGRADE:
+			return UPGRADE_LOT % [upgrade_name, ship]
+	return ship
+
+
+# Which kind of lot a Confiscation took, read from the fields it was saved with (no field of its own,
+# so the save needn't change): a Commodity means Goods, else an upgrade name an upgrade, else the ship.
+func lot_kind() -> Lot:
+	if commodity != "":
+		return Lot.GOODS
+	return Lot.UPGRADE if upgrade_name != "" else Lot.SHIP
+
+
 # Money added (or taken, below 0) by the Tester panel. It may take the balance below €0.
 static func tester_adjustment(amount: int) -> Transaction:
 	var transaction := Transaction.new()
@@ -259,6 +315,11 @@ func place_pairs() -> Array[Array]:
 # A price factor, as ×0.6, ×1.75 or ×2.
 static func factor_text(factor: float) -> String:
 	return "×%s" % (str(roundi(factor)) if factor == roundf(factor) else str(factor))
+
+
+# A Contract delivered to its destination: neither cancelled, nor failed, nor landed at the wrong pad.
+func delivered() -> bool:
+	return kind == Kind.CONTRACT and not cancelled and not failed and not wrong_destination()
 
 
 # Landed on another location's pad (drift took the destination away): it pays nothing.
@@ -299,6 +360,8 @@ func label() -> String:
 			return TESTER_LABEL
 		Kind.GOODS:
 			return GOODS_LABEL % [place, BUY_WORD if payout < 0 else SELL_WORD, crates, commodity]
+		Kind.CONFISCATION:
+			return CONFISCATED_LABEL % lot()
 	return contract.label()
 
 
@@ -343,6 +406,20 @@ func detail_pairs() -> Array[Array]:
 			return pairs
 		Kind.UPGRADE_REMOVAL:
 			return [["SHIP", ship], ["UPGRADE", upgrade_name], ["PAYOUT", Economy.eur(payout)]]
+		Kind.CONFISCATION:
+			var share := ["CONFISCATION SHARE", "%d%%" % roundi(Economy.CONFISCATION_SHARE * 100.0)]
+			var paid := ["PAYOUT", Economy.eur(payout)]
+			match lot_kind():
+				Lot.GOODS:
+					var pairs: Array[Array] = [["SHIP", ship], ["COMMODITY", commodity], ["CRATES", str(crates)],
+						["PLACE", place], ["SALE PRICE", Economy.eur(value)]]
+					if crate_condition != "":
+						pairs.append(["CONDITION", crate_condition])
+					pairs.append_array([share, paid])
+					return pairs
+				Lot.UPGRADE:
+					return [["SHIP", ship], ["UPGRADE", upgrade_name], ["REFUND", Economy.eur(value)], share, paid]
+			return [["SHIP", ship], ["SALE PRICE", Economy.eur(value)], share, paid]
 		Kind.RECOVERY:
 			return [["SHIP", ship], ["SHIP TYPE PRICE", Economy.eur(value)],
 				["RECOVERY FEE", "%d%%" % roundi(OwnedShip.RECOVERY_FEE_SHARE * 100.0)], ["PAYOUT", Economy.eur(payout)]]

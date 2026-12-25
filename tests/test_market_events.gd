@@ -157,7 +157,7 @@ func test_a_version_4_save_loads_with_no_events() -> void:
 	check(market().last_drawn == null, "no entry should have been drawn")
 	market().changed.emit()
 	await frames(2)
-	check(int(read_save().version) == 5, "the Career should be saved as version 5, got %s" % read_save().version)
+	check(int(read_save().version) == CareerSave.VERSION, "the Career should be saved as the current version, got %s" % read_save().version)
 
 
 # What the Market screen shows a row asking, in euros.
