@@ -47,7 +47,9 @@ extends CanvasLayer
 # values, and faint green list tints, alternating by row, in the Office), the header with the balance top right (red below €0)
 # and, once a Debt notice has shown and while still in debt, the debt deadline in red beside it
 # (`deadline_text()`: NEXT NOTICE IN 6 H, NOTICE DUE),
-# and Tester mode's tag after its left part while it's on (`header_tag_text()`), the
+# and Tester mode's tag after its left part while it's on (`header_tag_text()`), the left part
+# shortened to keep clear of the balance and deadline (`shown_header_text()`: without ORBITAL
+# FREIGHT CO. //, then cut from the front behind an ellipsis), the
 # Terminal's screens (the main screen's tiles, and each screen's key hint, the Market's open rows
 # giving their own through `MarketScreen.key_hint()`; `ShipyardScreen`, `HangarScreen`, `UpgradesScreen`, `FuelScreen`, `TransferScreen`,
 # `TransportOffersScreen`, `MarketScreen` and `BankAccountScreen` handle the others), the TRADE screen's two tabs
@@ -178,6 +180,12 @@ const BLOCK_GAP := 6.0
 const HINT_ARROW_SIZE := 12.0
 # Padding around the IN SERVICE tag's text.
 const TAG_PADDING := Vector2(8, 4)
+# Room the header's title (with Tester mode's tag) keeps clear of the balance and deadline on its right.
+const HEADER_GAP := 32.0
+# What a header title cut from the front starts with: … // SPARROW 1 // TRANSFER GOODS.
+const HEADER_ELLIPSIS := "…"
+# Between the balance and the debt deadline beside it, at the header's size.
+const DEADLINE_GAP := "  "
 # Share of the picture box's width and height the wireframe may fill.
 const PICTURE_SHARE := 0.4
 
@@ -244,6 +252,10 @@ var picture_transform := Transform2D.IDENTITY
 # tests; empty when none showed.
 var drawn_reason := Rect2()
 var drawn_reason_button := Rect2()
+# Where the header's title (with any Tester tag) ended and its right block (the deadline, else the
+# balance) started in the last frame, for tests; 0 before the first drawing.
+var drawn_title_end := 0.0
+var drawn_right_start := 0.0
 var shipyard: ShipyardScreen
 var hangar_screen: HangarScreen
 var fuel_screen: FuelScreen
@@ -828,6 +840,50 @@ func header_text() -> String:
 	return screen_title() if in_workshop() else HEADER + screen_title()
 
 
+# The header's left part as shown: `header_text()`, shortened to leave HEADER_GAP before the balance
+# and deadline. Too long, it drops ORBITAL FREIGHT CO. // (as a Workshop's header does), then
+# parts from the front behind an ellipsis (… // SPARROW 1 // TRANSFER GOODS), then letters.
+func shown_header_text() -> String:
+	var room := header_inner_width() - header_right_width() - HEADER_GAP - header_tag_width()
+	var title := header_text()
+	if text_width(title, HEADER_SIZE) <= room:
+		return title
+	title = screen_title()
+	if text_width(title, HEADER_SIZE) <= room:
+		return title
+	var parts := title.split(" // ")
+	while parts.size() > 1:
+		parts.remove_at(0)
+		title = " // ".join(PackedStringArray([HEADER_ELLIPSIS]) + parts)
+		if text_width(title, HEADER_SIZE) <= room:
+			return title
+	var last := parts[0]
+	while last != "" and text_width(HEADER_ELLIPSIS + last, HEADER_SIZE) > room:
+		last = last.substr(1)
+	return HEADER_ELLIPSIS + last
+
+
+# The header's width inside the frame and its padding.
+func header_inner_width() -> float:
+	return terminal.size.x - 2.0 * (MARGIN + PADDING)
+
+
+# The header's right block: the balance, and the deadline with its gap if there is one.
+func header_right_width() -> float:
+	var width := text_width(balance_text(), HEADER_SIZE)
+	if deadline_text() != "":
+		width += text_width(DEADLINE_GAP, HEADER_SIZE) + text_width(deadline_text(), TEXT_SIZE)
+	return width
+
+
+# Tester mode's tag with the space before it, or 0 while it's off.
+func header_tag_width() -> float:
+	var tag := header_tag_text()
+	if tag == "":
+		return 0.0
+	return text_width(" ", HEADER_SIZE) + text_width(tag, TEXT_SIZE) + 2.0 * TAG_PADDING.x
+
+
 # Tester mode's tag after the header's left part while it's on (TESTER: FUEL · IMMUNE), else "".
 func header_tag_text() -> String:
 	return tester.tag_text()
@@ -946,16 +1002,19 @@ func draw_screen(view: Rect2) -> void:
 	var inner := frame.grow(-PADDING)
 
 	var header_baseline := Vector2(inner.position.x, inner.position.y + HEADER_SIZE)
-	draw_text(header_text(), header_baseline, HEADER_SIZE)
+	var title := shown_header_text()
+	draw_text(title, header_baseline, HEADER_SIZE)
+	drawn_title_end = inner.position.x + text_width(title, HEADER_SIZE) + header_tag_width()
 	var tag := header_tag_text()
 	if tag != "":
-		draw_tag(tag, header_baseline + Vector2(text_width(header_text() + " ", HEADER_SIZE),
+		draw_tag(tag, header_baseline + Vector2(text_width(title + " ", HEADER_SIZE),
 			-HEADER_SIZE / 2.0 - TEXT_SIZE / 2.0 - TAG_PADDING.y), Tester.INK)
 	draw_text(balance_text(), header_baseline, HEADER_SIZE, inner.size.x, HORIZONTAL_ALIGNMENT_RIGHT,
 		palette.error if balance_red() else palette.value)
+	drawn_right_start = inner.end.x - header_right_width()
 	var deadline := deadline_text()
 	if deadline != "":
-		draw_text(deadline, header_baseline, TEXT_SIZE, inner.size.x - text_width(balance_text() + "  ", HEADER_SIZE),
+		draw_text(deadline, header_baseline, TEXT_SIZE, inner.size.x - text_width(balance_text() + DEADLINE_GAP, HEADER_SIZE),
 			HORIZONTAL_ALIGNMENT_RIGHT, palette.error)
 	if payout_text() != "":
 		draw_payout(Vector2(inner.end.x, inner.position.y - PAYOUT_GAP))
