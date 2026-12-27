@@ -20,7 +20,8 @@ extends Node
 # `transactions` (€0 when landed away from its destination; minus 25% of its reward when cancelled)
 # (newest first; `paid_out` with the total), a seedable `rng`, and `Economy.eur()` for writing
 # euros. Ship purchases and sales (`pay_for_ship()`, `get_paid_for_ship()`), upgrades (`pay_for_upgrade()`),
-# removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`), repairs
+# removal refunds (`get_refund_for_upgrade()`, `get_refund_for_replaced()`; `take_off_upgrade()` then
+# sells back the fuel above the smaller cap and has the Hangar remove it), repairs
 # (`pay_for_repair()`) and Parachute repacks (`pay_for_repack()`) each change the balance and add one
 # Transaction naming the owned ship; `shortfall(price)` is how much more a purchase needs, since buying never takes the balance below
 # €0. Goods are the exception (`pay_for_goods()`): a purchase may take the balance down to the Credit
@@ -31,6 +32,20 @@ extends Node
 # `settle_crash()`: Failed contracts and the recovery fee. Starting to load sells back the fuel
 # above the cap for the Contract load (`fuel_sold_for()`). The Tester panel's money options are Tester adjustments
 # (`make_tester_adjustment()`). Recovery, repairs, fuel and Tester adjustments may take the balance below €0.
+# The Debt clock (`debt_seconds`, `debt_stage`, `stage_seconds`) counts the real seconds below €0 while
+# the tree isn't paused (`tick_debt_clock()`: in flight and a Workshop, never in the Office or on the
+# Title screen); `due_stage()` is what the next arrival shows (the first notice after
+# `DEBT_STAGE_SECONDS` in debt, then Confiscation as long again after the first notice was shown, then
+# Bankruptcy as long again after the Confiscation notice), the Office's arrival handlers fire it
+# (`fire_debt_stage()`: marked shown, then its effect), and `record()` resets it all once the balance is at €0 or above. The Economy
+# decides Bankruptcy: showing it emits `bankrupt`, the Career is over, and the CareerSave deletes the
+# save. Confiscation (`confiscate()`) sells the spare assets at
+# `CONFISCATION_SHARE` through the Hangar's public operations, one Transaction a lot, until the balance
+# is at €0: Goods (berthed ships', then the ship in service's, priced where each ship is, the Market
+# untouched), berthed ships' upgrades, then berthed ships; never the ship in service nor its upgrades.
+# Once a stage before Bankruptcy has shown and while still in debt there's a deadline (`has_debt_deadline()`):
+# `next_stage_left()` real seconds, `next_stage_hours()` world hours rounded down, which the Terminal
+# header and the HUD show through `debt_deadline_text()`. `set_debt_time()` is for tests.
 # `changed` tells the CareerSave of each Career change; `resume(phase)` picks a restored delivery up. Attached to `Economy`.
 
 # An offer ran out of time and left the pool without being accepted.
@@ -40,6 +55,8 @@ signal paid_out(total: int)
 # A Career change: a Transaction, accepting or removing a Contract, or the start of loading. The
 # CareerSave writes the Career.
 signal changed
+# Bankruptcy fired: the Career is over. The CareerSave deletes the save and writes nothing more.
+signal bankrupt
 
 const Hud := preload("res://hud.gd")
 
@@ -75,6 +92,14 @@ const UNLOADING_TEXT := "Unloading… %ds"
 
 # Each change of phase happens in one place, which checks the phase it leaves.
 enum Phase { NONE, LOADING, DELIVERING, UNLOADING }
+# The Debt clock's stages, in order: the last one shown. Later stages go at the end.
+enum DebtStage { NONE, FIRST_NOTICE, CONFISCATION, BANKRUPTCY }
+
+# A stage is due this many real seconds after the previous one was shown (the first notice: after
+# this long in debt). 300 s is 10 in-game hours of world time.
+const DEBT_STAGE_SECONDS := 300.0
+# Confiscation sells each asset at this share of what the pilot would get for it themselves.
+const CONFISCATION_SHARE := 0.5
 
 # May go negative.
 var balance := START_BALANCE
@@ -98,10 +123,16 @@ var loaded_at := 0.0
 var landed_at := 0.0
 var landed_location: Location
 var unloading_left := 0.0
+# The Debt clock: real seconds the balance has spent below €0 without a break, counted only while the
+# tree isn't paused; the last stage shown; and real seconds since it was shown.
+var debt_seconds := 0.0
+var debt_stage := DebtStage.NONE
+var stage_seconds := 0.0
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
 @onready var clock: PlanetClock = $"../PlanetClock"
+@onready var market: Market = $"../Market"
 
 
 func _ready() -> void:
@@ -114,6 +145,7 @@ func _ready() -> void:
 
 # Ticked in physics so the --fixed-fps tests stay deterministic.
 func _physics_process(delta: float) -> void:
+	tick_debt_clock(delta)
 	for offer in offers.duplicate():
 		offer.time_left -= delta
 		if offer.time_left <= 0.0:
@@ -292,11 +324,218 @@ func get_paid_for_ship(ship: OwnedShip) -> void:
 	record(Transaction.ship_sale(ship))
 
 
-# The one way the balance changes: by a Transaction, added newest first.
+# The one way the balance changes: by a Transaction, added newest first. One that leaves the balance
+# at €0 or above resets the Debt clock: a new debt starts again from the first notice.
 func record(transaction: Transaction) -> void:
 	transactions.push_front(transaction)
 	balance += transaction.payout
+	if balance >= 0:
+		set_debt_time(0.0)
+		debt_stage = DebtStage.NONE
 	changed.emit()
+
+
+# The Debt clock runs while the balance is below €0 and the tree isn't paused (never while the Office,
+# the Title screen or the Tester panel shows; a Workshop doesn't pause). A stage becoming due is a
+# Career change, so the save keeps it.
+func tick_debt_clock(delta: float) -> void:
+	if balance >= 0 or get_tree().paused:
+		return
+	var was_due := due_stage()
+	debt_seconds += delta
+	if debt_stage != DebtStage.NONE:
+		stage_seconds += delta
+	if due_stage() != was_due:
+		changed.emit()
+
+
+# The stage the next arrival shows, or NONE: the first notice once DEBT_STAGE_SECONDS in debt, then
+# Confiscation DEBT_STAGE_SECONDS after the first notice was shown, then Bankruptcy as long after the
+# Confiscation notice was shown; nothing after Bankruptcy. Only ever due: nothing happens
+# until the pilot arrives somewhere, and one stage per arrival.
+func due_stage() -> DebtStage:
+	if balance >= 0:
+		return DebtStage.NONE
+	match debt_stage:
+		DebtStage.NONE when debt_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.FIRST_NOTICE
+		DebtStage.FIRST_NOTICE when stage_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.CONFISCATION
+		DebtStage.CONFISCATION when stage_seconds >= DEBT_STAGE_SECONDS:
+			return DebtStage.BANKRUPTCY
+	return DebtStage.NONE
+
+
+# Fires a due stage as its Debt notice appears: it counts as shown, the next stage's wait starts now,
+# and the stage does what it does: Confiscation takes the lots, Bankruptcy ends the Career (`bankrupt`, so
+# the CareerSave deletes the save before the notice shows). Returns the lots Confiscation took (each a
+# Transaction), empty for any other stage.
+func fire_debt_stage(stage: DebtStage) -> Array[Transaction]:
+	debt_stage = stage
+	stage_seconds = 0.0
+	changed.emit()
+	if stage == DebtStage.CONFISCATION:
+		return confiscate()
+	if stage == DebtStage.BANKRUPTCY:
+		bankrupt.emit()
+	return []
+
+
+# Confiscation: the pilot's spare assets are sold at CONFISCATION_SHARE of their price, one lot (one
+# Transaction) at a time, through the Hangar's public operations, until the balance is at €0 or above
+# (which resets the Debt clock) or nothing is left to take. The groups go in order, each taken whole
+# before the next: Goods (aboard berthed ships, then aboard the ship in service), upgrades fitted to
+# berthed ships, then berthed ships. The ship in service and its upgrades are never taken. Returns the
+# lots taken, in order.
+func confiscate() -> Array[Transaction]:
+	var lots: Array[Transaction] = []
+	for take_next: Callable in [confiscate_crates, confiscate_upgrade, confiscate_ship]:
+		while balance < 0:
+			var lot: Transaction = take_next.call()
+			if not lot:
+				break
+			lots.append(lot)
+	return lots
+
+
+# Euros Confiscation pays for an asset worth this much to the pilot.
+static func confiscation_price(worth: int) -> int:
+	return roundi(worth * CONFISCATION_SHARE)
+
+
+# Takes Crates of the Commodity whose best Crate is worth most, from the berthed ships or, once they
+# hold none worth anything, from the ship in service: the best first, Crate by Crate, until the
+# balance would reach €0, each at half what the Place where it is pays (the station for a berthed
+# ship) × its Crate condition. The Market isn't touched: no Saturation, no last-seen prices. Returns
+# the lot (that ship's Crates of that Commodity), or null when no Crate is worth anything.
+func confiscate_crates() -> Transaction:
+	for ships: Array in [hangar.berthed(), [hangar.in_service]]:
+		var best_ship: OwnedShip
+		var best: Commodity
+		var best_paid := 0
+		for ship: OwnedShip in ships:
+			for commodity: Commodity in ship.goods:
+				var paid := confiscation_price(crate_worth(ship, commodity, ship.conditions(commodity).back()))
+				if paid > best_paid:
+					best_ship = ship
+					best = commodity
+					best_paid = paid
+		if best:
+			return confiscate_lot(best_ship, best)
+	return null
+
+
+# What the Place where the owned ship is pays for one Crate of this Commodity at this Crate condition.
+func crate_worth(ship: OwnedShip, commodity: Commodity, condition: float) -> int:
+	return roundi(market.pay(place_of(ship), commodity) * condition)
+
+
+# The Place where an owned ship is: a berthed ship is at the station, the ship in service at the pad
+# it's Landed on, else the station.
+func place_of(ship: OwnedShip) -> Location:
+	if ship == hangar.in_service and lander.state == Lander.State.LANDED:
+		return clock.location
+	return Market.STATION
+
+
+# Takes this ship's Crates of this Commodity, the best first, until the balance would reach €0: one lot.
+func confiscate_lot(ship: OwnedShip, commodity: Commodity) -> Transaction:
+	var conditions := ship.conditions(commodity)
+	conditions.reverse()
+	var count := 0
+	var worth := 0
+	var paid := 0
+	for condition in conditions:
+		var crate := crate_worth(ship, commodity, condition)
+		if balance + paid >= 0 or confiscation_price(crate) <= 0:
+			break
+		count += 1
+		worth += crate
+		paid += confiscation_price(crate)
+	var taken := hangar.confiscate_goods(ship, commodity, count)
+	var lot := Transaction.confiscated_goods(ship, commodity, taken, place_of(ship), worth, paid)
+	record(lot)
+	return lot
+
+
+# Takes the upgrade fitted to a berthed ship with the highest removal refund, at half of it, and sells
+# back the fuel above the ship's smaller cap as removing it by hand does. Returns its lot, or null when
+# no berthed ship has an upgrade worth anything.
+func confiscate_upgrade() -> Transaction:
+	var best_ship: OwnedShip
+	var best: Upgrade
+	for ship in hangar.berthed():
+		for upgrade in ship.upgrades:
+			if not best or ship.removal_refund(upgrade) > best_ship.removal_refund(best):
+				best_ship = ship
+				best = upgrade
+	if not best or confiscation_price(best_ship.removal_refund(best)) <= 0:
+		return null
+	var refund := best_ship.removal_refund(best)
+	var lot := Transaction.confiscation(best_ship, refund, confiscation_price(refund), best)
+	record(lot)
+	take_off_upgrade(best_ship, best)
+	return lot
+
+
+# Takes a fitted upgrade off an owned ship once its money is recorded (a removal refund or a
+# Confiscation lot): the fuel above the smaller cap is sold back at the station's price, one FUEL
+# Transaction, and pumped out, then the Hangar removes the upgrade.
+func take_off_upgrade(ship: OwnedShip, upgrade: Upgrade) -> void:
+	var excess := hangar.fuel_above_cap_without(ship, upgrade)
+	if excess > 0.0:
+		pay_for_fuel(ship, -excess)
+		hangar.refuel(ship, -excess)
+	hangar.remove(ship, upgrade)
+
+
+# Takes the berthed ship with the highest sale price, at half of it. Returns its lot, or null when no
+# berthed ship is worth anything. A ship still holding Goods isn't taken.
+func confiscate_ship() -> Transaction:
+	var best: OwnedShip
+	for ship in hangar.berthed():
+		if ship.crates_aboard() == 0 and (not best or ship.sale_price() > best.sale_price()):
+			best = ship
+	if not best or confiscation_price(best.sale_price()) <= 0:
+		return null
+	var lot := Transaction.confiscation(best, best.sale_price(), confiscation_price(best.sale_price()))
+	record(lot)
+	hangar.sell(best)
+	return lot
+
+
+# Whether the pilot has a debt deadline: a Debt notice has shown and the balance is still below €0.
+# Before the first notice, debt is only the red balance; after Bankruptcy no stage is left to come.
+func has_debt_deadline() -> bool:
+	return balance < 0 and debt_stage not in [DebtStage.NONE, DebtStage.BANKRUPTCY]
+
+
+# The debt deadline as one of the two given texts: `due` once the next stage is due, else `counting`
+# with the world hours left (`next_stage_hours()`); "" without a deadline. The header and the HUD
+# word it each their own way.
+func debt_deadline_text(counting: String, due: String) -> String:
+	if not has_debt_deadline():
+		return ""
+	if next_stage_left() <= 0.0:
+		return due
+	return counting % next_stage_hours()
+
+
+# Real seconds until the next stage falls due, 0 once it's due (it fires on the next arrival).
+func next_stage_left() -> float:
+	return maxf(DEBT_STAGE_SECONDS - stage_seconds, 0.0)
+
+
+# The world hours until the next stage falls due, rounded down (one per Market.HOUR_SECONDS).
+func next_stage_hours() -> int:
+	return floori(next_stage_left() / Market.HOUR_SECONDS)
+
+
+# Sets the seconds already spent in debt and since the last stage was shown, so tests needn't wait
+# real minutes. For tests, beside the Tester adjustment.
+func set_debt_time(in_debt: float, since_stage := 0.0) -> void:
+	debt_seconds = in_debt
+	stage_seconds = since_stage
 
 
 # How many euros short the balance is of paying this price without going below €0; 0 when it can.

@@ -3,7 +3,7 @@ extends Node
 # Saves the Career to one JSON file, `career.json` in `folder`, and restores it when the main scene
 # is ready (ADR 0011). It owns the save file and its folder: nothing else reads or writes them. It
 # only reads the Career's owners and restores them; it never decides gameplay (an Abandoned flight's
-# fees are the Economy's `cancel_mission(true)`).
+# fees are the Economy's `cancel_mission(true)`; Bankruptcy is the Economy's, and it only deletes).
 #
 # Saved: the balance, the newest `MAX_TRANSACTIONS` Transactions (the balance is stored on its own,
 # so trimming never changes it), every owned ship (Ship type, name, fuel in tank (once any pumping is
@@ -14,7 +14,8 @@ extends Node
 # Wander and Saturation, by Place and Commodity name, its world time, each Place's last-seen
 # prices with the world time they were seen at, the Market events under way (entry, start, hold),
 # the last entry drawn, the event timer's next draw, the News list (headline, direction line, world
-# time) and the unseen-News marker), and the flight-under-way marker
+# time) and the unseen-News marker), the Debt clock (seconds in debt, the last stage shown by name and
+# seconds since it was shown), and the flight-under-way marker
 # (`flight_under_way`). Never flight physics: a restored ship in service is Docked at the station.
 # Loading isn't kept: a save during it restores
 # the Contracts not yet loaded (the fuel sold back stays sold). Tester mode is never saved.
@@ -35,7 +36,9 @@ extends Node
 # Requests in one frame
 # make one write, at the end of it (`write()`), to a temporary file then renamed, so a failed write
 # never corrupts the last good save. A Test flight writes nothing. `save_now()` writes at once (a New
-# career), `delete()` removes the save. Money is read back with `int()` (JSON numbers come back as floats).
+# career), `delete()` removes the save. Bankruptcy, which the Economy decides (`Economy.bankrupt`), is
+# the one gameplay path that deletes it (`end_career()`): at once, and nothing is written for that
+# Career after it (`ended`). Money is read back with `int()` (JSON numbers come back as floats).
 #
 # Versions: the file carries `version` (`VERSION`); a save from an older version is brought up to
 # date by `migrate()`, one step per version, before it's restored. Every release that changes the
@@ -51,7 +54,7 @@ const TEMP_FILE := "career.json.tmp"
 const BAD_FILE := "career.bad.json"
 const DEFAULT_FOLDER := "user://"
 # The save format's version; bump it, and add a step to migrate(), whenever the format changes.
-const VERSION := 5
+const VERSION := 6
 const MAX_TRANSACTIONS := 200
 
 const OFFER_FIELDS: Array[StringName] = [&"number", &"title", &"trader", &"passengers", &"cargo_mass",
@@ -62,6 +65,7 @@ const TRANSACTION_FIELDS: Array[StringName] = [&"payout", &"reward", &"penalty",
 	&"repaired", &"repair_rate", &"fuel_mass", &"fuel_price", &"fuel_multiplier", &"buy_back", &"place", &"place_markup",
 	&"commodity", &"crates", &"first_price", &"last_price", &"crate_condition"]
 const DELIVERY_FIELDS: Array[StringName] = [&"delivery_time", &"loaded_at", &"landed_at", &"unloading_left"]
+const DEBT_FIELDS: Array[StringName] = [&"debt_seconds", &"stage_seconds"]
 
 # Where the save lives; "" turns saving off. Set it before the scene is ready.
 var folder := DEFAULT_FOLDER
@@ -73,6 +77,8 @@ var flight_under_way := {}
 var corrupt := false
 # The save was written by a newer version: it's never written over or deleted.
 var newer := false
+# The Career ended in Bankruptcy: its save is deleted and nothing more is written for it.
+var ended := false
 
 @onready var lander: Lander = $"../Lander"
 @onready var hangar: Hangar = $"../Hangar"
@@ -87,6 +93,7 @@ func _ready() -> void:
 	if not data.is_empty():
 		restore(data)
 	economy.changed.connect(request)
+	economy.bankrupt.connect(end_career)
 	hangar.changed.connect(request)
 	market.changed.connect(request)
 	lander.undocked.connect(start_flight)
@@ -127,7 +134,7 @@ func request() -> void:
 
 func write() -> void:
 	write_pending = false
-	if folder == "" or newer or hangar.test_flight:
+	if folder == "" or newer or ended or hangar.test_flight:
 		return
 	DirAccess.make_dir_recursive_absolute(folder)
 	var temp := folder.path_join(TEMP_FILE)
@@ -146,6 +153,13 @@ func save_now() -> void:
 func delete() -> void:
 	if has_save():
 		DirAccess.remove_absolute(path())
+
+
+# Bankruptcy (the Economy's `bankrupt`, which decides it): the save is deleted at once and this Career
+# is never written again, so quitting can't undo it.
+func end_career() -> void:
+	ended = true
+	delete()
 
 
 # The save as a Dictionary, brought up to VERSION, or an empty one without a readable save. A
@@ -231,6 +245,15 @@ static func migrate(data: Dictionary) -> Dictionary:
 			market_data.news = []
 			market_data.news_unseen = false
 		version = 5
+	# 5 → 6: the Debt clock. A version 5 save had none: its clock starts at zero (starting now, if its
+	# balance is already below €0), with no stage shown.
+	if version == 5:
+		var economy_data: Variant = data.get("economy", {})
+		if economy_data is Dictionary:
+			economy_data.debt_seconds = 0.0
+			economy_data.stage_seconds = 0.0
+			economy_data.debt_stage = "NONE"
+		version = 6
 	data.version = version
 	return data
 
@@ -262,8 +285,10 @@ func build_economy() -> Dictionary:
 		# Loading isn't kept: its Contracts come back not yet loaded.
 		"phase": Economy.Phase.find_key(Economy.Phase.NONE if economy.phase == Economy.Phase.LOADING else economy.phase),
 		"landed_location": economy.landed_location.name if economy.landed_location else "",
+		"debt_stage": Economy.DebtStage.find_key(economy.debt_stage),
 	}
 	data.merge(fields_of(economy, DELIVERY_FIELDS))
+	data.merge(fields_of(economy, DEBT_FIELDS))
 	return data
 
 
@@ -462,6 +487,9 @@ func restore_economy(data: Dictionary) -> void:
 	economy.next_offer_left = float(data.get("next_offer_left", 0.0))
 	set_fields(economy, data, DELIVERY_FIELDS)
 	economy.landed_location = location_named(data.get("landed_location", ""), null)
+	set_fields(economy, data, DEBT_FIELDS)
+	var stage: Variant = Economy.DebtStage.get(data.get("debt_stage", "NONE"))
+	economy.debt_stage = stage if stage != null else Economy.DebtStage.NONE
 	var phase: Variant = Economy.Phase.get(data.get("phase", "NONE"))
 	economy.resume(phase if phase != null else Economy.Phase.NONE)
 

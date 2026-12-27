@@ -1,7 +1,8 @@
 extends Control
 # Draws the fuel bar and weight readout from the lander's state, the clock line (`VALLEY  14:07`)
 # from the planet clock's, the destination and flight deadline under it (`MINE BY 14:30`) from the
-# Economy's, the green `+€X` payout that rises above the ship and fades, and the ship in service's
+# Economy's, the small red debt deadline under them once a Debt notice has shown and while still in debt
+# (`debt_text()`, `DEBT · 6 H`, `DEBT · DUE`), the green `+€X` payout that rises above the ship and fades, and the ship in service's
 # Condition under the weight (`CONDITION 87%`) with a brief red flash of each loss under it (`−6%`), its
 # parachute under that when one is fitted (`PARACHUTE PACKED`, or USED in red), and the bottom-left `O  ENTER THE OFFICE` (or `O  ENTER THE WORKSHOP` when Landed) hint while the Office's `can_open_by_key()` holds, and
 # Tester mode's `TESTER: FUEL · IMMUNE` tag top left while it's on (`tester_tag_text()`), and
@@ -70,6 +71,11 @@ const NEWS_BAND_COLOR := Color(0.0, 0.0, 0.0, 0.6)
 const NEWS_FONT_SIZE := 20
 const NEWS_BAND_HEIGHT := 36.0
 const NEWS_BOTTOM := 56.0
+
+# The debt deadline, small and red, under the clock line (and the delivery timer's, while delivering)
+# in the upper right, well clear of the News band along the bottom.
+const DEBT_TEXT := "DEBT · %d H"
+const DEBT_DUE_TEXT := "DEBT · DUE"
 
 const LEVEL_EASE_SPEED := 6.0
 const WAVE_HEIGHT := 2.0
@@ -155,6 +161,11 @@ func _draw() -> void:
 	if timer != "":
 		draw_string(font, Vector2(0.0, TIMER_MARGIN.y + TIMER_LINE_HEIGHT), timer, HORIZONTAL_ALIGNMENT_RIGHT,
 			size.x - TIMER_MARGIN.x, TIMER_FONT_SIZE, OVERDUE_COLOR if delivery_overdue() else TEXT_COLOR)
+	var debt := debt_text()
+	if debt != "":
+		var lines := 2.0 if timer != "" else 1.0
+		draw_string(font, Vector2(0.0, TIMER_MARGIN.y + lines * TIMER_LINE_HEIGHT), debt, HORIZONTAL_ALIGNMENT_RIGHT,
+			size.x - TIMER_MARGIN.x, FONT_SIZE, OVERDUE_COLOR)
 
 	var tag := tester_tag_text()
 	if tag != "":
@@ -207,6 +218,12 @@ func show_news(item: Market.News) -> void:
 # NEWS and the newest event's headline while its line shows (NEWS  CAVE-IN AT THE MINE), else "".
 func news_text() -> String:
 	return NEWS_TEXT % news if news != "" else ""
+
+
+# The debt deadline once a Debt notice has shown and while still in debt: DEBT · 6 H (world hours to
+# the next notice, rounded down), DEBT · DUE once it's due; "" otherwise.
+func debt_text() -> String:
+	return economy.debt_deadline_text(DEBT_TEXT, DEBT_DUE_TEXT)
 
 
 # The ship in service's Condition: CONDITION 87%.
