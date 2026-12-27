@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/pkopczynski/lunar-lander/compare/v0.24.0...v0.25.0) (2026-12-24)
+
+
+### Features
+
+* Market events and News: prices that tell the planet's story ([#230](https://github.com/pkopczynski/lunar-lander/issues/230)) ([66209d7](https://github.com/pkopczynski/lunar-lander/commit/66209d7ae26812c7b9cc97c9993d2bf4ca38d5e9))
+
 ## [0.24.0](https://github.com/pkopczynski/lunar-lander/compare/v0.23.0...v0.24.0) (2026-12-24)
 
 
