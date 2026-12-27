@@ -9,12 +9,28 @@ extends Node
 # Chunks are rarer still. A sticky rope (SPACE) aims itself at the nearest thing, then reels a small
 # Chunk aboard or tows what's too big. The gun (F) breaks rocks open. Both are upgrades.
 #
+# Round 3 (issue 257): handing a towed Chunk over at a gate on the station's front. Three gate shapes,
+# two ways to hand over, and what the station's walls do to the tow and the rope. Starts with a tow.
+# Decided: the bay grabs the tow, takes only free Chunks, and pushes any rock back out.
+#
 # Rocks aren't physics bodies: contact is judged here, on the speed relative to the drifting rock,
 # with the game's own damage limits.
 
 enum Mode { ROPE, ROPE_AND_GUN, NO_UPGRADE }
 enum Kind { CHUNK, ROCK }
 enum RopeState { IDLE, FLYING, STUCK }
+enum Gate { BAY, FIELD, THROUGH }
+enum Tow { NOTHING, CHUNK, LOADED_ROCK, PLAIN_ROCK }
+enum Plain { PUSHED_OUT, TAKEN_FREE, SCRAP }
+
+const GATE_NAMES: Array[String] = ["BAY", "CATCH FIELD", "FLY-THROUGH"]
+const TOW_NAMES: Array[String] = ["none", "Chunk", "loaded rock", "plain rock"]
+const FRONT_Y := World.SPACE_TOP_Y
+const GATE_DEPTHS: Array[float] = [150.0, 130.0, 200.0]
+const BEAM := 14.0
+const CLAMP_TIME := 0.8
+const SCRAP_PAY := 200
+const TOW_START := Vector2(1000, FRONT_Y + 750.0)
 
 const MODE_NAMES: Array[String] = ["ROPE", "ROPE + GUN", "NO UPGRADES"]
 const START := Vector2(1000, World.BORDER_Y - 160)
@@ -58,6 +74,10 @@ class Rock:
 	var overlapping := false
 	# Index into CONTENTS; -1 for a plain rock.
 	var content := -1
+	# Once roped, the station's walls stop it and the field's edges no longer turn it back.
+	var handled := false
+	# Share of its worth left after knocks against the station.
+	var worth := 1.0
 
 class Shot:
 	var at: Vector2
@@ -74,12 +94,28 @@ var jets := false
 var only_chunks := false
 var glint := true
 var field_seed := 1
+var gate := Gate.BAY
+var gate_grabs := true
+var plain := Plain.PUSHED_OUT
+var start_tow := Tow.CHUNK
+var chips := true
+var station_wall := PackedVector2Array()
+var walls: Array[PackedVector2Array] = []
+var gate_buttons: Array[Button] = []
+var hand_buttons: Array[Button] = []
+var tow_buttons: Array[Button] = []
+var clamped: Rock
+var clamp_left := 0.0
+var wall_time := 0.0
+var gate_time := 0.0
+var knocks := 0
 
 var main: Node
 var lander: Lander
 var hangar: Hangar
 var field: Node2D
 var sliders: VBoxContainer
+var gate_sliders: VBoxContainer
 var label: Label
 var log_label: Label
 var mode_buttons: Array[Button] = []
@@ -127,7 +163,10 @@ func _ready() -> void:
 	field = Node2D.new()
 	field.draw.connect(draw_field)
 	main.add_child(field)
+	station_wall = (main.get_node("Station").get_child(0) as CollisionPolygon2D).polygon
 	build_panel()
+	build_gate_panel()
+	sliders.hide()
 	restart()
 
 
@@ -167,6 +206,55 @@ func build_panel() -> void:
 	label = small_label(box)
 	log_label = small_label(box)
 	log_label.modulate = Color(0.7, 1.0, 0.7)
+
+
+func build_gate_panel() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.offset_left = 12
+	box.offset_bottom = -12
+	box.add_theme_constant_override("separation", 2)
+	layer.add_child(box)
+	small_label(box).text = "GATE (G next shape, B hand-over, J sliders)"
+	gate_buttons = add_row(box, ["Bay", "Catch field", "Fly-through"], func(i: int) -> void: set_gate(i))
+	hand_buttons = add_row(box, ["You let go", "Gate grabs"], func(i: int) -> void: set_grabs(i == 1))
+	small_label(box).text = "START WITH A TOW (7 8 9 0)"
+	tow_buttons = add_row(box, ["7 Chunk", "8 Loaded rock", "9 Plain rock", "0 None"], func(i: int) -> void: set_tow((i + 1) % 4))
+	gate_sliders = VBoxContainer.new()
+	gate_sliders.add_theme_constant_override("separation", 2)
+	box.add_child(gate_sliders)
+	add_slider(gate_sliders, "gate_x", "Gate, px from the entry", -800, 800, 50, 350)
+	add_slider(gate_sliders, "gate_width", "Gate width", 100, 320, 20, 180)
+	add_slider(gate_sliders, "gentle", "Gentle: up to px/s", 10, 120, 5, 40)
+	add_slider(gate_sliders, "break", "Tow breaks above px/s", 30, 300, 10, 120)
+	add_slider(gate_sliders, "wall_grace", "Rope lasts on a wall, s", 0, 2, 0.1, 0.2)
+	add_check(gate_sliders, "Knocks chip worth off a Chunk", true, func(on: bool) -> void: chips = on)
+	add_row(gate_sliders, ["Plain rock: out", "taken, €0", "scrap €%d" % SCRAP_PAY], func(i: int) -> void:
+		plain = i as Plain
+		var row := gate_sliders.get_child(gate_sliders.get_child_count() - 1)
+		for n in 3:
+			(row.get_child(n) as Button).set_pressed_no_signal(n == i))
+	(gate_sliders.get_child(-1).get_child(0) as Button).set_pressed_no_signal(true)
+	gate_sliders.hide()
+
+
+func set_gate(to: int) -> void:
+	gate = to as Gate
+	restart()
+
+
+func set_grabs(on: bool) -> void:
+	gate_grabs = on
+	restart()
+
+
+func set_tow(to: int) -> void:
+	start_tow = to as Tow
+	restart()
 
 
 func small_label(box: Control) -> Label:
@@ -212,7 +300,9 @@ func add_slider(box: Control, key: String, title: String, low: float, high: floa
 			for rock in rocks:
 				rock.speed *= now / tuning.drift
 		tuning[key] = now
-		text.text = "%s: %s" % [title, now])
+		text.text = "%s: %s" % [title, now]
+		if key in ["gate_x", "gate_width"]:
+			build_gate())
 	row.add_child(slider)
 
 
@@ -251,6 +341,16 @@ func _input(event: InputEvent) -> void:
 			restart()
 		KEY_H:
 			sliders.visible = not sliders.visible
+		KEY_G:
+			set_gate((gate + 1) % 3)
+		KEY_B:
+			set_grabs(not gate_grabs)
+		KEY_J:
+			gate_sliders.visible = not gate_sliders.visible
+		KEY_7, KEY_8, KEY_9:
+			set_tow(event.physical_keycode - KEY_7 + 1)
+		KEY_0:
+			set_tow(Tow.NOTHING)
 		KEY_N:
 			bring_chunk()
 		KEY_SPACE:
@@ -266,14 +366,25 @@ func new_ship() -> void:
 
 
 func restart() -> void:
+	if not ended and trip_time > 3.0:
+		finish("RESTARTED")
+	build_gate()
 	new_ship()
 	lander.fuel = climb_fuel[type.name]
-	lander.fly_from(START, Vector2(0, -START_SPEED))
+	if start_tow == Tow.NOTHING:
+		lander.fly_from(START, Vector2(0, -START_SPEED))
+	else:
+		lander.fly_from(TOW_START, Vector2(0, -60.0))
 	lander.camera.eased_zoom = FollowCamera.DEEP_SPACE_ZOOM
 	field_seed += 1
 	let_go()
 	spawn_field()
+	if start_tow != Tow.NOTHING:
+		attach_tow()
 	shots.clear()
+	clamped = null
+	gate_time = 0.0
+	knocks = 0
 	trip_time = 0.0
 	trip_fuel = lander.fuel
 	haul.clear()
@@ -285,6 +396,11 @@ func restart() -> void:
 	for i in 3:
 		mode_buttons[i].set_pressed_no_signal(i == mode)
 		ship_buttons[i].set_pressed_no_signal(ShipType.ALL[i] == type)
+		gate_buttons[i].set_pressed_no_signal(i == gate)
+	for i in 2:
+		hand_buttons[i].set_pressed_no_signal((i == 1) == gate_grabs)
+	for i in 4:
+		tow_buttons[i].set_pressed_no_signal((i + 1) % 4 == start_tow)
 
 
 func spawn_field() -> void:
@@ -292,7 +408,7 @@ func spawn_field() -> void:
 	rocks.clear()
 	for i in int(tuning.rocks):
 		var at := START
-		while at.distance_to(START) < 450.0:
+		while at.distance_to(START) < 450.0 or at.distance_to(TOW_START) < 350.0:
 			at = Vector2(rng.randf_range(LEFT_EDGE, RIGHT_EDGE), rng.randf_range(TOP_EDGE, BOTTOM_EDGE))
 		add_drifter(at)
 	if rng.randf() * 100.0 < tuning.free:
@@ -360,8 +476,8 @@ func finish(how: String) -> void:
 		return
 	ended = true
 	let_go()
-	note("%s  %s: %.0f s, %.0f kg fuel, %d hits, %d snaps, haul %s (€%d)" % [how, type.name, trip_time,
-		trip_fuel - lander.fuel, hits, snaps, "nothing" if haul.is_empty() else ", ".join(haul), haul_value])
+	note("%s  %s: %.0f s, %.0f kg fuel, %d hits, %d snaps, %d knocks, haul %s (€%d)" % [setup(how), type.name, trip_time,
+		trip_fuel - lander.fuel, hits, snaps, knocks, "nothing" if haul.is_empty() else ", ".join(haul), haul_value])
 
 
 func note(line: String) -> void:
@@ -370,6 +486,10 @@ func note(line: String) -> void:
 	if results.size() > 5:
 		results.pop_front()
 	log_label.text = "\n".join(results)
+
+
+func setup(how: String) -> String:
+	return "%s [%s, %s, tow %s]" % [how, GATE_NAMES[gate], "grabs" if gate_grabs else "let go", TOW_NAMES[start_tow]]
 
 
 func say(text: String, color: Color, at: Vector2) -> void:
@@ -391,12 +511,153 @@ func _physics_process(delta: float) -> void:
 	elif rope != RopeState.IDLE:
 		let_go()
 	step_shots(delta)
+	step_gate(delta)
+
+
+# The gate
+
+func gate_zone() -> Rect2:
+	var depth := GATE_DEPTHS[gate]
+	var left: float = START.x + tuning.gate_x - tuning.gate_width / 2.0
+	return Rect2(left, FRONT_Y - depth if gate == Gate.BAY else FRONT_Y, tuning.gate_width, depth)
+
+
+# Cuts the bay out of the station's outline, or hangs the fly-through's beam under its front.
+func build_gate() -> void:
+	var station: Station = main.get_node("Station")
+	while station.get_child_count() > 2:
+		var old := station.get_child(2)
+		station.remove_child(old)
+		old.queue_free()
+	var zone := gate_zone()
+	var outline := station_wall
+	if gate == Gate.BAY:
+		outline = Geometry2D.clip_polygons(station_wall, Station.rect_polygon(zone.grow_side(SIDE_BOTTOM, 50.0)))[0]
+	(station.get_child(0) as CollisionPolygon2D).polygon = outline
+	(station.get_child(1) as Polygon2D).polygon = outline
+	walls = [outline]
+	if gate == Gate.THROUGH:
+		var beam := Station.rect_polygon(Rect2(zone.position.x, zone.end.y, zone.size.x, BEAM))
+		walls.append(beam)
+		var shape := CollisionPolygon2D.new()
+		shape.polygon = beam
+		station.add_child(shape)
+		var visual := Polygon2D.new()
+		visual.polygon = beam
+		visual.color = Station.WALL_COLOR
+		station.add_child(visual)
+
+
+func attach_tow() -> void:
+	var radius: float = {Tow.CHUNK: LARGE_CHUNK, Tow.LOADED_ROCK: MEDIUM_RADIUS, Tow.PLAIN_ROCK: MEDIUM_RADIUS}[start_tow]
+	var kind := Kind.CHUNK if start_tow == Tow.CHUNK else Kind.ROCK
+	var rock := add_rock(kind, lander.position + Vector2(0, TOW_LENGTH + radius), lander.velocity, radius)
+	if start_tow != Tow.PLAIN_ROCK:
+		rock.content = 4
+	rock.handled = true
+	rope = RopeState.STUCK
+	rope_to = rock
+	rope_tip = rock.at
+	rope_length = TOW_LENGTH + radius
+
+
+func step_gate(delta: float) -> void:
+	var zone := gate_zone()
+	if lander.state == Lander.State.FLYING and rope == RopeState.STUCK and lander.position.y < FRONT_Y + 500.0:
+		gate_time += delta
+	if clamped:
+		clamped.at = clamped.at.lerp(zone.get_center(), 1.0 - exp(-5.0 * delta))
+		clamp_left -= delta
+		if clamp_left <= 0.0:
+			var done := clamped
+			clamped = null
+			rocks.erase(done)
+			hand_over(done)
+		return
+	for rock in rocks:
+		if not rock.handled or not zone.has_point(rock.at) or rock.speed.length() > tuning.gentle:
+			continue
+		var roped := rope != RopeState.IDLE and rock == rope_to
+		if roped and not gate_grabs:
+			continue
+		if rock.kind == Kind.ROCK and (rock.content >= 0 or plain == Plain.PUSHED_OUT):
+			if roped:
+				let_go()
+			# The way out: down, or on through the side it's nearer.
+			var out := Vector2.DOWN
+			if gate == Gate.THROUGH:
+				out = Vector2(signf(rock.at.x - zone.get_center().x + 0.01), 0)
+			rock.speed = out * (tuning.gentle + 20.0)
+			say("NOTHING IN THAT" if rock.content < 0 else "BREAK IT OPEN FIRST", Color.ORANGE, rock.at)
+			continue
+		if roped:
+			let_go()
+		clamped = rock
+		clamp_left = CLAMP_TIME
+		rock.speed = Vector2.ZERO
+		rock.spin = 0.0
+		return
+
+
+func nearest_on_outline(at: Vector2, outline: PackedVector2Array) -> Vector2:
+	var best := Vector2.INF
+	for i in outline.size():
+		var point := Geometry2D.get_closest_point_to_segment(at, outline[i], outline[(i + 1) % outline.size()])
+		if best == Vector2.INF or point.distance_squared_to(at) < best.distance_squared_to(at):
+			best = point
+	return best
+
+
+# The station against something that has been on the rope: a circle against its walls.
+func knock_station(rock: Rock) -> void:
+	if rock.at.y > FRONT_Y + 300.0:
+		return
+	for wall in walls:
+		var point := nearest_on_outline(rock.at, wall)
+		var inside := Geometry2D.is_point_in_polygon(rock.at, wall)
+		if not inside and rock.at.distance_to(point) >= rock.radius:
+			continue
+		var normal := (point - rock.at if inside else rock.at - point).normalized()
+		rock.at = point + normal * rock.radius
+		var closing := -rock.speed.dot(normal)
+		if closing <= 0.0:
+			continue
+		var along := rock.speed + normal * closing
+		rock.speed = along * Lander.SURFACE_SPEED_KEPT + normal * closing * Lander.BOUNCE_SHARE
+		if closing > tuning.break:
+			knocks += 1
+			say("BROKE ON THE STATION (%.0f px/s)" % closing, Color(1.0, 0.35, 0.3), rock.at)
+			if rock.kind == Kind.CHUNK:
+				rocks.erase(rock)
+				note("%s at %.0f px/s" % [setup("CHUNK BROKE"), closing])
+			else:
+				split(rock)
+			return
+		if closing > Lander.NO_DAMAGE_SPEED:
+			knocks += 1
+			if chips and rock.content >= 0:
+				var loss := 0.5 * inverse_lerp(Lander.NO_DAMAGE_SPEED, tuning.break, closing)
+				rock.worth = maxf(rock.worth - loss, 0.0)
+				say("CHUNK −%.0f%%" % (loss * 100.0), Color.ORANGE, rock.at)
+			else:
+				say("KNOCK (%.0f px/s)" % closing, Color.ORANGE, rock.at)
+
+
+func rope_on_wall() -> bool:
+	for wall in walls:
+		if not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([lander.position, rope_tip]), wall).is_empty():
+			return true
+	return false
 
 
 func step_rock(rock: Rock, delta: float) -> void:
 	rock.at += rock.speed * delta
 	rock.angle += rock.spin * delta
-	if rope == RopeState.STUCK and rock == rope_to:
+	if rock.handled:
+		if rock != clamped:
+			knock_station(rock)
+		if rock.at.y > World.BORDER_Y:
+			rocks.erase(rock)
 		return
 	# Curves back before the station and the Border, and leaves past the sides; another comes in.
 	if rock.at.y < TOP_EDGE + EDGE_BAND:
@@ -436,7 +697,7 @@ func rope_target() -> Rock:
 		if only_chunks and rock.content < 0:
 			continue
 		var gap := rock.at.distance_to(lander.position) - rock.radius
-		if gap < nearest:
+		if gap < nearest and rock != clamped:
 			nearest = gap
 			best = rock
 	return best
@@ -473,10 +734,15 @@ func step_rope(delta: float) -> void:
 	if rope_to not in rocks:
 		let_go()
 		return
+	wall_time = wall_time + delta if rope_on_wall() else 0.0
+	if wall_time > (tuning.wall_grace if rope == RopeState.STUCK else 0.0):
+		snap("ROPE CUT ON THE STATION")
+		return
 	if rope == RopeState.FLYING:
 		rope_tip = rope_tip.move_toward(rope_to.at, (ROPE_SPEED + rope_to.speed.length()) * delta)
 		if rope_tip.distance_to(rope_to.at) <= rope_to.radius:
 			rope = RopeState.STUCK
+			rope_to.handled = true
 			rope_length = lander.position.distance_to(rope_to.at)
 		elif rope_tip.distance_to(lander.position) > tuning.range * 1.6:
 			snap("MISSED")
@@ -518,15 +784,18 @@ func step_rope(delta: float) -> void:
 		rope_to.speed -= swing * (1.0 - exp(-2.0 * delta))
 		if rope_to.at.distance_to(nearest_on_hull(rope_to.at)) <= rope_to.radius + 4.0:
 			take(rope_to)
-	elif rope_to.content >= 0 and lander.position.y < World.SPACE_TOP_Y + 140.0 and absf(lander.position.x - START.x) < 250.0:
-		hand_over(rope_to)
 
 
-# Towed to the station's entry, where the station takes it (its passages are too narrow to tow through).
+# The gate has it.
 func hand_over(rock: Rock) -> void:
-	bank(rock, 1000.0 * tuning.tow / Commodity.CRATE_MASS, "STATION TAKES THE ")
-	rocks.erase(rock)
-	let_go()
+	if rock.content < 0:
+		var paid := SCRAP_PAY if plain == Plain.SCRAP else 0
+		haul_value += paid
+		say("ROCK TAKEN  €%d" % paid, Color.WHITE, gate_zone().get_center())
+	else:
+		bank(rock, 1000.0 * tuning.tow / Commodity.CRATE_MASS * rock.worth, "GATE TAKES ")
+	note("%s  %s: %.0f s near the station, %.0f kg fuel, %d hits, %d snaps, %d knocks, worth left %.0f%%" % [setup("HANDED OVER"),
+		type.name, gate_time, trip_fuel - lander.fuel, hits, snaps, knocks, rock.worth * 100.0])
 
 
 func take(rock: Rock) -> void:
@@ -668,13 +937,30 @@ func _process(delta: float) -> void:
 	if rope == RopeState.STUCK:
 		var what: String = "a plain rock" if rope_to.content < 0 else CONTENTS[rope_to.content][0]
 		lines.append("%s %s, %.0f kg" % ["REELING IN" if fits_aboard(rope_to) else "TOWING", what, rock_mass(rope_to)])
+		lines.append("tow's speed %.0f (gentle: up to %.0f)   worth left %.0f%%" % [rope_to.speed.length(), tuning.gentle, rope_to.worth * 100.0])
 	lines.append("haul: %s  €%d" % ["nothing yet" if haul.is_empty() else ", ".join(haul), haul_value])
 	label.text = "\n".join(lines)
 	field.queue_redraw()
 
 
+# Cyan while empty; green when what's in it is slow enough, red when it's too fast.
+func draw_gate(on_screen: float) -> void:
+	var zone := gate_zone()
+	var color := Station.SPOT_COLOR
+	for rock in rocks:
+		if rock.handled and zone.has_point(rock.at):
+			color = Color(0.4, 1.0, 0.5) if rock.speed.length() <= tuning.gentle else Color(1.0, 0.35, 0.3)
+	field.draw_rect(zone, Color(color, 0.12))
+	field.draw_rect(zone, color, false, 2.0 * on_screen)
+	if gate == Gate.THROUGH:
+		# Struts behind the ship; only the beam is solid.
+		for x: float in [zone.position.x + 4.0, zone.end.x - 4.0]:
+			field.draw_line(Vector2(x, zone.position.y), Vector2(x, zone.end.y), Color(Station.WALL_COLOR, 0.6), 5.0)
+
+
 func draw_field() -> void:
 	var on_screen := 1.0 / lander.camera.zoom.x
+	draw_gate(on_screen)
 	for rock in rocks:
 		field.draw_set_transform(rock.at, rock.angle)
 		field.draw_colored_polygon(rock.outline, CONTENTS[rock.content][3] if rock.kind == Kind.CHUNK else ROCK_COLOR)
