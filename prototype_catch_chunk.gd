@@ -1,31 +1,51 @@
 extends Node
-# PROTOTYPE, throwaway. Answers "How catching a Chunk feels, with and without a gun" (issue 247).
-# Runs the real main scene (real flight physics, saving off) and adds Asteroid fields to the sides of
-# deep space. Never merge.
+# PROTOTYPE, throwaway. Round 2 of "How catching a Chunk feels, with and without a gun" (issue 247).
+# Runs the real main scene (real flight physics, saving off). Never merge.
 #
-#   Play:     Godot --path . res://prototype_catch_chunk.tscn
-#   Measure:  Godot --headless --fixed-fps 60 --path . res://prototype_catch_chunk.tscn -- --measure
+#   Play:  Godot --path . res://prototype_catch_chunk.tscn
+#
+# Round 1 (touch a Chunk slowly to catch it, and the --measure autopilot) is the commit before this one.
+# Round 2: rocks cross deep space from side to side and are mainly obstacles. A few hold a Chunk; free
+# Chunks are rarer still. A sticky rope (SPACE) aims itself at the nearest thing, then reels a small
+# Chunk aboard or tows what's too big. The gun (F) breaks rocks open. Both are upgrades.
 #
 # Rocks aren't physics bodies: contact is judged here, on the speed relative to the drifting rock,
 # with the game's own damage limits.
 
-enum Mode { CATCH, GUN, NO_UPGRADE }
+enum Mode { ROPE, ROPE_AND_GUN, NO_UPGRADE }
 enum Kind { CHUNK, ROCK }
+enum RopeState { IDLE, FLYING, STUCK }
 
-const MODE_NAMES: Array[String] = ["CATCH ONLY", "SHOOT, THEN CATCH", "NO UPGRADE"]
-const LEFT_FIELD := Rect2(150, -3900, 650, 1800)
-const RIGHT_FIELD := Rect2(1200, -3900, 650, 1800)
-# This far from the middle counts as leaving the direct route.
-const ROUTE_HALF_WIDTH := 180.0
+const MODE_NAMES: Array[String] = ["ROPE", "ROPE + GUN", "NO UPGRADES"]
 const START := Vector2(1000, World.BORDER_Y - 160)
 const START_SPEED := 170.0
+# Rocks come in and leave past the sides, and turn back well short of the station and the Border.
+const LEFT_EDGE := -600.0
+const RIGHT_EDGE := World.WORLD_WIDTH + 600.0
+const TOP_EDGE := World.SPACE_TOP_Y + 150.0
+const BOTTOM_EDGE := World.BORDER_Y - 250.0
+const EDGE_BAND := 250.0
 const BIG_RADIUS := 52.0
 const MEDIUM_RADIUS := 28.0
+const SMALL_RADIUS := 13.0
+const SMALL_CHUNK := 11.0
+const LARGE_CHUNK := 24.0
 const SHOT_SPEED := 450.0
 const SHOT_LIFE := 1.3
 const SHOT_COOLDOWN := 0.25
-const CHUNK_COLOR := Color(1.0, 0.7, 0.25)
+const ROPE_SPEED := 600.0
+const TOW_LENGTH := 60.0
 const ROCK_COLOR := Color(0.45, 0.47, 0.52)
+# What a Chunk holds: name, weight in the draw, made-up euros per Crate, colour.
+const CONTENTS := [
+	["WATER", 20, 900, Color(0.4, 0.7, 1.0)],
+	["ORE", 25, 1200, Color(1.0, 0.6, 0.25)],
+	["LEAD", 18, 2500, Color(0.6, 0.65, 0.85)],
+	["SILVER", 14, 8000, Color(0.9, 0.95, 1.0)],
+	["GOLD", 9, 20000, Color(1.0, 0.85, 0.2)],
+	["ALIEN TECH", 6, 40000, Color(0.4, 1.0, 0.6)],
+	["ARTIFACT ?", 8, 0, Color(0.9, 0.4, 1.0)],
+]
 
 class Rock:
 	var kind: Kind
@@ -35,28 +55,31 @@ class Rock:
 	var angle := 0.0
 	var radius: float
 	var outline: PackedVector2Array
-	var area: Rect2
 	var overlapping := false
+	# Index into CONTENTS; -1 for a plain rock.
+	var content := -1
 
 class Shot:
 	var at: Vector2
 	var speed: Vector2
 	var left := SHOT_LIFE
 
-# Fuel left on reaching START after a climb from the pad with a full tank, by ship type; from --measure.
+# Fuel left on reaching START after a climb from the pad with a full tank, measured in round 1.
 var climb_fuel := {"Sparrow": 3596.0, "Mule": 8820.0, "Halo": 5965.0}
 
 var tuning := {}
-var mode := Mode.CATCH
+var mode := Mode.ROPE
 var type := ShipType.SPARROW
 var jets := false
-var ring := true
+var only_chunks := false
+var glint := true
 var field_seed := 1
 
 var main: Node
 var lander: Lander
 var hangar: Hangar
 var field: Node2D
+var sliders: VBoxContainer
 var label: Label
 var log_label: Label
 var mode_buttons: Array[Button] = []
@@ -70,20 +93,22 @@ var flash_color := Color.WHITE
 var flash_left := 0.0
 var flash_at := Vector2.ZERO
 var ended := false
-var measuring := false
 
-# The trip so far, and the detour under way.
+var rope := RopeState.IDLE
+var rope_to: Rock
+var rope_tip := Vector2.ZERO
+var rope_length := 0.0
+
 var trip_time := 0.0
 var trip_fuel := 0.0
-var caught := 0
+var haul: Array[String] = []
+var haul_value := 0
 var hits := 0
-var out := false
-var detour := {}
+var snaps := 0
 var results: Array[String] = []
 
 
 func _ready() -> void:
-	measuring = "--measure" in OS.get_cmdline_user_args()
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	(main.get_node("CareerSave") as CareerSave).folder = ""
 	add_child(main)
@@ -103,10 +128,7 @@ func _ready() -> void:
 	field.draw.connect(draw_field)
 	main.add_child(field)
 	build_panel()
-	if measuring:
-		measure()
-	else:
-		restart()
+	restart()
 
 
 # Panel
@@ -117,29 +139,34 @@ func build_panel() -> void:
 	add_child(layer)
 	var box := VBoxContainer.new()
 	box.position = Vector2(12, 12)
-	box.custom_minimum_size.x = 270
 	box.add_theme_constant_override("separation", 2)
 	layer.add_child(box)
-	mode_buttons = add_row(box, ["1 Catch", "2 Gun", "3 No upgrade"], func(i: int) -> void: set_mode(i))
+	mode_buttons = add_row(box, ["1 Rope", "2 Rope + gun", "3 No upgrades"], func(i: int) -> void: set_mode(i))
 	ship_buttons = add_row(box, ["4 Sparrow", "5 Mule", "6 Halo"], func(i: int) -> void: set_ship(i))
-	add_slider(box, "catch", "Catch speed", 10, 100, 5, 40)
-	add_slider(box, "drift", "Drift speed", 0, 80, 5, 20)
-	add_slider(box, "spin", "Spin (deg/s)", 0, 180, 10, 40)
-	add_slider(box, "chunks", "Chunks per side *", 1, 16, 1, 5)
-	add_slider(box, "rocks", "Rocks per side *", 0, 12, 1, 4)
-	add_slider(box, "crates", "Crates in a Chunk", 1, 20, 1, 5)
-	add_slider(box, "burst", "Burst speed (gun)", 0, 100, 5, 30)
-	add_slider(box, "zoom", "Zoom near a Chunk", 1, 2, 0.1, 1)
-	add_check(box, "Green/red ring (catch speed)", true, func(on: bool) -> void: ring = on)
-	add_check(box, "Side + reverse jets (A, D, DOWN) *", false, func(on: bool) -> void:
+	var hint := small_label(box)
+	hint.text = "SPACE rope / let go   F shoot   N Chunk nearby\nENTER new try   T same field again   H sliders"
+	sliders = VBoxContainer.new()
+	sliders.add_theme_constant_override("separation", 2)
+	box.add_child(sliders)
+	add_slider(sliders, "rocks", "Rocks *", 0, 40, 1, 14)
+	add_slider(sliders, "drift", "Rock speed", 5, 150, 5, 40)
+	add_slider(sliders, "loaded", "Rocks with a Chunk % *", 0, 100, 5, 15)
+	add_slider(sliders, "free", "Free Chunk in a trip % *", 0, 100, 5, 20)
+	add_slider(sliders, "large", "Chunks too big to fit % *", 0, 100, 5, 30)
+	add_slider(sliders, "range", "Rope range", 60, 400, 20, 180)
+	add_slider(sliders, "reel", "Reel speed", 10, 200, 10, 60)
+	add_slider(sliders, "snap", "Rope snaps above", 20, 300, 10, 120)
+	add_slider(sliders, "crates", "Crates in a small Chunk", 1, 20, 1, 5)
+	add_slider(sliders, "tow", "Large Chunk (tonnes)", 1, 15, 1, 4)
+	add_check(sliders, "Rope aims at Chunks only", false, func(on: bool) -> void: only_chunks = on)
+	add_check(sliders, "Rocks show what's inside", true, func(on: bool) -> void: glint = on)
+	add_check(sliders, "Side + reverse jets (A, D, DOWN)", false, func(on: bool) -> void:
 		jets = on
 		restart())
-	var hint := small_label(box)
-	hint.text = "* from the next try\nENTER new try   T same field again   F shoot   H hide panel"
+	small_label(sliders).text = "* from the next try"
 	label = small_label(box)
 	log_label = small_label(box)
 	log_label.modulate = Color(0.7, 1.0, 0.7)
-	box.name = "Box"
 
 
 func small_label(box: Control) -> Label:
@@ -181,14 +208,9 @@ func add_slider(box: Control, key: String, title: String, low: float, high: floa
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.value_changed.connect(func(now: float) -> void:
-		# Drift and spin change the rocks already flying.
-		var before: float = tuning[key]
-		if before > 0.0 and key in ["drift", "spin"]:
+		if key == "drift":
 			for rock in rocks:
-				if key == "drift":
-					rock.speed *= now / before
-				else:
-					rock.spin *= now / before
+				rock.speed *= now / tuning.drift
 		tuning[key] = now
 		text.text = "%s: %s" % [title, now])
 	row.add_child(slider)
@@ -215,7 +237,7 @@ func set_ship(index: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if measuring or not (event is InputEventKey) or not event.pressed or event.echo:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	match (event as InputEventKey).physical_keycode:
 		KEY_1, KEY_2, KEY_3:
@@ -228,11 +250,12 @@ func _input(event: InputEvent) -> void:
 			field_seed -= 1
 			restart()
 		KEY_H:
-			var box: Control = label.get_parent()
-			box.visible = not box.visible
+			sliders.visible = not sliders.visible
+		KEY_N:
+			bring_chunk()
+		KEY_SPACE:
+			use_rope()
 
-
-# A try
 
 func new_ship() -> void:
 	var ship := OwnedShip.new(type, 1)
@@ -244,19 +267,19 @@ func new_ship() -> void:
 
 func restart() -> void:
 	new_ship()
-	if climb_fuel[type.name] > 0.0:
-		lander.fuel = climb_fuel[type.name]
+	lander.fuel = climb_fuel[type.name]
 	lander.fly_from(START, Vector2(0, -START_SPEED))
 	lander.camera.eased_zoom = FollowCamera.DEEP_SPACE_ZOOM
 	field_seed += 1
-	spawn_fields()
+	let_go()
+	spawn_field()
 	shots.clear()
 	trip_time = 0.0
 	trip_fuel = lander.fuel
-	caught = 0
+	haul.clear()
+	haul_value = 0
 	hits = 0
-	out = false
-	detour = {}
+	snaps = 0
 	ended = false
 	flash_left = 0.0
 	for i in 3:
@@ -264,55 +287,87 @@ func restart() -> void:
 		ship_buttons[i].set_pressed_no_signal(ShipType.ALL[i] == type)
 
 
-func spawn_fields() -> void:
+func spawn_field() -> void:
 	rng.seed = field_seed
 	rocks.clear()
-	for area: Rect2 in [LEFT_FIELD, RIGHT_FIELD]:
-		# With the gun, the Chunks are inside the big rocks.
-		if mode != Mode.GUN:
-			for i in int(tuning.chunks):
-				add_rock(Kind.CHUNK, random_in(area), drift(), rng.randf_range(10, 13), area)
-		for i in int(tuning.rocks):
-			var big := mode == Mode.GUN or rng.randf() < 0.5
-			add_rock(Kind.ROCK, random_in(area), drift() * 0.6, BIG_RADIUS if big else MEDIUM_RADIUS, area)
+	for i in int(tuning.rocks):
+		var at := START
+		while at.distance_to(START) < 450.0:
+			at = Vector2(rng.randf_range(LEFT_EDGE, RIGHT_EDGE), rng.randf_range(TOP_EDGE, BOTTOM_EDGE))
+		add_drifter(at)
+	if rng.randf() * 100.0 < tuning.free:
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var at := Vector2(START.x + side * rng.randf_range(350, 900), rng.randf_range(TOP_EDGE + 200, BOTTOM_EDGE - 300))
+		add_chunk(at, crossing(-side) * 0.5, draw_content())
 
 
-func random_in(area: Rect2) -> Vector2:
-	return area.position + Vector2(rng.randf(), rng.randf()) * area.size
+# A rock on its way across; now and then one holds a Chunk.
+func add_drifter(at: Vector2, heading := 0.0) -> void:
+	if heading == 0.0:
+		heading = -1.0 if rng.randf() < 0.5 else 1.0
+	var roll := rng.randf()
+	var radius := BIG_RADIUS if roll < 0.35 else (MEDIUM_RADIUS if roll < 0.8 else SMALL_RADIUS)
+	radius *= rng.randf_range(0.85, 1.15)
+	var rock := add_rock(Kind.ROCK, at, crossing(heading), radius)
+	if radius > 20.0 and rng.randf() * 100.0 < tuning.loaded:
+		rock.content = draw_content()
 
 
-func drift() -> Vector2:
-	return Vector2.from_angle(rng.randf() * TAU) * tuning.drift * rng.randf_range(0.5, 1.5)
+func crossing(heading: float) -> Vector2:
+	return Vector2(heading, rng.randf_range(-0.35, 0.35)).normalized() * tuning.drift * rng.randf_range(0.5, 1.6)
 
 
-func add_rock(kind: Kind, at: Vector2, speed: Vector2, radius: float, area: Rect2) -> void:
+func draw_content() -> int:
+	var total := 0
+	for row: Array in CONTENTS:
+		total += row[1]
+	var pick := rng.randi() % total
+	for i in CONTENTS.size():
+		pick -= CONTENTS[i][1]
+		if pick < 0:
+			return i
+	return 0
+
+
+func add_chunk(at: Vector2, speed: Vector2, content: int) -> Rock:
+	var chunk := add_rock(Kind.CHUNK, at, speed, LARGE_CHUNK if rng.randf() * 100.0 < tuning.large else SMALL_CHUNK)
+	chunk.content = content
+	return chunk
+
+
+func add_rock(kind: Kind, at: Vector2, speed: Vector2, radius: float) -> Rock:
 	var rock := Rock.new()
 	rock.kind = kind
 	rock.at = at
 	rock.speed = speed
 	rock.radius = radius
-	rock.area = area
-	rock.spin = deg_to_rad(tuning.spin) * rng.randf_range(0.5, 1.5) * (1.0 if rng.randf() < 0.5 else -1.0)
-	if kind == Kind.ROCK:
-		rock.spin *= 0.3
+	rock.spin = rng.randf_range(-0.6, 0.6)
 	var points := 7 if kind == Kind.CHUNK else 11
 	for i in points:
 		rock.outline.append(Vector2.from_angle(TAU * i / points) * radius * rng.randf_range(0.8, 1.08))
 	rocks.append(rock)
+	return rock
+
+
+# For trying the rope without waiting for a rare find: a Chunk drifting past just out of range.
+func bring_chunk() -> void:
+	var side := 1.0 if lander.position.x < START.x else -1.0
+	add_chunk(lander.position + Vector2(side * 260.0, -60.0) + lander.velocity, lander.velocity * 0.3 + crossing(-side) * 0.5, draw_content())
 
 
 func finish(how: String) -> void:
-	if ended or measuring:
+	if ended:
 		return
 	ended = true
-	end_detour()
-	note("%s  %s: %.0f s, %.0f kg fuel, %d caught, %d hits" % [how, type.name, trip_time, trip_fuel - lander.fuel, caught, hits])
+	let_go()
+	note("%s  %s: %.0f s, %.0f kg fuel, %d hits, %d snaps, haul %s (€%d)" % [how, type.name, trip_time,
+		trip_fuel - lander.fuel, hits, snaps, "nothing" if haul.is_empty() else ", ".join(haul), haul_value])
 
 
 func note(line: String) -> void:
 	print("[%s] %s" % [MODE_NAMES[mode], line])
 	results.append(line)
-	if results.size() > 7:
+	if results.size() > 5:
 		results.pop_front()
 	log_label.text = "\n".join(results)
 
@@ -327,43 +382,173 @@ func say(text: String, color: Color, at: Vector2) -> void:
 # Each frame
 
 func _physics_process(delta: float) -> void:
-	if measuring:
-		return
-	var flying := lander.state == Lander.State.FLYING
-	for rock in rocks:
+	for rock: Rock in rocks.duplicate():
 		step_rock(rock, delta)
-	if flying:
+	if lander.state == Lander.State.FLYING:
 		trip_time += delta
-		track_detour()
+		step_rope(delta)
 		touch_rocks()
+	elif rope != RopeState.IDLE:
+		let_go()
 	step_shots(delta)
 
 
 func step_rock(rock: Rock, delta: float) -> void:
 	rock.at += rock.speed * delta
 	rock.angle += rock.spin * delta
-	# Turned back at the field's edge, so the direct route stays clear.
-	if (rock.at.x < rock.area.position.x and rock.speed.x < 0.0) or (rock.at.x > rock.area.end.x and rock.speed.x > 0.0):
-		rock.speed.x *= -1.0
-	if (rock.at.y < rock.area.position.y and rock.speed.y < 0.0) or (rock.at.y > rock.area.end.y and rock.speed.y > 0.0):
-		rock.speed.y *= -1.0
-
-
-func track_detour() -> void:
-	var off_route := absf(lander.position.x - START.x) > ROUTE_HALF_WIDTH and lander.position.y > World.SPACE_TOP_Y
-	if off_route and not out:
-		out = true
-		detour = {"time": trip_time, "fuel": lander.fuel, "caught": caught, "hits": hits}
-	elif not off_route and out:
-		end_detour()
-
-
-func end_detour() -> void:
-	if not out:
+	if rope == RopeState.STUCK and rock == rope_to:
 		return
-	out = false
-	note("detour: %.0f s, %.0f kg fuel, %d caught, %d hits" % [trip_time - detour.time,
-		detour.fuel - lander.fuel, caught - detour.caught, hits - detour.hits])
+	# Curves back before the station and the Border, and leaves past the sides; another comes in.
+	if rock.at.y < TOP_EDGE + EDGE_BAND:
+		rock.speed.y += 25.0 * delta
+	elif rock.at.y > BOTTOM_EDGE - EDGE_BAND:
+		rock.speed.y -= 25.0 * delta
+	if rock.at.y < TOP_EDGE:
+		rock.speed.y = absf(rock.speed.y)
+	elif rock.at.y > BOTTOM_EDGE:
+		rock.speed.y = -absf(rock.speed.y)
+	if (rock.at.x < LEFT_EDGE and rock.speed.x < 0.0) or (rock.at.x > RIGHT_EDGE and rock.speed.x > 0.0):
+		rocks.erase(rock)
+		if rocks.filter(func(one: Rock) -> bool: return one.kind == Kind.ROCK).size() < int(tuning.rocks):
+			var heading := 1.0 if rng.randf() < 0.5 else -1.0
+			add_drifter(Vector2(LEFT_EDGE if heading > 0.0 else RIGHT_EDGE, rng.randf_range(TOP_EDGE + 100, BOTTOM_EDGE - 100)), heading)
+
+
+# The rope
+
+func rock_mass(rock: Rock) -> float:
+	if rock.kind == Kind.ROCK:
+		return rock.radius * rock.radius * 12.0
+	return tuning.tow * 1000.0 if rock.radius > 20.0 else tuning.crates * Commodity.CRATE_MASS
+
+
+func fits_aboard(rock: Rock) -> bool:
+	return rock.kind == Kind.CHUNK and rock.radius < 20.0 and room() >= int(tuning.crates)
+
+
+# What the rope would stick to now: the nearest thing in range, measured to its edge.
+func rope_target() -> Rock:
+	if mode == Mode.NO_UPGRADE:
+		return null
+	var best: Rock = null
+	var nearest: float = tuning.range
+	for rock in rocks:
+		if only_chunks and rock.content < 0:
+			continue
+		var gap := rock.at.distance_to(lander.position) - rock.radius
+		if gap < nearest:
+			nearest = gap
+			best = rock
+	return best
+
+
+func use_rope() -> void:
+	if rope != RopeState.IDLE:
+		let_go()
+		return
+	if lander.state != Lander.State.FLYING or mode == Mode.NO_UPGRADE:
+		return
+	rope_to = rope_target()
+	if rope_to == null:
+		say("NOTHING IN RANGE", Color.ORANGE, lander.position)
+		return
+	rope = RopeState.FLYING
+	rope_tip = lander.position
+
+
+func let_go() -> void:
+	rope = RopeState.IDLE
+	rope_to = null
+
+
+func snap(why: String) -> void:
+	snaps += 1
+	say(why, Color(1.0, 0.35, 0.3), lander.position)
+	let_go()
+
+
+func step_rope(delta: float) -> void:
+	if rope == RopeState.IDLE:
+		return
+	if rope_to not in rocks:
+		let_go()
+		return
+	if rope == RopeState.FLYING:
+		rope_tip = rope_tip.move_toward(rope_to.at, (ROPE_SPEED + rope_to.speed.length()) * delta)
+		if rope_tip.distance_to(rope_to.at) <= rope_to.radius:
+			rope = RopeState.STUCK
+			rope_length = lander.position.distance_to(rope_to.at)
+		elif rope_tip.distance_to(lander.position) > tuning.range * 1.6:
+			snap("MISSED")
+		return
+	rope_tip = rope_to.at
+	if lander.position.y > World.BORDER_Y - 40.0:
+		snap("ROPE CUT AT THE BORDER")
+		return
+	var aboard := fits_aboard(rope_to)
+	var shortest := 0.0 if aboard else TOW_LENGTH + rope_to.radius
+	rope_length = maxf(rope_length - tuning.reel * delta, shortest) if rope_length > shortest else shortest
+	var line := rope_to.at - lander.position
+	var along := line.normalized()
+	# Never pays out: only pulls when taut. The pull is shared by mass, so a heavy rock drags the ship.
+	var over := line.length() - rope_length
+	if over > 0.0:
+		var parting := (rope_to.speed - lander.velocity).dot(along)
+		if parting > tuning.snap:
+			snap("ROPE SNAPPED (%.0f px/s)" % parting)
+			return
+		var change := maxf(parting + minf(over * 6.0, tuning.reel), 0.0)
+		var ship_mass := lander.total_mass()
+		var other := rock_mass(rope_to)
+		var pull := change / (1.0 / ship_mass + 1.0 / other)
+		lander.velocity += along * pull / ship_mass
+		rope_to.speed -= along * pull / other
+	# The winch brakes a tow as it nears its shortest, so it doesn't coast on into the ship.
+	if not aboard and line.length() < shortest + 50.0:
+		var closing := (lander.velocity - rope_to.speed).dot(along)
+		if closing > 0.0:
+			var total := lander.total_mass() + rock_mass(rope_to)
+			var slowed := closing * (1.0 - exp(-6.0 * delta))
+			lander.velocity -= along * slowed * rock_mass(rope_to) / total
+			rope_to.speed += along * slowed * lander.total_mass() / total
+	# A small Chunk on the rope loses its sideways swing, so it comes in instead of orbiting.
+	if aboard:
+		var swing := rope_to.speed - lander.velocity
+		swing -= along * swing.dot(along)
+		rope_to.speed -= swing * (1.0 - exp(-2.0 * delta))
+		if rope_to.at.distance_to(nearest_on_hull(rope_to.at)) <= rope_to.radius + 4.0:
+			take(rope_to)
+	elif rope_to.content >= 0 and lander.position.y < World.SPACE_TOP_Y + 140.0 and absf(lander.position.x - START.x) < 250.0:
+		hand_over(rope_to)
+
+
+# Towed to the station's entry, where the station takes it (its passages are too narrow to tow through).
+func hand_over(rock: Rock) -> void:
+	bank(rock, 1000.0 * tuning.tow / Commodity.CRATE_MASS, "STATION TAKES THE ")
+	rocks.erase(rock)
+	let_go()
+
+
+func take(rock: Rock) -> void:
+	var ship_mass := lander.total_mass()
+	var added := rock_mass(rock)
+	lander.velocity = (lander.velocity * ship_mass + rock.speed * added) / (ship_mass + added)
+	# Every content weighs the same here, so ORE stands in for all of them.
+	hangar.load_goods(lander.ship, Commodity.ORE, int(tuning.crates))
+	bank(rock, tuning.crates, "+")
+	rocks.erase(rock)
+	let_go()
+
+
+func bank(rock: Rock, crates: float, prefix: String) -> void:
+	var row: Array = CONTENTS[rock.content]
+	var text: String = row[0]
+	var value := int(row[2] * crates)
+	if row[2] == 0:
+		text = "ARTIFACT (good)" if rng.randf() < 0.5 else "ARTIFACT (cursed)"
+	haul.append(text)
+	haul_value += value
+	say("%s%s  €%d" % [prefix, text, value], row[3], lander.position)
 
 
 # The hull's point nearest a rock's centre; the centre itself when it's inside the hull.
@@ -380,10 +565,6 @@ func nearest_on_hull(at: Vector2) -> Vector2:
 	return lander.to_global(best)
 
 
-func chunk_mass() -> float:
-	return tuning.crates * Commodity.CRATE_MASS
-
-
 # Crates that still fit, by capacity and by the Maximum weight with the fuel now aboard.
 func room() -> int:
 	return floori(minf(lander.ship.capacity_left(), lander.ship.maximum_weight() - lander.total_mass()) / Commodity.CRATE_MASS)
@@ -394,32 +575,16 @@ func touch_rocks() -> void:
 		if rock.at.distance_to(lander.position) > rock.radius + 60.0:
 			rock.overlapping = false
 			continue
-		var point := nearest_on_hull(rock.at)
-		var gap := rock.at.distance_to(point) - rock.radius
+		var gap := rock.at.distance_to(nearest_on_hull(rock.at)) - rock.radius
 		if gap > 0.0:
-			# Judged again only once clear, so a bounce can't turn into a catch.
 			if gap > 3.0:
 				rock.overlapping = false
 			continue
-		var relative := lander.velocity - rock.speed
-		var fits := room() >= int(tuning.crates)
-		if rock.kind == Kind.CHUNK and mode != Mode.NO_UPGRADE and not rock.overlapping \
-				and relative.length() <= tuning.catch and fits:
-			take(rock, relative.length())
+		# A small Chunk being reeled in comes aboard; everything else is a solid lump.
+		if rope == RopeState.STUCK and rock == rope_to and fits_aboard(rock):
 			continue
-		if rock.kind == Kind.CHUNK and mode != Mode.NO_UPGRADE and not fits and not rock.overlapping:
-			say("NO ROOM", Color.ORANGE, rock.at)
-		if not hit(rock, relative):
+		if not hit(rock, lander.velocity - rock.speed):
 			return
-
-
-func take(rock: Rock, speed: float) -> void:
-	var ship_mass := lander.total_mass()
-	lander.velocity = (lander.velocity * ship_mass + rock.speed * chunk_mass()) / (ship_mass + chunk_mass())
-	hangar.load_goods(lander.ship, Commodity.ORE, int(tuning.crates))
-	caught += 1
-	rocks.erase(rock)
-	say("+%d ORE  (%.0f px/s)" % [int(tuning.crates), speed], Color(0.4, 1.0, 0.5), rock.at)
 
 
 # A bounce off a rock with the game's damage rule. Returns whether the ship survived.
@@ -434,12 +599,11 @@ func hit(rock: Rock, relative: Vector2) -> bool:
 	if closing <= 0.0:
 		return true
 	var ship_mass := lander.total_mass()
-	var rock_mass := chunk_mass() if rock.kind == Kind.CHUNK else rock.radius * rock.radius * 12.0
-	var impulse := (1.0 + Lander.BOUNCE_SHARE) * closing / (1.0 / ship_mass + 1.0 / rock_mass)
+	var other := rock_mass(rock)
+	var impulse := (1.0 + Lander.BOUNCE_SHARE) * closing / (1.0 / ship_mass + 1.0 / other)
 	lander.velocity += normal * impulse / ship_mass
-	rock.speed -= normal * impulse / rock_mass
-	# Knocked rocks calm down enough to stay catchable.
-	rock.speed = rock.speed.limit_length(120.0)
+	rock.speed -= normal * impulse / other
+	rock.speed = rock.speed.limit_length(200.0)
 	if was or closing < Lander.NO_DAMAGE_SPEED:
 		if not was:
 			say("BUMP (%.0f px/s)" % relative.length(), Color.ORANGE, rock.at)
@@ -454,7 +618,7 @@ func hit(rock: Rock, relative: Vector2) -> bool:
 
 func step_shots(delta: float) -> void:
 	cooldown -= delta
-	if mode == Mode.GUN and lander.state == Lander.State.FLYING and cooldown <= 0.0 and Input.is_physical_key_pressed(KEY_F):
+	if mode == Mode.ROPE_AND_GUN and lander.state == Lander.State.FLYING and cooldown <= 0.0 and Input.is_physical_key_pressed(KEY_F):
 		cooldown = SHOT_COOLDOWN
 		var shot := Shot.new()
 		var nose := Vector2.UP.rotated(lander.rotation)
@@ -474,50 +638,38 @@ func step_shots(delta: float) -> void:
 				break
 
 
-# Big rocks split into medium ones, medium ones into Chunks; a Chunk that is shot is lost.
+# Big rocks split into medium ones and those into small ones, which a last shot clears. A Chunk inside
+# goes to one half and comes free when its medium rock breaks. A Chunk that is shot is lost.
 func split(rock: Rock) -> void:
 	rocks.erase(rock)
 	if rock.kind == Kind.CHUNK:
-		say("CHUNK LOST", Color(1.0, 0.35, 0.3), rock.at)
+		say("%s LOST" % CONTENTS[rock.content][0], Color(1.0, 0.35, 0.3), rock.at)
+		return
+	if rock.radius < 20.0:
 		return
 	var big := rock.radius > 40.0
 	var away := Vector2.from_angle(rng.randf() * TAU)
 	for side: float in [-1.0, 1.0]:
-		var speed: Vector2 = rock.speed + away * side * tuning.burst * rng.randf_range(0.6, 1.2)
-		add_rock(Kind.ROCK if big else Kind.CHUNK, rock.at + away * side * rock.radius * 0.5, speed,
-			MEDIUM_RADIUS if big else rng.randf_range(10, 13), rock.area)
-
-
-func nearest_chunk() -> Rock:
-	var best: Rock = null
-	for rock in rocks:
-		if rock.kind == Kind.CHUNK and (best == null \
-				or rock.at.distance_squared_to(lander.position) < best.at.distance_squared_to(lander.position)):
-			best = rock
-	return best
+		var speed: Vector2 = rock.speed + away * side * 30.0 * rng.randf_range(0.6, 1.2)
+		var half := add_rock(Kind.ROCK, rock.at + away * side * rock.radius * 0.6, speed, MEDIUM_RADIUS if big else SMALL_RADIUS)
+		if big and side > 0.0:
+			half.content = rock.content
+	if not big and rock.content >= 0:
+		add_chunk(rock.at, rock.speed, rock.content)
+		say(CONTENTS[rock.content][0], CONTENTS[rock.content][3], rock.at)
 
 
 func _process(delta: float) -> void:
-	if measuring:
-		return
 	flash_left -= delta
-	var chunk := nearest_chunk()
-	if chunk and tuning.zoom > 1.0 and lander.in_deep_space:
-		var near := 1.0 - smoothstep(150.0, 450.0, chunk.at.distance_to(lander.position))
-		lander.camera.zoom *= lerpf(1.0, tuning.zoom, near)
-		lander.camera.fit_side_limits()
 	var lines := PackedStringArray()
-	lines.append("\n%s   %s   field %d" % [MODE_NAMES[mode], type.name, field_seed])
+	lines.append("%s   %s   field %d" % [MODE_NAMES[mode], type.name, field_seed])
 	lines.append("speed %.0f   time %.0f s   fuel %.0f kg" % [lander.velocity.length(), trip_time, lander.fuel])
-	lines.append("mass %.0f kg   push %.0f px/s²   Condition %.0f%%" % [lander.total_mass(),
-		lander.ship.thrust() * Lander.REFERENCE_MASS / lander.total_mass(), lander.ship.condition * 100.0])
-	lines.append("caught %d   Ore %d Crates   room %d" % [caught, lander.ship.crates(Commodity.ORE), room()])
-	if chunk:
-		lines.append("nearest Chunk: %.0f px, relative %.0f px/s" % [chunk.at.distance_to(lander.position),
-			(lander.velocity - chunk.speed).length()])
-	if out:
-		lines.append("DETOUR: %.0f s, %.0f kg" % [trip_time - detour.time, detour.fuel - lander.fuel])
-	label.text = "\n".join(lines) + "\n"
+	lines.append("ship %.0f kg   Condition %.0f%%   room %d Crates" % [lander.total_mass(), lander.ship.condition * 100.0, room()])
+	if rope == RopeState.STUCK:
+		var what: String = "a plain rock" if rope_to.content < 0 else CONTENTS[rope_to.content][0]
+		lines.append("%s %s, %.0f kg" % ["REELING IN" if fits_aboard(rope_to) else "TOWING", what, rock_mass(rope_to)])
+	lines.append("haul: %s  €%d" % ["nothing yet" if haul.is_empty() else ", ".join(haul), haul_value])
+	label.text = "\n".join(lines)
 	field.queue_redraw()
 
 
@@ -525,12 +677,18 @@ func draw_field() -> void:
 	var on_screen := 1.0 / lander.camera.zoom.x
 	for rock in rocks:
 		field.draw_set_transform(rock.at, rock.angle)
-		field.draw_colored_polygon(rock.outline, CHUNK_COLOR if rock.kind == Kind.CHUNK else ROCK_COLOR)
+		field.draw_colored_polygon(rock.outline, CONTENTS[rock.content][3] if rock.kind == Kind.CHUNK else ROCK_COLOR)
+		if rock.kind == Kind.ROCK and rock.content >= 0 and glint:
+			for i in 3:
+				field.draw_circle(Vector2.from_angle(i * 2.1) * rock.radius * 0.5, rock.radius * 0.12, CONTENTS[rock.content][3])
 	field.draw_set_transform(Vector2.ZERO)
-	var chunk := nearest_chunk()
-	if ring and chunk and mode != Mode.NO_UPGRADE and chunk.at.distance_to(lander.position) < 450.0:
-		var slow: bool = (lander.velocity - chunk.speed).length() <= tuning.catch
-		field.draw_arc(chunk.at, chunk.radius + 10.0, 0, TAU, 32, Color(0.4, 1.0, 0.5) if slow else Color(1.0, 0.35, 0.3), 2.0 * on_screen)
+	if rope == RopeState.IDLE:
+		var target := rope_target()
+		if target and lander.state == Lander.State.FLYING:
+			field.draw_arc(target.at, target.radius + 10.0, 0, TAU, 32, Color(0.4, 1.0, 0.5, 0.8), 2.0 * on_screen)
+	else:
+		field.draw_line(lander.position, rope_tip, Color(0.95, 0.9, 0.7), 2.0 * on_screen)
+		field.draw_circle(rope_tip, 3.0 * on_screen, Color(0.95, 0.9, 0.7))
 	for shot in shots:
 		field.draw_circle(shot.at, 3.0, Color(0.6, 0.95, 1.0))
 	if flash_left > 0.0:
@@ -538,100 +696,3 @@ func draw_field() -> void:
 		field.draw_string(ThemeDB.fallback_font, Vector2(16, -16), flash, HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 			Color(flash_color, minf(flash_left, 1.0)))
 		field.draw_set_transform(Vector2.ZERO)
-
-
-# --measure: an autopilot on the real controls. Climbs from the pad, then flies to the station's
-# entry directly or by way of Chunks (matching each one's drift), and prints time and fuel.
-
-const ENTRY := Vector2(1000, World.SPACE_TOP_Y + 80)
-
-func measure() -> void:
-	await get_tree().physics_frame
-	print("ship, climb fuel left / tank")
-	var only := ShipType.ALL.filter(func(one: ShipType) -> bool: return "--ship=" + one.name in OS.get_cmdline_user_args())
-	if only.is_empty():
-		only = ShipType.ALL
-	for each: ShipType in only:
-		type = each
-		climb_fuel[type.name] = await climb()
-		print("%s: %.0f / %.0f kg" % [type.name, climb_fuel[type.name], type.tank])
-	print("ship, cruise, stops, crates each: time s, fuel kg, extra s, extra kg, fuel left")
-	for each: ShipType in only:
-		type = each
-		for cruise: float in [100.0, 170.0]:
-			var direct := await trip([], cruise, 0)
-			print("%s %d direct: %.1f s, %.0f kg, left %.0f" % [type.name, cruise, direct.time, direct.fuel, direct.left])
-			for plan: Array in [[1, 0], [1, 5], [3, 5], [3, 15]]:
-				var stops := []
-				for i in plan[0]:
-					stops.append([Vector2(300, -2700 - i * 350), Vector2(20, 0).rotated(i * 2.0)])
-				var went := await trip(stops, cruise, plan[1])
-				print("%s %d, %d stop(s) x %d Crates: %.1f s, %.0f kg, +%.1f s, +%.0f kg, left %.0f%s" % [type.name, cruise,
-					plan[0], plan[1], went.time, went.fuel, went.time - direct.time, went.fuel - direct.fuel, went.left,
-					"" if went.arrived else "  DID NOT ARRIVE"])
-	get_tree().quit()
-
-
-func climb() -> float:
-	new_ship()
-	lander.reset_to_pad()
-	for frame in 3600:
-		var left := lander.position.y - World.BORDER_Y
-		var enough := lander.velocity.y < 0.0 and lander.velocity.y ** 2 - 2.0 * Lander.GRAVITY * maxf(left, 0.0) > START_SPEED ** 2
-		press(&"ui_up", not enough and lander.position.y > World.BORDER_Y)
-		await get_tree().physics_frame
-		if lander.position.y <= START.y:
-			press(&"ui_up", false)
-			return lander.fuel
-	return -1.0
-
-
-func trip(stops: Array, cruise: float, crates: int) -> Dictionary:
-	new_ship()
-	lander.fuel = climb_fuel[type.name]
-	lander.fly_from(START, Vector2(0, -START_SPEED))
-	var time := 0.0
-	var arrived := true
-	for stop: Array in stops + [[ENTRY, Vector2.ZERO]]:
-		var last: bool = stop[0] == ENTRY
-		var target: Vector2 = stop[0]
-		var there := false
-		for frame in 60 * 45:
-			var speed := lander.velocity - (stop[1] as Vector2)
-			if lander.position.distance_to(target) < 30.0 and speed.length() < 40.0:
-				there = true
-				break
-			steer(target, stop[1], cruise)
-			await get_tree().physics_frame
-			target += (stop[1] as Vector2) / 60.0
-			time += 1.0 / 60.0
-		arrived = arrived and there
-		if not last and crates > 0:
-			hangar.load_goods(lander.ship, Commodity.ORE, crates)
-	for action: StringName in [&"ui_up", &"ui_left", &"ui_right"]:
-		press(action, false)
-	return {"time": time, "fuel": climb_fuel[type.name] - lander.fuel, "left": lander.fuel, "arrived": arrived}
-
-
-# Turns toward the change of velocity wanted and burns when facing it.
-func steer(target: Vector2, target_speed: Vector2, cruise: float) -> void:
-	var to := target - lander.position
-	var push := lander.ship.thrust() * Lander.REFERENCE_MASS / lander.total_mass()
-	# The speed it can still stop from, after the time it takes to flip over.
-	var brake := push * 0.7
-	var flip := PI / lander.ship.turn_rate() + 0.2
-	var stopping := brake * (sqrt(flip * flip + 2.0 * to.length() / brake) - flip)
-	var wanted := target_speed + to.normalized() * clampf(stopping, 12.0, cruise)
-	var change := wanted - lander.velocity
-	var off := angle_difference(lander.rotation, change.angle() + PI / 2.0)
-	var turning := change.length() > 12.0 and absf(off) > 0.06
-	press(&"ui_right", turning and off > 0.0)
-	press(&"ui_left", turning and off < 0.0)
-	press(&"ui_up", change.length() > 12.0 and absf(off) < 0.25)
-
-
-func press(action: StringName, on: bool) -> void:
-	if on:
-		Input.action_press(action)
-	else:
-		Input.action_release(action)
