@@ -29,12 +29,12 @@ Defaults, from [`input_map.cpp` lines 451–512](https://github.com/godotengine/
 - The missing buttons are the same in the tags 4.5, 4.6 and 4.7 and on `master`, so an engine update doesn't fix this.
 - `ui_*` events can be changed in Project Settings, but the actions can't be removed ([ProjectSettings docs](https://github.com/godotengine/godot/blob/4.7.2-stable/doc/classes/ProjectSettings.xml#L1312-L1315)).
 - `reverse_thrust` is bound to the physical Down key, not to `ui_down`. So stick or D-pad down does **not** fire reverse thrust.
-- Space is both `ui_accept` and `parachute`. `office.gd:310` keeps them apart in flight by ignoring events that are also `parachute`. An accept button that shares a button with the parachute would be treated the same way.
+- Space is both `ui_accept` and `parachute`. `office.gd:346` keeps them apart in flight by ignoring events that are also `parachute`. An accept button that shares a button with the parachute would be treated the same way.
 
 Without any binding for accept:
 
-- Title screen: up and down move, nothing chooses (`title_screen.gd:104-115`).
-- Terminal: the cursor moves; opening, buying, confirming and leaving need the keyboard (`office.gd:341-358`).
+- Title screen: up and down move, nothing chooses (`title_screen.gd:106-117`).
+- Terminal: the cursor moves; opening, buying, confirming and leaving need the keyboard (`office.gd:377-394`).
 
 ## 2. How the game reads input
 
@@ -59,7 +59,7 @@ An action's strength is 0 below the deadzone, then rises evenly from 0 to 1 ([`i
 
 - Keys and the D-pad always give 0 or 1. Full stick gives the same turn rate as a key, so a stick adds finer control but no extra speed.
 - Each axis has its own deadzone, because the game uses `get_axis()` and not `get_vector()`. Godot's docs call the resulting square shape less good for two axes used together ([controllers guide](https://docs.godotengine.org/en/stable/tutorials/inputs/controllers_gamepads_joysticks.html)).
-- Stick at full tilt up and to the right (0.71, 0.71): engine on, turn at 41% **[ran]**. The player can't turn at full rate while thrusting on a round-gated stick. Thrust also starts by accident once the stick is 0.5 up during a turn.
+- Stick at full tilt up and to the right (0.71, 0.71): engine on, turn at 41% **[ran]**. On a stick limited to a circle the most turn available with the engine on is about 73% (0.87, 0.5), worked out from the same formula. Thrust also starts by accident once the stick is 0.5 up during a turn.
 - Godot's default deadzone is 0.5. Its docs use 0.2 as the example that hides stick drift (same guide).
 
 ### Side thrusters would waste fuel at part strength
@@ -73,6 +73,13 @@ An action's strength is 0 below the deadzone, then rises evenly from 0 to 1 ([`i
 - Godot's own Controls avoid this by also asking `Input.is_action_just_pressed_by_event()` ([`viewport.cpp` lines 2340–2380](https://github.com/godotengine/godot/blob/4.7.2-stable/scene/main/viewport.cpp#L2340-L2380)). The game draws its own menus, so it doesn't get that.
 - The D-pad gives one event per press. It never repeats while held (controllers guide, "Echo events").
 - The same applies to any one-event action (`parachute`, `restart`, `office`) bound to an analogue trigger or stick.
+
+### Prompts name keys only
+
+- `Press R for recovery`: `lander.gd:210-217`.
+- `O  ENTER THE OFFICE`, `O  ENTER THE WORKSHOP`, `TEST FLIGHT — R ENDS IT`: `hud.gd:39-46`.
+- `RETURN` and `ESC` in the Terminal's key hints: the `Screen` hints in `office.gd`, `market_screen.gd:109-110`, `tester.gd:43`.
+- The controls on the upgrades: `SPACE OPENS…`, `A PUSHES RIGHT, D LEFT`, `DOWN`: `upgrade.gd:75-77`.
 
 ## 3. What the browser does
 
@@ -121,7 +128,7 @@ Source: MDN compatibility data for [`getGamepads`](https://github.com/mdn/browse
 |---|---|---|
 | [Vibration does nothing on the web, 96985](https://github.com/godotengine/godot/issues/96985) | open; the fix, [PR 114344](https://github.com/godotengine/godot/pull/114344), was closed unmerged | no rumble |
 | [Input stops after the first events, 107697](https://github.com/godotengine/godot/issues/107697) | fixed in 4.5 | none |
-| [Triggers dead on the web, 81758](https://github.com/godotengine/godot/issues/81758) | closed; 4.7.2 has trigger code (section 4) | test triggers anyway |
+| [Triggers dead on the web, 81758](https://github.com/godotengine/godot/issues/81758) | fixed in 4.4 | none |
 | [Actions stuck in Chrome, 82732](https://github.com/godotengine/godot/issues/82732) | fixed in 4.2 | none |
 | [Firefox swaps X and Y on a Logitech F710, 92811](https://github.com/godotengine/godot/issues/92811) | closed: also seen outside Godot | X and Y are the risky pair |
 | [Xbox 360 pad unknown in Firefox on Mac, 32831](https://github.com/godotengine/godot/issues/32831) | open since 3.1; 4.7.2 now reads Firefox's ID format | unknown |
