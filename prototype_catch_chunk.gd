@@ -13,6 +13,10 @@ extends Node
 # two ways to hand over, and what the station's walls do to the tow and the rope. Starts with a tow.
 # Decided: the bay grabs the tow, takes only free Chunks, and pushes any rock back out.
 #
+# Round 4: rocks against rocks. They pass through, bounce, or bounce and break when they meet hard (M);
+# C sends two at each other near the ship. Decided: bounce, and break above 130 px/s; the sliders
+# start at the base values chosen (15 rocks, 50 px/s, 5% hold a Chunk, 5% of trips have a free one).
+#
 # Rocks aren't physics bodies: contact is judged here, on the speed relative to the drifting rock,
 # with the game's own damage limits.
 
@@ -21,6 +25,7 @@ enum Kind { CHUNK, ROCK }
 enum RopeState { IDLE, FLYING, STUCK }
 enum Gate { BAY, FIELD, THROUGH }
 enum Tow { NOTHING, CHUNK, LOADED_ROCK, PLAIN_ROCK }
+enum Meet { PASS, BOUNCE, BREAK }
 enum Plain { PUSHED_OUT, TAKEN_FREE, SCRAP }
 
 const GATE_NAMES: Array[String] = ["BAY", "CATCH FIELD", "FLY-THROUGH"]
@@ -97,7 +102,7 @@ var field_seed := 1
 var gate := Gate.BAY
 var gate_grabs := true
 var plain := Plain.PUSHED_OUT
-var start_tow := Tow.CHUNK
+var start_tow := Tow.NOTHING
 var chips := true
 var station_wall := PackedVector2Array()
 var walls: Array[PackedVector2Array] = []
@@ -109,6 +114,11 @@ var clamp_left := 0.0
 var wall_time := 0.0
 var gate_time := 0.0
 var knocks := 0
+var meet := Meet.BREAK
+var meet_buttons: Array[Button] = []
+var meetings := 0
+var breaks := 0
+var freed := 0
 
 var main: Node
 var lander: Lander
@@ -187,10 +197,10 @@ func build_panel() -> void:
 	sliders = VBoxContainer.new()
 	sliders.add_theme_constant_override("separation", 2)
 	box.add_child(sliders)
-	add_slider(sliders, "rocks", "Rocks *", 0, 40, 1, 14)
-	add_slider(sliders, "drift", "Rock speed", 5, 150, 5, 40)
-	add_slider(sliders, "loaded", "Rocks with a Chunk % *", 0, 100, 5, 15)
-	add_slider(sliders, "free", "Free Chunk in a trip % *", 0, 100, 5, 20)
+	add_slider(sliders, "rocks", "Rocks *", 0, 40, 1, 15)
+	add_slider(sliders, "drift", "Rock speed", 5, 150, 5, 50)
+	add_slider(sliders, "loaded", "Rocks with a Chunk % *", 0, 100, 5, 5)
+	add_slider(sliders, "free", "Free Chunk in a trip % *", 0, 100, 5, 5)
 	add_slider(sliders, "large", "Chunks too big to fit % *", 0, 100, 5, 30)
 	add_slider(sliders, "range", "Rope range", 60, 400, 20, 180)
 	add_slider(sliders, "reel", "Reel speed", 10, 200, 10, 60)
@@ -222,6 +232,9 @@ func build_gate_panel() -> void:
 	small_label(box).text = "GATE (G next shape, B hand-over, J sliders)"
 	gate_buttons = add_row(box, ["Bay", "Catch field", "Fly-through"], func(i: int) -> void: set_gate(i))
 	hand_buttons = add_row(box, ["You let go", "Gate grabs"], func(i: int) -> void: set_grabs(i == 1))
+	small_label(box).text = "ROCKS MEETING (M next, C send two at each other)"
+	meet_buttons = add_row(box, ["Pass through", "Bounce", "Bounce + break"], func(i: int) -> void: set_meet(i))
+	set_meet(meet)
 	small_label(box).text = "START WITH A TOW (7 8 9 0)"
 	tow_buttons = add_row(box, ["7 Chunk", "8 Loaded rock", "9 Plain rock", "0 None"], func(i: int) -> void: set_tow((i + 1) % 4))
 	gate_sliders = VBoxContainer.new()
@@ -232,6 +245,8 @@ func build_gate_panel() -> void:
 	add_slider(gate_sliders, "gentle", "Gentle: up to px/s", 10, 120, 5, 40)
 	add_slider(gate_sliders, "break", "Tow breaks above px/s", 30, 300, 10, 120)
 	add_slider(gate_sliders, "wall_grace", "Rope lasts on a wall, s", 0, 2, 0.1, 0.2)
+	add_slider(gate_sliders, "rock_break", "Rocks break above px/s", 20, 200, 10, 130)
+	add_slider(gate_sliders, "rock_bounce", "Rocks' bounce %", 0, 100, 5, 60)
 	add_check(gate_sliders, "Knocks chip worth off a Chunk", true, func(on: bool) -> void: chips = on)
 	add_row(gate_sliders, ["Plain rock: out", "taken, €0", "scrap €%d" % SCRAP_PAY], func(i: int) -> void:
 		plain = i as Plain
@@ -240,6 +255,14 @@ func build_gate_panel() -> void:
 			(row.get_child(n) as Button).set_pressed_no_signal(n == i))
 	(gate_sliders.get_child(-1).get_child(0) as Button).set_pressed_no_signal(true)
 	gate_sliders.hide()
+
+
+# Applies at once, to the rocks already out there.
+func set_meet(to: int) -> void:
+	meet = to as Meet
+	print("RULE now %s, at %.0f s" % [["pass", "bounce", "break"][meet], trip_time])
+	for i in 3:
+		meet_buttons[i].set_pressed_no_signal(i == meet)
 
 
 func set_gate(to: int) -> void:
@@ -345,6 +368,10 @@ func _input(event: InputEvent) -> void:
 			set_gate((gate + 1) % 3)
 		KEY_B:
 			set_grabs(not gate_grabs)
+		KEY_M:
+			set_meet((meet + 1) % 3)
+		KEY_C:
+			send_pair()
 		KEY_J:
 			gate_sliders.visible = not gate_sliders.visible
 		KEY_7, KEY_8, KEY_9:
@@ -385,6 +412,9 @@ func restart() -> void:
 	clamped = null
 	gate_time = 0.0
 	knocks = 0
+	meetings = 0
+	breaks = 0
+	freed = 0
 	trip_time = 0.0
 	trip_fuel = lander.fuel
 	haul.clear()
@@ -489,7 +519,8 @@ func note(line: String) -> void:
 
 
 func setup(how: String) -> String:
-	return "%s [%s, %s, tow %s]" % [how, GATE_NAMES[gate], "grabs" if gate_grabs else "let go", TOW_NAMES[start_tow]]
+	return "%s [%s, %s, tow %s, rocks %s: met %d broke %d freed %d]" % [how, GATE_NAMES[gate], "grabs" if gate_grabs else "let go",
+		TOW_NAMES[start_tow], ["pass", "bounce", "break"][meet], meetings, breaks, freed]
 
 
 func say(text: String, color: Color, at: Vector2) -> void:
@@ -504,6 +535,8 @@ func say(text: String, color: Color, at: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	for rock: Rock in rocks.duplicate():
 		step_rock(rock, delta)
+	if meet != Meet.PASS:
+		meet_rocks()
 	if lander.state == Lander.State.FLYING:
 		trip_time += delta
 		step_rope(delta)
@@ -673,6 +706,58 @@ func step_rock(rock: Rock, delta: float) -> void:
 		if rocks.filter(func(one: Rock) -> bool: return one.kind == Kind.ROCK).size() < int(tuning.rocks):
 			var heading := 1.0 if rng.randf() < 0.5 else -1.0
 			add_drifter(Vector2(LEFT_EDGE if heading > 0.0 else RIGHT_EDGE, rng.randf_range(TOP_EDGE + 100, BOTTOM_EDGE - 100)), heading)
+
+
+# Rocks against rocks: circles, sharing momentum by mass.
+func meet_rocks() -> void:
+	var broken: Array[Rock] = []
+	for i in rocks.size():
+		var a := rocks[i]
+		for j in range(i + 1, rocks.size()):
+			var b := rocks[j]
+			var reach := a.radius + b.radius
+			if absf(a.at.x - b.at.x) >= reach or a.at.distance_squared_to(b.at) >= reach * reach:
+				continue
+			if a == clamped or b == clamped:
+				continue
+			var normal := (b.at - a.at).normalized() if a.at != b.at else Vector2.RIGHT
+			var mass_a := rock_mass(a)
+			var mass_b := rock_mass(b)
+			var overlap := reach - a.at.distance_to(b.at)
+			a.at -= normal * overlap * mass_b / (mass_a + mass_b)
+			b.at += normal * overlap * mass_a / (mass_a + mass_b)
+			var closing := (a.speed - b.speed).dot(normal)
+			if closing <= 0.0:
+				continue
+			var impulse: float = (1.0 + tuning.rock_bounce / 100.0) * closing / (1.0 / mass_a + 1.0 / mass_b)
+			a.speed -= normal * impulse / mass_a
+			b.speed += normal * impulse / mass_b
+			var graze := (b.speed - a.speed).dot(normal.orthogonal()) * 0.01
+			a.spin = clampf(a.spin + graze, -2.0, 2.0)
+			b.spin = clampf(b.spin + graze, -2.0, 2.0)
+			if closing < 5.0:
+				continue
+			meetings += 1
+			if meet == Meet.BREAK and closing > tuning.rock_break:
+				# The lighter one breaks, or both when they're alike. Free Chunks only bounce.
+				if a.kind == Kind.ROCK and mass_a < mass_b * 1.5 and a not in broken:
+					broken.append(a)
+				if b.kind == Kind.ROCK and mass_b < mass_a * 1.5 and b not in broken:
+					broken.append(b)
+	for rock in broken:
+		breaks += 1
+		if rock.content >= 0 and rock.radius <= 40.0:
+			freed += 1
+		split(rock)
+
+
+# Two rocks, one with a Chunk inside, meeting ahead of the ship in about 2 s.
+func send_pair() -> void:
+	var middle := lander.position + lander.velocity * 2.0 + Vector2(0, -200)
+	for side: float in [-1.0, 1.0]:
+		var rock := add_rock(Kind.ROCK, middle + Vector2(side * 140.0, side * 8.0), Vector2(-side * 50.0, 0), MEDIUM_RADIUS)
+		if side > 0.0:
+			rock.content = draw_content()
 
 
 # The rope
@@ -934,6 +1019,7 @@ func _process(delta: float) -> void:
 	lines.append("%s   %s   field %d" % [MODE_NAMES[mode], type.name, field_seed])
 	lines.append("speed %.0f   time %.0f s   fuel %.0f kg" % [lander.velocity.length(), trip_time, lander.fuel])
 	lines.append("ship %.0f kg   Condition %.0f%%   room %d Crates" % [lander.total_mass(), lander.ship.condition * 100.0, room()])
+	lines.append("rocks out %d   met %d   broke %d   Chunks freed %d" % [rocks.size(), meetings, breaks, freed])
 	if rope == RopeState.STUCK:
 		var what: String = "a plain rock" if rope_to.content < 0 else CONTENTS[rope_to.content][0]
 		lines.append("%s %s, %.0f kg" % ["REELING IN" if fits_aboard(rope_to) else "TOWING", what, rock_mass(rope_to)])
