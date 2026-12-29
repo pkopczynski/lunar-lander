@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/pkopczynski/lunar-lander/compare/v0.25.0...v0.26.0) (2026-12-27)
+
+
+### Features
+
+* debt that lasts brings Debt notices, Confiscation and finally Bankruptcy ([#232](https://github.com/pkopczynski/lunar-lander/issues/232)) ([4368f74](https://github.com/pkopczynski/lunar-lander/commit/4368f74f1ea48798b28e0dd332d9be88043ebc19))
+
 ## [0.25.0](https://github.com/pkopczynski/lunar-lander/compare/v0.24.0...v0.25.0) (2026-12-24)
 
 
